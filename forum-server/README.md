@@ -394,6 +394,17 @@ moderation/admin actions (see "Storage console" above).
   or filter the action dropdown to "uploaded". Each entry's filename links
   straight to the file.
 
+## Network exposure and request limits (2026-12-05)
+
+- The server listens on **127.0.0.1 only** (and `::1` when the machine has IPv6). cloudflared runs on the same machine, so the public site
+  is unaffected, but nobody else on the Wi-Fi can reach port 8787 directly. Set `LISTEN_HOST=0.0.0.0` in `.env` only if the tunnel runs
+  on another computer.
+- `trust proxy` is `loopback`: the visitor address in `X-Forwarded-For` is believed only when it comes from this machine (the tunnel).
+- `rate-limit.js`: per visitor, at most `RATE_WRITES_PER_MIN` (default 90) POST/PUT/PATCH/DELETE requests and `RATE_REMOTE_PER_MIN`
+  (default 240) requests to `/searver-remote` a minute; over that, 429 with `Retry-After`. Plain GETs (pages, files, thumbnails) are
+  not counted. `0` turns a limit off.
+- `GET /app-release/<app>/download` was removed: epic AI downloads come from GitHub releases.
+
 ## Persistent config with .env
 
 Typing `PUBLIC_BASE_URL=...` (and any other overrides) by hand on every

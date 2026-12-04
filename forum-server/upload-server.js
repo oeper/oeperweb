@@ -224,7 +224,10 @@ function folderAncestors(p) {
 }
 
 const app = express();
-app.set('trust proxy', true); // needed so req.ip reflects the real visitor through the Cloudflare Tunnel, not the local tunnel connection
+// req.ip = the real visitor: the tunnel (cloudflared, on this same machine) passes it in X-Forwarded-For. Only a loopback peer is trusted
+// to say so, so nobody on the network can fake an address (the server also only listens on loopback unless LISTEN_HOST says otherwise).
+app.set('trust proxy', 'loopback');
+app.use(require('./rate-limit')());
 // Moving to another computer: maintenance mode + the key-protected /migrate/* door (off unless MIGRATE_KEY and MIGRATE_UNTIL are in .env): see migrate.js.
 require('./migrate').mount(app, { dirs: DIRS, base: __dirname });
 // Searver app remote control (before the body parsers) — see remote-proxy.js.
@@ -852,7 +855,16 @@ cleanupExpiredFiles(); // catch up on anything that expired while the server was
 // wrong directory (e.g. because the server was started from a different
 // checkout of this repo) shows up immediately here instead of silently
 // causing files to go "missing" from the site.
-app.listen(PORT, () => console.log(
+// Only this machine can reach the server: cloudflared runs here and forwards the public traffic. LISTEN_HOST=0.0.0.0 in .env
+// opens it to the local network again (only needed if the tunnel runs on another computer).
+const LISTEN_HOST = process.env.LISTEN_HOST || '127.0.0.1';
+if (LISTEN_HOST === '127.0.0.1') {
+  // "localhost" may resolve to ::1 for the tunnel; answer there too when this machine has IPv6 (best effort)
+  const v6 = require('http').createServer(app);
+  v6.on('error', () => {});
+  v6.listen(PORT, '::1');
+}
+app.listen(PORT, LISTEN_HOST, () => console.log(
   `Upload server listening on port ${PORT} (public base: ${PUBLIC_BASE_URL})\n` +
   `  forum attachments -> ${path.resolve(UPLOAD_DIR)}\n` +
   `  personal files     -> ${path.resolve(USER_FILES_DIR)} (${Object.keys(loadMeta()).length} tracked files, from ${path.resolve(META_FILE)})\n` +

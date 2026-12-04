@@ -72,9 +72,8 @@ module.exports = function mountAppRelease(app, { dataDir }) {
   });
 
 
-  // ── other apps (epic AI): /app-release/<app>/info (public), PUT /app-release/<app> (key), GET /app-release/<app>/download (public) ──
-  // Searver's APK is never served (it only ever installs on the phone that hosts the server); these apps install on other phones,
-  // so their download is public. A private debug build, so that's acceptable; the upload still needs the key.
+  // ── other apps (epic AI): /app-release/<app>/info (public), PUT /app-release/<app> (key). The public download was removed on 2026-12-05:
+  // epic AI is downloaded from GitHub releases (oeper/releases, epicai-latest), and no APK is served from here any more.
   const OTHER = { epic: { file: 'EpicAI.apk', info: 'latest-epic.json' } };
   const other = req => OTHER[req.params.app];
 
@@ -82,14 +81,6 @@ module.exports = function mountAppRelease(app, { dataDir }) {
     const o = other(req); if (!o) return res.status(404).json({ error: 'unknown app' });
     res.set('Cache-Control', 'no-store');
     try { res.json(JSON.parse(fs.readFileSync(path.join(dir, o.info), 'utf8'))); } catch { res.status(404).json({ error: 'no build uploaded yet' }); }
-  });
-
-  app.get('/app-release/:app/download', (req, res) => {
-    const o = other(req); if (!o) return res.status(404).json({ error: 'unknown app' });
-    const f = path.join(dir, o.file);
-    if (!fs.existsSync(f)) return res.status(404).json({ error: 'no build uploaded yet' });
-    res.set({ 'Cache-Control': 'no-store', 'Content-Type': 'application/vnd.android.package-archive', 'Content-Length': fs.statSync(f).size });
-    fs.createReadStream(f).pipe(res);
   });
 
   app.put('/app-release/:app', (req, res) => {
