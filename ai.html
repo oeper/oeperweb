@@ -654,6 +654,7 @@
 import { db, SERVER_ENDPOINT, getCurrentUser, onAccountChange, ensureProfileLoaded, getProfile, handleOf, sendNotification, signIn } from './shared/account.js?v=43';
 import { showStorageNotice } from './shared/topnav.js?v=53';
 import { createDropdown } from './shared/dropdown.js?v=2';
+import { slashExpand, slashSuggest } from './shared/ai-slash.js?v=1';
 import { applySection, profilePrompt, PROFILE_MAX, GET_TO_KNOW } from './shared/ai-memory.js?v=1';
 import { recallPrompt } from './shared/ai-recall.js?v=1';
 import { oeAlert, oeConfirm, oePrompt } from './shared/dialog.js?v=4';
@@ -787,13 +788,18 @@ function renderAssistantContent(bubble, reasoningBuf, contentBuf, done) {
 // a model gets swapped. config/aiModels (admin.html-editable) still
 // merges in afterward as extra entries, for models worth offering even
 // when not currently loaded.
-const modelDropdown = createDropdown([{ value: '', label: 'a small local model (default)' }], { value: '' });
+const modelDropdown = createDropdown([{ value: '', label: 'a small local model (default)' }], { value: localStorage.getItem('oe-ai-model') || '', onChange: v => { try { localStorage.setItem('oe-ai-model', v || ''); } catch {} } });
 document.getElementById('modelBar').appendChild(modelDropdown.el);
+// how epic AI talks: straight (default), gentle, roast, brief — the worker swaps its voice rules (body.mode)
+const MODE_LABELS = [{ value: '', label: 'mode: straight talk' }, { value: 'gentle', label: 'mode: gentle' }, { value: 'roast', label: 'mode: roast me' }, { value: 'brief', label: 'mode: brief' }];
+const modeDropdown = createDropdown(MODE_LABELS, { value: localStorage.getItem('oe-ai-mode') || '', onChange: v => { try { localStorage.setItem('oe-ai-mode', v || ''); } catch {} } });
+document.getElementById('modelBar').appendChild(modeDropdown.el);
 // With the person's own provider switched on (settings > epic AI) the model picker is replaced by its name.
 function paintProviderBar() {
   const bar = document.getElementById('modelBar'), lbl = providerLabel();
   let t = document.getElementById('customModelLabel');
   modelDropdown.el.style.display = lbl ? 'none' : '';
+  modeDropdown.el.style.display = lbl ? 'none' : '';
   if (!lbl) { if (t) t.remove(); return; }
   if (!t) { t = document.createElement('a'); t.id = 'customModelLabel'; t.href = '/settings'; t.title = 'change in settings'; t.style.cssText = 'color:var(--md-sys-color-on-surface-variant,#c4c7c5);font-size:13px;text-decoration:none;'; bar.appendChild(t); }
   t.textContent = 'your model: ' + lbl;
@@ -828,7 +834,7 @@ onSnapshot(doc(db, 'config', 'aiModels'), snap => {
 // visitor. Falls back to the raw id for anything not in this list, so a
 // future model swap never goes silently blank.
 const FRIENDLY_MODEL_NAMES = {
-  '@cf/google/gemma-4-26b-a4b-it': 'Gemma 4',
+  '@cf/google/gemma-4-26b-a4b-it': 'Gemma 4 26B',
 };
 async function loadModelName() {
   try {
@@ -843,14 +849,18 @@ loadModelName();
 
 async function loadLiveModels() {
   try {
-    const res = await fetch(AI_ENDPOINT + '/api/models');
+    const me = getCurrentUser();
+    const res = await fetch(AI_ENDPOINT + '/api/models', me ? { headers: { Authorization: 'Bearer ' + await me.getIdToken() } } : undefined);
     if (!res.ok) return;
     const data = await res.json();
-    liveModels = data.models || [];
+    // the worker's own list (Gemma for everyone, bigger models for oeper+): locked ones stay visible so people see what oeper+ gives
+    liveModels = (data.models || []).filter(m => m.key !== 'gemma').map(m => ({ id: m.key, label: m.label + (m.locked ? ' (oeper+)' : '') + (m.note ? ' - ' + m.note : '') }));
+    configuredModels = [];
   } catch {}
   renderModelSelect();
 }
 loadLiveModels();
+onAccountChange(() => loadLiveModels());
 
 // ── Multiple chats (localStorage always; also synced to Firestore under
 // aiChats/{email} when signed in, so the same chats show up on another
@@ -1996,6 +2006,28 @@ function autoGrow() {
   inputEl.style.height = Math.min(inputEl.scrollHeight, 160) + 'px';
 }
 inputEl.addEventListener('input', autoGrow);
+// "/" in the composer offers the slash commands (shared/ai-slash.js)
+{
+  const area = inputEl.closest('.chat-input-area'); area.style.position = area.style.position || 'relative';
+  const box = document.createElement('div');
+  box.style.cssText = 'display:none;position:absolute;left:12px;right:12px;bottom:100%;margin-bottom:6px;background:var(--md-sys-color-surface-container,#1e1f20);border:1px solid var(--md-sys-color-outline-variant,#444);border-radius:14px;padding:6px;z-index:30;max-height:260px;overflow:auto;box-shadow:0 6px 24px rgba(0,0,0,.35)';
+  area.appendChild(box);
+  const paint = () => {
+    const list = slashSuggest(inputEl.value);
+    box.innerHTML = '';
+    box.style.display = list.length ? 'block' : 'none';
+    for (const c of list) {
+      const b = document.createElement('button'); b.type = 'button';
+      b.style.cssText = 'display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:8px 10px;border-radius:10px;cursor:pointer';
+      b.innerHTML = '<b>/' + c.name + '</b><span style="opacity:.65;font-size:.85em">' + c.desc.replace(/</g, '&lt;') + '</span>';
+      b.addEventListener('mouseenter', () => b.style.background = 'rgba(128,128,128,.18)'); b.addEventListener('mouseleave', () => b.style.background = 'none');
+      b.addEventListener('click', () => { inputEl.value = '/' + c.name + ' '; box.style.display = 'none'; inputEl.focus(); autoGrow(); });
+      box.appendChild(b);
+    }
+  };
+  inputEl.addEventListener('input', paint);
+  inputEl.addEventListener('blur', () => setTimeout(() => { box.style.display = 'none'; }, 150));
+}
 
 function setSending(sending) {
   if (sending) {
@@ -2099,6 +2131,7 @@ let controller = null;
 async function sendMessage() {
   let text = inputEl.value.trim();
   if ((!text && !pendingImageFile && !pendingDoc) || controller) return;
+  { const sl = slashExpand(text); if (sl && sl.kind === 'local') { inputEl.value = ''; autoGrow(); oeAlert(sl.message); return; } if (sl && sl.kind === 'send') text = sl.text; }
   const attachedDoc = pendingDoc;
   pendingDoc = null;
   docChip.style.display = 'none';
@@ -2216,7 +2249,7 @@ async function sendToModel(chat) {
     const me = getCurrentUser();
     const counted = await workerCountsUsage();
     const authHeaders = counted && me ? { Authorization: 'Bearer ' + await me.getIdToken() } : undefined;
-    const res = await chatFetch(AI_ENDPOINT, { ...(counted ? { app: 'epicai' } : {}), messages: wireMessages, model: modelDropdown.getValue() || undefined, oneTools: aiFeaturesEnabled() || undefined, botTools: aiFeaturesEnabled() || undefined, imageTools: (counted && me) ? true : undefined, googleTools: (counted && me && googleConnectedCached()) ? true : undefined }, controller.signal, authHeaders);
+    const res = await chatFetch(AI_ENDPOINT, { ...(counted ? { app: 'epicai' } : {}), messages: wireMessages, model: modelDropdown.getValue() || undefined, mode: modeDropdown.getValue() || undefined, oneTools: aiFeaturesEnabled() || undefined, botTools: aiFeaturesEnabled() || undefined, imageTools: (counted && me) ? true : undefined, googleTools: (counted && me && googleConnectedCached()) ? true : undefined }, controller.signal, authHeaders);
     if (!res.ok || !res.body) {
       let msg = `Server error (${res.status})`;
       try { msg = (await res.json()).error || msg; } catch {}
