@@ -117,7 +117,7 @@
   .plats { display: flex; gap: 6px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
   .plat { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 3px 9px; border-radius: 8px; background: var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface-variant); }
   .app-card:hover .plat { background: var(--md-sys-color-surface); }
-  .plat.mine { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+  .plat.mine, .plat.here { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
   .plat .material-symbols-rounded { font-size: 15px; }
   .badge { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; padding: 2px 8px; border-radius: 8px; }
   .badge .material-symbols-rounded { font-size: 14px; }
@@ -193,37 +193,160 @@
   .toast { position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%) translateY(20px); background: var(--md-sys-color-on-surface); color: var(--md-sys-color-background); box-shadow: 0 4px 16px rgba(0,0,0,.25); border-radius: 16px; padding: 14px 24px; font-size: 14px;  opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; z-index: 300; max-width: 90vw; }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   @media (max-width: 480px) { .page { padding: 40px 16px 90px; } .app-card { padding: 14px; gap: 12px; } .get { display: none; } }
+
+  /* ── store layout (2026-12-05): home shelves, top charts, categories, full app pages ── */
+  .page { max-width: 1120px; padding-top: 28px; }
+  .store-head { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 500; color: var(--md-sys-color-on-surface); text-decoration: none; white-space: nowrap; letter-spacing: -.2px; }
+  .brand .material-symbols-rounded { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-size: 24px; background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); font-variation-settings: 'FILL' 1; }
+  .store-head .search-wrap { flex: 1; min-width: 0; max-width: 560px; margin: 0 auto; }
+  .store-head .search-input { padding: 12px 18px 12px 50px; font-size: 15px; background: var(--md-sys-color-surface-variant); }
+  .store-head .search-wrap .material-symbols-rounded { left: 16px; font-size: 21px; }
+  .head-tools { display: flex; gap: 6px; align-items: center; }
+  .chipbtn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--md-sys-color-outline); background: transparent; color: var(--md-sys-color-on-surface); border-radius: 10px; padding: 8px 10px 8px 12px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: background-color .2s; }
+  .chipbtn:hover, .iconbtn:hover { background: var(--md-sys-color-surface-variant); }
+  .chipbtn .material-symbols-rounded { font-size: 18px; }
+  .iconbtn { width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent; color: var(--md-sys-color-on-surface); display: grid; place-items: center; cursor: pointer; transition: background-color .2s; flex-shrink: 0; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--md-sys-color-outline); margin: 10px 0 22px; overflow-x: auto; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs a { position: relative; padding: 12px 16px; font-size: 15px; font-weight: 500; color: var(--md-sys-color-on-surface-variant); text-decoration: none; white-space: nowrap; border-radius: 10px 10px 0 0; transition: color .2s, background-color .2s; }
+  .tabs a:hover { background: var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface); }
+  .tabs a.on { color: var(--md-sys-color-primary); }
+  .tabs a::after { content: ''; position: absolute; left: 16px; right: 16px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--md-sys-color-primary); transform: scaleX(0); transition: transform .25s cubic-bezier(.2,.8,.2,1); }
+  .tabs a.on::after { transform: scaleX(1); }
+  .view { animation: rise .3s both; }
+
+  .pop { position: absolute; z-index: 150; min-width: 220px; background: var(--md-sys-color-surface); border: 1px solid var(--md-sys-color-outline); border-radius: 16px; padding: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.3); animation: popin .16s cubic-bezier(.2,.8,.2,1); transform-origin: top right; }
+  .pop.closing { animation: popout .14s ease forwards; }
+  @keyframes popin { from { opacity: 0; transform: scale(.94) translateY(-4px); } }
+  @keyframes popout { to { opacity: 0; transform: scale(.96) translateY(-4px); } }
+  .pop button, .pop a { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; background: none; border-radius: 10px; color: var(--md-sys-color-on-surface); font: inherit; font-size: 14px; text-align: left; text-decoration: none; cursor: pointer; }
+  .pop button:hover, .pop a:hover { background: var(--md-sys-color-surface-variant); }
+  .pop .material-symbols-rounded { font-size: 20px; color: var(--md-sys-color-on-surface-variant); }
+  .pop .sel .material-symbols-rounded, .pop .sel { color: var(--md-sys-color-primary); }
+  .pop hr { border: 0; border-top: 1px solid var(--md-sys-color-outline); margin: 6px 4px; }
+
+  .hero { position: relative; overflow: hidden; display: flex; align-items: flex-end; min-height: 240px; border-radius: 28px; padding: 28px; margin-bottom: 34px; cursor: pointer;
+    background: linear-gradient(120deg, color-mix(in srgb, var(--md-sys-color-primary) 30%, var(--md-sys-color-surface)) 0%, var(--md-sys-color-surface) 75%); transition: transform .3s cubic-bezier(.2,.8,.2,1); }
+  .hero:hover { transform: translateY(-2px); }
+  .hero-art { position: absolute; right: -40px; top: 50%; width: 320px; height: 320px; transform: translateY(-50%) rotate(-8deg); opacity: .5; filter: blur(2px); border-radius: 64px; overflow: hidden; display: grid; place-items: center; font-size: 180px; color: var(--md-sys-color-primary); background: var(--md-sys-color-surface-variant); transition: transform .5s cubic-bezier(.2,.8,.2,1); pointer-events: none; }
+  .hero:hover .hero-art { transform: translateY(-50%) rotate(-4deg) scale(1.04); }
+  .hero-art img { width: 100%; height: 100%; object-fit: cover; }
+  .hero-body { position: relative; max-width: 560px; }
+  .eyebrow { display: inline-block; font-size: 12px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--md-sys-color-primary); margin-bottom: 8px; }
+  .hero h2 { font-size: clamp(1.8rem, 4vw, 2.6rem); font-weight: 400; letter-spacing: -.5px; line-height: 1.1; }
+  .hero p { color: var(--md-sys-color-on-surface-variant); font-size: 15px; line-height: 1.5; margin: 8px 0 18px; }
+  .hero-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .hero-row .app-icon { width: 52px; height: 52px; border-radius: 14px; font-size: 24px; }
+  .hero-row .who { min-width: 0; margin-right: 8px; } .hero-row .who b { display: block; font-weight: 500; } .hero-row .who small { color: var(--md-sys-color-on-surface-variant); font-size: 13px; }
+
+  .shelf { margin-bottom: 34px; }
+  .shelf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .shelf-head h2 { font-size: 20px; font-weight: 500; }
+  .shelf-head p { font-size: 13px; color: var(--md-sys-color-on-surface-variant); margin-top: 2px; }
+  .shelf-head a { color: var(--md-sys-color-primary); text-decoration: none; font-size: 14px; font-weight: 500; display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+  .shelf-row { display: grid; grid-auto-flow: column; grid-auto-columns: 124px; gap: 14px; overflow-x: auto; padding: 4px 2px 10px; scroll-snap-type: x mandatory; scrollbar-width: thin; }
+  .tile { scroll-snap-align: start; display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: var(--md-sys-color-on-surface); border-radius: 18px; padding: 6px; transition: background-color .2s; }
+  .tile:hover { background: var(--md-sys-color-surface-variant); }
+  .tile .app-icon { width: 112px; height: 112px; border-radius: 26px; font-size: 44px; box-shadow: 0 2px 8px rgba(0,0,0,.18); transition: transform .3s cubic-bezier(.2,.8,.2,1), border-radius .3s; }
+  .tile:hover .app-icon { transform: scale(1.04); border-radius: 30px; }
+  .tile b { font-size: 14px; font-weight: 500; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .tile small { font-size: 12px; color: var(--md-sys-color-on-surface-variant); display: flex; align-items: center; gap: 3px; margin-top: -4px; }
+  .tile small .material-symbols-rounded, .lrow .material-symbols-rounded.st, .ap-stats .material-symbols-rounded { font-size: 14px; font-variation-settings: 'FILL' 1; }
+  .catchips { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 4px 18px; }
+  .lrow { display: flex; align-items: center; gap: 14px; padding: 10px; border-radius: 18px; cursor: pointer; transition: background-color .2s; min-width: 0; }
+  .lrow:hover { background: var(--md-sys-color-surface-variant); }
+  .lrow .rank { width: 22px; text-align: center; font-size: 15px; color: var(--md-sys-color-on-surface-variant); flex-shrink: 0; }
+  .lrow .app-icon { width: 64px; height: 64px; border-radius: 16px; font-size: 28px; }
+  .lrow .lmain { flex: 1; min-width: 0; }
+  .lrow .lmain b { display: block; font-weight: 500; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lrow .lmain small { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .install { flex-shrink: 0; }
+  .btn.install.small { padding: 7px 16px; font-size: 13px; }
+  .catgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+  .cat { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 20px; background: var(--md-sys-color-surface); text-decoration: none; color: var(--md-sys-color-on-surface); transition: background-color .2s, transform .2s; }
+  .cat:hover { background: var(--md-sys-color-surface-variant); transform: translateY(-2px); }
+  .cat .material-symbols-rounded { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-size: 22px; }
+  .cat b { font-weight: 500; display: block; } .cat small { font-size: 12px; color: var(--md-sys-color-on-surface-variant); }
+  .cat.none { opacity: .55; }
+  .viewtitle { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; } .viewtitle h2 { font-size: 22px; font-weight: 500; } .viewtitle p { font-size: 14px; color: var(--md-sys-color-on-surface-variant); }
+  .storeempty { text-align: center; padding: 60px 16px; color: var(--md-sys-color-on-surface-variant); }
+  .storeempty .material-symbols-rounded { font-size: 48px; opacity: .5; display: block; margin-bottom: 10px; }
+  .storeempty .btn { margin-top: 14px; }
+  .skel { height: 240px; border-radius: 28px; background: linear-gradient(90deg, var(--md-sys-color-surface) 0%, var(--md-sys-color-surface-variant) 50%, var(--md-sys-color-surface) 100%); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; margin-bottom: 30px; }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+
+  /* app page */
+  .ap { max-width: 900px; }
+  .back { margin: -4px 0 10px -8px; }
+  .ap-head { display: flex; gap: 22px; align-items: center; margin-bottom: 22px; }
+  .ap-head .app-icon { width: 112px; height: 112px; border-radius: 28px; font-size: 48px; box-shadow: 0 4px 14px rgba(0,0,0,.22); }
+  .ap-head h1 { font-size: clamp(1.7rem, 4.5vw, 2.4rem); font-weight: 400; letter-spacing: -.4px; line-height: 1.15; overflow-wrap: anywhere; }
+  .ap-head .dev { color: var(--md-sys-color-primary); font-size: 15px; font-weight: 500; margin: 4px 0 8px; }
+  .ap-head .app-by { margin: 0; }
+  .ap-stats { display: flex; align-items: stretch; margin: 0 0 20px; overflow-x: auto; scrollbar-width: none; }
+  .ap-stats::-webkit-scrollbar { display: none; }
+  .ap-stats > div { flex: 1 0 auto; min-width: 96px; padding: 4px 18px; text-align: center; border-left: 1px solid var(--md-sys-color-outline); }
+  .ap-stats > div:first-child { border-left: 0; padding-left: 0; }
+  .ap-stats b { display: inline-flex; align-items: center; gap: 2px; font-size: 15px; font-weight: 500; }
+  .ap-stats small { display: block; font-size: 12px; color: var(--md-sys-color-on-surface-variant); margin-top: 2px; white-space: nowrap; }
+  .ap-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .btn.big { padding: 12px 30px; font-size: 15px; min-width: 200px; justify-content: center; }
+  .ap-avail { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--md-sys-color-on-surface-variant); margin: 12px 0 4px; }
+  .ap section { margin-top: 30px; }
+  .ap section > h2 { font-size: 20px; font-weight: 500; margin-bottom: 10px; }
+  .ap .shots { gap: 12px; } .ap .shots img { height: 300px; border-radius: 18px; cursor: zoom-in; }
+  .clamp { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+  .ap .desc { font-size: 15px; line-height: 1.6; color: var(--md-sys-color-on-surface-variant); }
+  .morebtn { margin-top: 6px; padding-left: 0; }
+  .rsum { display: flex; gap: 28px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+  .rsum .big { text-align: center; } .rsum .big b { display: block; font-size: 52px; font-weight: 400; line-height: 1; }
+  .rsum .big .starrow { color: var(--md-sys-color-primary); letter-spacing: 1px; margin: 6px 0 2px; } .rsum .big small { font-size: 12px; color: var(--md-sys-color-on-surface-variant); }
+  .bars { flex: 1; min-width: 200px; display: grid; gap: 4px; }
+  .bar { display: grid; grid-template-columns: 12px 1fr; gap: 10px; align-items: center; font-size: 12px; color: var(--md-sys-color-on-surface-variant); }
+  .bar i { display: block; height: 9px; border-radius: 9px; background: var(--md-sys-color-surface-variant); overflow: hidden; }
+  .bar i::before { content: ''; display: block; height: 100%; width: var(--w); border-radius: 9px; background: var(--md-sys-color-primary); transition: width .6s cubic-bezier(.2,.8,.2,1); }
+  .info { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 14px 24px; }
+  .info div small { display: block; font-size: 12px; color: var(--md-sys-color-on-surface-variant); }
+  .info div span { font-size: 14px; overflow-wrap: anywhere; }
+  .info a { color: var(--md-sys-color-primary); }
+  .lightbox { position: fixed; inset: 0; z-index: 260; background: rgba(0,0,0,.85); display: grid; place-items: center; animation: fade .2s; cursor: zoom-out; }
+  .lightbox img { max-width: 94vw; max-height: 90vh; border-radius: 12px; }
+  .hero, .cat, .pop, .chipbtn { backdrop-filter: var(--oe-glass-blur, none); -webkit-backdrop-filter: var(--oe-glass-blur, none); }
+  @media (max-width: 720px) {
+    .store-head { flex-wrap: wrap; } .store-head .search-wrap { order: 3; flex-basis: 100%; max-width: none; }
+    .head-tools { margin-left: auto; }
+    .tabs a { padding: 12px 11px; font-size: 14px; } .tabs a::after { left: 11px; right: 11px; }
+    .hero { min-height: 0; padding: 22px; padding-top: 120px; } .hero-art { width: 200px; height: 200px; top: 70px; right: -30px; font-size: 110px; }
+    .shelf-row { grid-auto-columns: 96px; } .tile .app-icon { width: 88px; height: 88px; border-radius: 22px; font-size: 36px; }
+    .ap-head { gap: 16px; } .ap-head .app-icon { width: 80px; height: 80px; border-radius: 20px; font-size: 36px; }
+    .btn.big { flex: 1; min-width: 0; } .ap .shots img { height: 220px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .view, .pop, .hero, .hero-art, .tile .app-icon, .cat, .skel, .bar i::before { animation: none !important; transition: none !important; } }
 </style>
 <script type="module" src="/shared/motion-global.js?v=1"></script>
 </head>
 <body>
 
 <div class="page">
-  <header class="header">
-    <div>
-      <h1><span class="material-symbols-rounded">storefront</span>epicenter</h1>
-      <p>apps from oeper.dev and the community, for Android, Windows, macOS, Linux and iPhone. you can add other sources too.</p>
-    </div>
-    <div class="head-actions">
-      <a class="btn tonal" href="/epicenter/developers"><span class="material-symbols-rounded">code</span>for developers</a>
-      <button class="btn tonal" id="sourcesBtn"><span class="material-symbols-rounded">dns</span>sources</button>
-      <button class="btn tonal" id="mineBtn"><span class="material-symbols-rounded">inventory_2</span>my apps</button>
-      <button class="btn filled" id="submitBtn"><span class="material-symbols-rounded">add</span>submit an app</button>
+  <header class="store-head">
+    <a class="brand" href="#"><span class="material-symbols-rounded">storefront</span>Epicenter</a>
+    <div class="search-wrap"><span class="material-symbols-rounded">search</span><input class="search-input" type="search" id="q" placeholder="Search apps" autocomplete="off" aria-label="Search apps"></div>
+    <div class="head-tools">
+      <button class="chipbtn" id="deviceBtn" aria-haspopup="menu" title="Which device to show apps for"></button>
+      <button class="iconbtn" id="moreBtn" aria-haspopup="menu" aria-label="More" title="Submit an app, my apps, sources"><span class="material-symbols-rounded">more_vert</span></button>
     </div>
   </header>
-
+  <nav class="tabs" id="tabs" aria-label="Store sections">
+    <a href="#" data-tab="home">For you</a>
+    <a href="#top" data-tab="top">Top charts</a>
+    <a href="#categories" data-tab="categories">Categories</a>
+    <a href="#all" data-tab="all">All apps</a>
+  </nav>
   <div id="bannerSlot"></div>
-
-  <div class="toolbar">
-    <div class="search-wrap"><span class="material-symbols-rounded">search</span><input class="search-input" type="search" id="q" placeholder="search apps…" autocomplete="off"></div>
-    <div class="pills" id="platPills"></div>
-    <div class="pills small" id="catPills"></div>
-  </div>
-
-  <div class="stats"><span id="count"><strong>0</strong> apps</span><span id="loading"> · loading…</span>
-    <span class="sortbox">sort <select id="sort"><option value="updated">recently updated</option><option value="name">name</option></select></span></div>
-  <div class="grid" id="grid"></div>
-  <div class="empty" id="empty"><span class="material-symbols-rounded">search_off</span><p>no apps match.</p></div>
+  <main id="view"><div class="skel"></div></main>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -255,11 +378,7 @@ function ago(ms) {
   return d < 1 ? 'today' : d === 1 ? 'yesterday' : d < 30 ? d + ' days ago' : d < 365 ? Math.floor(d / 30) + ' mo ago' : Math.floor(d / 365) + ' y ago';
 }
 const fresh = a => when(a) && Date.now() - when(a) < 14 * 86400000;
-let sortBy = 'updated';
-const shownIds = new Set();
 let apps = [];
-let platFilter = ['android', 'windows', 'macos', 'linux', 'ios'].includes(me) ? 'mine' : 'all';
-let catFilter = '';
 
 // ── loading catalogs ──
 async function getJson(url) { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error(url + ' ' + r.status); return r.json(); }
@@ -281,26 +400,14 @@ async function loadAll() {
     for (const a of r.value) if (!seen.has(a.id)) { seen.add(a.id); out.push(a); }
   });
   apps = out;
-  $('loading').textContent = '';
   try { stats = (await getJson(WORKER + '/api/epicenter/stats')).stats || {}; } catch { /* the store still works without the numbers */ }
-  render();
-  openFromHash();
-  resolveManifests(apps).then(render);
+  loaded = true; route();
+  resolveManifests(apps).then(() => { if (!curKey.startsWith('app=')) route(); });
 }
 
-// ── page ──
-function platPills() {
-  const items = [...(PLATFORM[me] ? [{ id: 'mine', label: 'for my device', icon: PLATFORM[me] ? PLATFORM[me].icon : 'devices' }] : []), { id: 'all', label: 'all', icon: 'clear_all' }, ...PLATFORMS];
-  $('platPills').innerHTML = items.map(p => `<button class="pill${platFilter === p.id ? ' active' : ''}" data-p="${p.id}"><span class="material-symbols-rounded">${p.icon}</span>${esc(p.label)}</button>`).join('');
-  $('catPills').innerHTML = [{ id: '', label: 'any category', icon: 'category' }, ...CATEGORIES].map(c => `<button class="pill${catFilter === c.id ? ' active' : ''}" data-c="${c.id}"><span class="material-symbols-rounded">${c.icon}</span>${esc(c.label)}</button>`).join('');
-}
+// ── store pages: For you / Top charts / Categories / All apps / search / an app's own page (hash routes, so links and Back work) ──
 let stats = {};   // { [appId]: { downloads, rating, ratings } } from the worker
 const kfmt = n => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'k' : String(n);
-function statLine(id) {
-  const s = stats[id]; if (!s) return '';
-  return (s.ratings ? `<span class="stat"><span class="material-symbols-rounded">star</span>${s.rating.toFixed(1)}<small>(${s.ratings})</small></span>` : '')
-    + (s.downloads ? `<span class="stat"><span class="material-symbols-rounded">download</span>${kfmt(s.downloads)}</span>` : '');
-}
 function trustBadge(a) {
   return a._trust === 'oeper' ? '<span class="badge oeper"><span class="material-symbols-rounded">verified</span>oeper.dev</span>'
     : a._trust === 'community' ? '<span class="badge community"><span class="material-symbols-rounded">how_to_reg</span>approved</span>'
@@ -308,37 +415,221 @@ function trustBadge(a) {
 }
 const iconHtml = a => a.icon ? `<img src="${esc(a.icon)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(document.createTextNode('${esc(a.name.trim().charAt(0).toUpperCase() || '?').replace(/'/g, '')}'))">` : esc(a.name.trim().charAt(0).toUpperCase() || '?');
 
-function render() {
-  platPills();
-  const q = $('q').value;
-  const list = apps.filter(a => matches(a, q) && (!catFilter || (a.categories || []).includes(catFilter))
-    && (platFilter === 'all' || a.assets.some(x => x.platform === (platFilter === 'mine' ? me : platFilter))));
-  list.sort((a, b) => sortBy === 'name' ? a.name.localeCompare(b.name) : (when(b) - when(a)) || a.name.localeCompare(b.name));
-  $('count').innerHTML = `<strong>${list.length}</strong> app${list.length === 1 ? '' : 's'}`;
-  $('empty').style.display = list.length ? 'none' : 'block';
-  const fresh2 = new Set(list.map(a => a.id).filter(id => !shownIds.has(id)));
-  $('grid').innerHTML = list.map((a, i) => `
-    <article class="app-card${fresh2.has(a.id) ? ' new' : ''}" data-id="${esc(a.id)}" style="${fresh2.has(a.id) ? 'animation-delay:' + Math.min(i, 8) * 40 + 'ms' : ''}">
-      <div class="app-icon">${iconHtml(a)}</div>
-      <div class="app-main">
-        <h3>${esc(a.name)}</h3>
-        <div class="app-by">${trustBadge(a)}${fresh(a) ? '<span class="badge fresh">updated</span>' : ''}${a.author ? esc(a.author) : ''}${a.version ? ' · v' + esc(a.version) : ''}${when(a) ? ' · ' + ago(when(a)) : ''}</div>
-        <p>${esc(a.summary)}</p>
-        ${stats[a.id] ? `<div class="stats">${statLine(a.id)}</div>` : ''}
-        <div class="plats">${platformsOf(a).map(p => `<span class="plat${p === me ? ' mine' : ''}"><span class="material-symbols-rounded">${PLATFORM[p].icon}</span>${esc(PLATFORM[p].label)}</span>`).join('')}</div>
-      </div>
-      <button class="btn tonal get">get</button>
-    </article>`).join('');
-  list.forEach(a => shownIds.add(a.id));
-  // Android visitors get a pointer to the Epicenter app when there is one
-  const epi = apps.find(a => a.id === 'dev.oeper.epicenter'), apk = epi && assetsFor(epi, 'android')[0];
-  $('bannerSlot').innerHTML = me === 'android' && apk ? `<div class="banner"><span class="material-symbols-rounded">android</span><div><b>get the Epicenter app</b><br>install and update apps with one tap, with checksums checked for you.</div><a class="btn filled" href="${esc(apk.url)}" download rel="noopener">download</a></div>` : '';
+const DEV_KEY = 'epicenter-device';
+let device = (() => { try { const d = localStorage.getItem(DEV_KEY); if (d === 'all' || PLATFORM[d]) return d; } catch { /* private window */ } return PLATFORM[me] ? me : 'all'; })();
+let loaded = false, chartSort = 'downloads', allSort = 'name', curKey = '';
+const scrollMemo = {};
+const forDevice = a => device === 'all' || a.assets.some(x => x.platform === device);
+const target = () => device === 'all' ? (PLATFORM[me] ? me : '') : device;
+const best = a => { const t = target(); return t ? assetsFor(a, t)[0] : null; };
+const catLabel = a => (a.categories || [])[0] ? CATEGORY[a.categories[0]].label : '';
+const ratingOf = id => (stats[id] && stats[id].ratings) ? stats[id].rating : 0;
+const dlsOf = id => (stats[id] && stats[id].downloads) || 0;
+const sizeOf = a => { const b = best(a) || a.assets.find(x => x.size); return b && b.size ? fmtSize(b.size) : ''; };
+const trustText = a => a._trust === 'oeper' ? 'oeper.dev' : a._trust === 'community' ? 'Community' : 'Unreviewed source';
+const installLabel = a => { const b = best(a); return !b ? 'View' : OPEN_FORMATS.includes(b.format) ? 'Get' : 'Install'; };
+const starIcon = '<span class="material-symbols-rounded st">star</span>';
+const metaLine = a => [ratingOf(a.id) ? ratingOf(a.id).toFixed(1) + starIcon : '', sizeOf(a), dlsOf(a.id) ? kfmt(dlsOf(a.id)) + ' downloads' : ''].filter(Boolean).join(' · ') || esc(trustText(a));
+const byWhen = (x, y) => (when(y) - when(x)) || x.name.localeCompare(y.name);
+
+const tile = a => `<a class="tile" href="#app=${encodeURIComponent(a.id)}"><div class="app-icon">${iconHtml(a)}</div><b>${esc(a.name)}</b><small>${ratingOf(a.id) ? ratingOf(a.id).toFixed(1) + starIcon : esc(catLabel(a) || trustText(a))}</small></a>`;
+const lrow = (a, rank) => `<div class="lrow" data-open="${esc(a.id)}" role="link" tabindex="0">${rank ? `<span class="rank">${rank}</span>` : ''}<div class="app-icon">${iconHtml(a)}</div>
+  <div class="lmain"><b>${esc(a.name)}</b><small>${esc([a.author, catLabel(a)].filter(Boolean).join(' · ') || trustText(a))}</small><small>${metaLine(a)}</small></div>
+  <button class="btn tonal install small" data-install="${esc(a.id)}">${installLabel(a)}</button></div>`;
+const shelf = (title, sub, list, more) => list.length ? `<section class="shelf"><div class="shelf-head"><div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${more ? `<a href="${more}">See all<span class="material-symbols-rounded">chevron_right</span></a>` : ''}</div><div class="shelf-row">${list.slice(0, 20).map(tile).join('')}</div></section>` : '';
+const sortPills = (attr, cur, items) => `<div class="pills small" style="margin-bottom:14px">${items.map(([v, l, i]) => `<button class="pill${cur === v ? ' active' : ''}" ${attr}="${v}"><span class="material-symbols-rounded">${i}</span>${l}</button>`).join('')}</div>`;
+const deviceName = () => PLATFORM[device] ? PLATFORM[device].label : 'all devices';
+const noApps = (msg) => `<div class="storeempty"><span class="material-symbols-rounded">apps_outage</span><p>${msg}</p>${device !== 'all' ? '<button class="btn tonal" data-device="all">Show apps for all devices</button>' : ''}</div>`;
+
+function hero(a) {
+  return `<div class="hero" data-open="${esc(a.id)}"><div class="hero-art" aria-hidden="true">${iconHtml(a)}</div>
+    <div class="hero-body"><span class="eyebrow">${a._trust === 'oeper' ? 'Featured · made by oeper.dev' : 'Featured'}</span><h2>${esc(a.name)}</h2><p>${esc(a.summary)}</p>
+      <div class="hero-row"><div class="app-icon">${iconHtml(a)}</div><div class="who"><b>${esc(a.name)}</b><small>${metaLine(a)}</small></div>
+      <button class="btn filled install" data-install="${esc(a.id)}">${installLabel(a)}</button></div></div></div>`;
 }
-$('platPills').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) { platFilter = b.dataset.p; render(); } });
-$('catPills').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) { catFilter = b.dataset.c; render(); } });
-$('q').addEventListener('input', render);
-$('sort').addEventListener('change', e => { sortBy = e.target.value; render(); });
-$('grid').addEventListener('click', e => { const c = e.target.closest('[data-id]'); if (c) showApp(apps.find(a => a.id === c.dataset.id)); });
+function homeView() {
+  const avail = apps.filter(forDevice);
+  const others = device === 'all' ? [] : apps.filter(a => !forDevice(a));
+  if (!avail.length) return noApps(`No apps for ${esc(deviceName())} yet.`) + shelf('For your other devices', 'Not on ' + deviceName() + ', but here for the rest', others);
+  const score = a => (a._trust === 'oeper' ? 1e12 : 0) + dlsOf(a.id) * 1e4 + ratingOf(a.id) * 1e3 + when(a) / 1e10;
+  const feat = [...avail].sort((x, y) => score(y) - score(x))[0];
+  const rest = avail.filter(a => a !== feat);
+  const cats = CATEGORIES.filter(c => avail.some(a => (a.categories || []).includes(c.id)));
+  return hero(feat)
+    + shelf('Made by oeper.dev', 'Official apps', rest.filter(a => a._trust === 'oeper'))
+    + (avail.length >= 4 ? shelf('New & updated', 'Fresh releases', [...avail].filter(a => when(a) && Date.now() - when(a) < 60 * 86400000).sort(byWhen), '#all') : '')
+    + shelf('Top rated', '', avail.filter(a => ratingOf(a.id)).sort((x, y) => ratingOf(y.id) - ratingOf(x.id)).length >= 3 ? avail.filter(a => ratingOf(a.id)).sort((x, y) => ratingOf(y.id) - ratingOf(x.id)) : [], '#top')
+    + shelf('From the community', 'Made by people on oeper.dev, approved before they show up', avail.filter(a => a._trust === 'community').sort(byWhen))
+    + shelf('From your sources', 'Not reviewed by oeper.dev', avail.filter(a => a._trust === 'custom'))
+    + shelf('For your other devices', 'Not on ' + deviceName() + ', but here for the rest', others)
+    + (cats.length ? `<section class="shelf"><div class="shelf-head"><div><h2>Browse by category</h2></div><a href="#categories">All categories<span class="material-symbols-rounded">chevron_right</span></a></div><div class="catchips">${cats.map(c => `<a class="pill" href="#category=${c.id}" style="text-decoration:none"><span class="material-symbols-rounded">${c.icon}</span>${esc(c.label)}</a>`).join('')}</div></section>` : '');
+}
+function chartsView() {
+  const list = apps.filter(forDevice);
+  const sorters = { downloads: (x, y) => (dlsOf(y.id) - dlsOf(x.id)) || (ratingOf(y.id) - ratingOf(x.id)) || byWhen(x, y), rated: (x, y) => (ratingOf(y.id) - ratingOf(x.id)) || (dlsOf(y.id) - dlsOf(x.id)) || byWhen(x, y), new: byWhen };
+  list.sort(sorters[chartSort]);
+  return `<div class="viewtitle"><div><h2>Top charts</h2><p>for ${esc(deviceName())}</p></div></div>`
+    + sortPills('data-chart', chartSort, [['downloads', 'Most downloaded', 'trending_up'], ['rated', 'Top rated', 'star'], ['new', 'New & updated', 'new_releases']])
+    + (list.length ? `<div class="list">${list.map((a, i) => lrow(a, i + 1)).join('')}</div>` : noApps(`No apps for ${esc(deviceName())} yet.`));
+}
+function categoriesView() {
+  const n = id => apps.filter(a => forDevice(a) && (a.categories || []).includes(id)).length;
+  return `<div class="viewtitle"><div><h2>Categories</h2><p>for ${esc(deviceName())}</p></div></div><div class="catgrid">${CATEGORIES.map(c => { const k = n(c.id); return `<a class="cat${k ? '' : ' none'}" href="#category=${c.id}"><span class="material-symbols-rounded">${c.icon}</span><div><b>${esc(c.label)}</b><small>${k ? k + ' app' + (k === 1 ? '' : 's') : 'nothing yet'}</small></div></a>`; }).join('')}</div>`;
+}
+function categoryView(id) {
+  const c = CATEGORY[id]; if (!c) return categoriesView();
+  const list = apps.filter(a => forDevice(a) && (a.categories || []).includes(id)).sort(byWhen);
+  return `<div class="viewtitle"><a class="iconbtn" href="#categories" aria-label="Categories"><span class="material-symbols-rounded">arrow_back</span></a><div><h2>${esc(c.label)}</h2><p>for ${esc(deviceName())}</p></div></div>`
+    + (list.length ? `<div class="list">${list.map(a => lrow(a)).join('')}</div>` : noApps(`No ${esc(c.label.toLowerCase())} apps for ${esc(deviceName())} yet.`));
+}
+function allView() {
+  const list = apps.filter(forDevice).sort(allSort === 'name' ? (x, y) => x.name.localeCompare(y.name) : byWhen);
+  return `<div class="viewtitle"><div><h2>All apps</h2><p>${list.length} for ${esc(deviceName())}</p></div></div>`
+    + sortPills('data-allsort', allSort, [['name', 'A to Z', 'sort_by_alpha'], ['updated', 'Recently updated', 'update']])
+    + (list.length ? `<div class="list">${list.map(a => lrow(a)).join('')}</div>` : noApps(`No apps for ${esc(deviceName())} yet.`));
+}
+function searchView(q) {
+  const list = apps.filter(a => matches(a, q)).sort((x, y) => (forDevice(y) - forDevice(x)) || x.name.localeCompare(y.name));
+  return `<div class="viewtitle"><div><h2>Results for “${esc(q)}”</h2><p>${list.length} app${list.length === 1 ? '' : 's'}</p></div></div>`
+    + (list.length ? `<div class="list">${list.map(a => lrow(a)).join('')}</div>` : `<div class="storeempty"><span class="material-symbols-rounded">search_off</span><p>No apps match “${esc(q)}”.</p></div>`);
+}
+
+function apStats(a) {
+  const s = stats[a.id] || {}, b = best(a);
+  return [
+    s.ratings ? `<div><b>${s.rating.toFixed(1)}<span class="material-symbols-rounded">star</span></b><small>${s.ratings} review${s.ratings === 1 ? '' : 's'}</small></div>` : `<div><b>—</b><small>no ratings yet</small></div>`,
+    `<div><b>${s.downloads ? kfmt(s.downloads) : '0'}</b><small>downloads</small></div>`,
+    sizeOf(a) ? `<div><b>${esc(sizeOf(a))}</b><small>${b ? esc(FORMATS[b.format] || 'size') : 'size'}</small></div>` : '',
+    a.version ? `<div><b>${esc(a.version.length > 14 ? a.version.slice(0, 14) + '…' : a.version)}</b><small>${when(a) ? 'updated ' + ago(when(a)) : 'version'}</small></div>` : '',
+    catLabel(a) ? `<div><b><span class="material-symbols-rounded" style="font-variation-settings:'FILL' 0">${CATEGORY[a.categories[0]].icon}</span></b><small>${esc(catLabel(a))}</small></div>` : '',
+  ].join('');
+}
+function appPage(app) {
+  const plats = platformsOf(app), b = best(app), t = target();
+  const open = b && OPEN_FORMATS.includes(b.format);
+  const main = b ? `<button class="btn filled big install" data-install="${esc(app.id)}"><span class="material-symbols-rounded">${open ? 'open_in_new' : 'download'}</span>${installLabel(app)}${t && t !== me ? ' for ' + esc(PLATFORM[t].label) : ''}</button>`
+    : `<button class="btn tonal big" disabled>Not available for ${esc(PLATFORM[t] ? PLATFORM[t].label : 'this device')}</button>`;
+  const warn = app._trust === 'custom' ? `<div class="warn"><span class="material-symbols-rounded">warning</span><div>This app comes from <b>${esc(app._source)}</b>, a source you added. oeper.dev has not reviewed it. Only install software you trust.</div></div>`
+    : app._trust === 'community' ? `<div class="warn" style="box-shadow:none"><span class="material-symbols-rounded" style="color:var(--md-sys-color-primary)">how_to_reg</span><div>Submitted by the community and approved by oeper.dev. Approval is a quick check of the entry, not a security audit of the app.</div></div>` : '';
+  const androidNote = b && me === 'android' && ANDROID_FORMATS.includes(b.format) ? '<p class="note">After the download, open the file and allow your browser to install apps when Android asks. The Epicenter app does this for you and keeps apps updated.</p>' : '';
+  const hashHelp = Object.entries(HASH_HELP).filter(([k, v]) => v && plats.includes(k) && app.assets.some(a => a.platform === k && a.sha256)).map(([k, v]) => PLATFORM[k].label + ': ' + v).join('<br>');
+  const similar = apps.filter(a => a !== app).sort((x, y) => ((y.categories || []).some(c => (app.categories || []).includes(c)) - (x.categories || []).some(c => (app.categories || []).includes(c))) || (forDevice(y) - forDevice(x)) || byWhen(x, y));
+  const info = [['Version', app.version], ['Updated', when(app) ? new Date(when(app)).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : ''], ['Size', sizeOf(app)],
+    ['Works on', plats.map(p => PLATFORM[p].label).join(', ')], ['Developer', app.author], ['License', app.license], ['App id', app.id],
+    ['Listed by', app._trust === 'custom' ? app._source : trustText(app)]].filter(r => r[1]);
+  return `<article class="ap">
+    <a class="iconbtn back" href="#" data-back aria-label="Back"><span class="material-symbols-rounded">arrow_back</span></a>
+    <div class="ap-head"><div class="app-icon">${iconHtml(app)}</div><div style="min-width:0"><h1>${esc(app.name)}</h1>${app.author ? `<div class="dev">${esc(app.author)}</div>` : ''}<div class="app-by">${trustBadge(app)}${fresh(app) ? '<span class="badge fresh">updated</span>' : ''}</div></div></div>
+    <div class="ap-stats" id="apStats">${apStats(app)}</div>
+    <div class="ap-actions">${main}
+      <button class="iconbtn" data-share aria-label="Share" title="Share"><span class="material-symbols-rounded">share</span></button>
+      ${app.homepage ? `<a class="iconbtn" href="${esc(app.homepage)}" target="_blank" rel="noopener" aria-label="Website" title="Website"><span class="material-symbols-rounded">language</span></a>` : ''}
+      ${app.source ? `<a class="iconbtn" href="${esc(app.source)}" target="_blank" rel="noopener" aria-label="Source code" title="Source code"><span class="material-symbols-rounded">code</span></a>` : ''}</div>
+    <div class="ap-avail">Available on ${plats.map(p => `<span class="plat${p === t ? ' here' : ''}"><span class="material-symbols-rounded">${PLATFORM[p].icon}</span>${esc(PLATFORM[p].label)}</span>`).join('')}</div>
+    ${androidNote}${warn}
+    ${app.screenshots && app.screenshots.length ? `<section><div class="shots">${app.screenshots.map(s => `<img src="${esc(s)}" alt="Screenshot of ${esc(app.name)}" loading="lazy" referrerpolicy="no-referrer">`).join('')}</div></section>` : ''}
+    <section><h2>About this app</h2><p class="desc${(app.description || '').length > 360 ? ' clamp' : ''}" id="apDesc">${esc(app.description || app.summary)}</p>${(app.description || '').length > 360 ? '<button class="btn text morebtn" data-more>Read more</button>' : ''}
+      ${(app.categories || []).length ? `<div class="catchips" style="margin-top:12px">${app.categories.map(c => `<a class="pill" href="#category=${c}" style="text-decoration:none"><span class="material-symbols-rounded">${CATEGORY[c].icon}</span>${esc(CATEGORY[c].label)}</a>`).join('')}</div>` : ''}</section>
+    ${app.notes ? `<section><h2>What's new${app.version ? ' in ' + esc(app.version) : ''}</h2><p class="desc">${esc(app.notes)}</p></section>` : ''}
+    <section><h2>Ratings and reviews</h2><div id="revSum"></div><div id="revBox" class="note">loading…</div></section>
+    <section><h2>All downloads</h2>${[...plats].sort((x, y) => (y === t) - (x === t)).map(p => assetsFor(app, p).map(a => assetRow(a, app)).join('')).join('')}${hashHelp ? `<p class="note">${hashHelp}</p>` : ''}</section>
+    <section><h2>App info</h2><div class="info">${info.map(([k, v]) => `<div><small>${k}</small><span>${esc(v)}</span></div>`).join('')}</div></section>
+    ${similar.length ? `<section>${shelf('More apps', '', similar)}</section>` : ''}
+  </article>`;
+}
+
+function paint(html, tab, key) {
+  if (curKey && key !== curKey) scrollMemo[curKey] = scrollY;
+  const same = key === curKey; curKey = key;
+  $('view').innerHTML = `<div class="${same ? '' : 'view'}">${html}</div>`;
+  document.querySelectorAll('#tabs a').forEach(a => { const on = a.dataset.tab === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  const epi = apps.find(a => a.id === 'dev.oeper.epicenter'), apk = epi && assetsFor(epi, 'android')[0];
+  $('bannerSlot').innerHTML = tab === 'home' && me === 'android' && apk ? `<div class="banner"><span class="material-symbols-rounded">android</span><div><b>Get the Epicenter app</b><br>install and update apps with one tap, with checksums checked for you.</div><a class="btn filled" href="${esc(apk.url)}" download rel="noopener">Download</a></div>` : '';
+  if (!same) scrollTo(0, key.startsWith('app=') ? 0 : (scrollMemo[key] || 0));
+}
+function route() {
+  if (!loaded) return;
+  closePop();
+  let h = ''; try { h = decodeURIComponent(location.hash.slice(1)); } catch { h = location.hash.slice(1); }
+  const q = $('q').value.trim();
+  document.title = 'Epicenter — oeper.dev';
+  const m = /^app=(.+)$/.exec(h);
+  if (m) {
+    const app = apps.find(a => a.id.toLowerCase() === m[1].toLowerCase());
+    if (app) { paint(appPage(app), '', 'app=' + app.id); document.title = app.name + ' — Epicenter'; loadReviews($('view'), app); return; }
+    paint(`<div class="storeempty"><span class="material-symbols-rounded">help</span><p>That app isn’t in Epicenter (any more).</p><a class="btn tonal" href="#">Back to the store</a></div>`, '', h); return;
+  }
+  if (q) return paint(searchView(q), '', 'search');
+  if (h === 'top') return paint(chartsView(), 'top', h);
+  if (h === 'categories') return paint(categoriesView(), 'categories', h);
+  if (h.startsWith('category=')) return paint(categoryView(h.slice(9)), 'categories', h);
+  if (h === 'all') return paint(allView(), 'all', h);
+  paint(homeView(), 'home', 'home');
+}
+const render = route;   // older call sites (after loading, approving, rating) just redraw the current page
+let inStore = false;   // Back on an app page goes back in history only when the visitor came from another store page
+addEventListener('hashchange', () => { inStore = true; route(); });
+// a tab (or the Epicenter name) leaves the search; the same tab twice still redraws it
+document.querySelectorAll('#tabs a, .brand').forEach(l => l.addEventListener('click', () => { const had = $('q').value; $('q').value = ''; if (had && new URL(l.href).hash === location.hash) route(); }));
+$('q').addEventListener('input', route);
+
+function install(id) {
+  const a = apps.find(x => x.id === id); if (!a) return;
+  const b = best(a); if (!b) { location.hash = 'app=' + encodeURIComponent(id); return; }
+  const open = OPEN_FORMATS.includes(b.format);
+  const link = document.createElement('a'); link.href = b.url; link.rel = 'noopener noreferrer';
+  if (open) link.target = '_blank'; else link.download = '';
+  document.body.appendChild(link); link.click(); link.remove();
+  countDownload(id);
+  toast(open ? 'Opening ' + a.name + '…' : 'Downloading ' + a.name + (b.size ? ' (' + fmtSize(b.size) + ')' : '') + '…');
+}
+$('view').addEventListener('click', async e => {
+  const ins = e.target.closest('[data-install]'); if (ins) { e.stopPropagation(); return install(ins.dataset.install); }
+  const dev = e.target.closest('[data-device]'); if (dev) return setDevice(dev.dataset.device);
+  const ch = e.target.closest('[data-chart]'); if (ch) { chartSort = ch.dataset.chart; return route(); }
+  const so = e.target.closest('[data-allsort]'); if (so) { allSort = so.dataset.allsort; return route(); }
+  if (e.target.closest('[data-back]')) { e.preventDefault(); return inStore ? history.back() : (location.hash = ''); }
+  if (e.target.closest('[data-more]')) { const d = $('apDesc'); d.classList.toggle('clamp'); e.target.closest('[data-more]').textContent = d.classList.contains('clamp') ? 'Read more' : 'Show less'; return; }
+  if (e.target.closest('[data-share]')) {
+    const url = location.origin + location.pathname + location.hash, name = document.title;
+    try { if (navigator.share) await navigator.share({ title: name, url }); else { await navigator.clipboard.writeText(url); toast('Link copied'); } } catch { /* cancelled */ }
+    return;
+  }
+  const shot = e.target.closest('.shots img'); if (shot) { const lb = document.createElement('div'); lb.className = 'lightbox'; lb.innerHTML = `<img src="${esc(shot.src)}" alt="" referrerpolicy="no-referrer">`; lb.onclick = () => lb.remove(); document.body.appendChild(lb); return; }
+  const dl = e.target.closest('.asset .acts a.btn'); if (dl) { const id = (/^app=(.+)$/.exec(curKey) || [])[1]; if (id) countDownload(id); }
+  const c = e.target.closest('[data-copy],[data-sha]');
+  if (c) { try { await navigator.clipboard.writeText(c.dataset.copy || c.dataset.sha); toast(c.dataset.sha ? 'Checksum copied' : 'Link copied'); } catch { toast('Could not copy'); } return; }
+  const o = e.target.closest('[data-open]'); if (o && !e.target.closest('a,button')) location.hash = 'app=' + encodeURIComponent(o.dataset.open);
+});
+$('view').addEventListener('keydown', e => { const o = e.target.closest('.lrow[data-open]'); if (o && e.target === o && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); location.hash = 'app=' + encodeURIComponent(o.dataset.open); } });
+
+// device picker + the ⋮ menu (submit, my apps, sources, developers)
+function deviceBtn() { const p = PLATFORM[device]; $('deviceBtn').innerHTML = `<span class="material-symbols-rounded">${p ? p.icon : 'devices'}</span>${p ? esc(p.label) : 'All devices'}<span class="material-symbols-rounded">expand_more</span>`; }
+function setDevice(d) { device = d; try { localStorage.setItem(DEV_KEY, d); } catch { /* private window */ } deviceBtn(); route(); }
+let pop = null;
+function closePop() { const el = pop; if (!el) return; pop = null; document.removeEventListener('mousedown', outside); el.classList.add('closing'); setTimeout(() => el.remove(), 140); }
+function outside(e) { if (pop && !pop.contains(e.target) && !pop._btn.contains(e.target)) closePop(); }
+function openPop(btn, html, onPick) {
+  if (pop && pop._btn === btn) return closePop();
+  closePop();
+  const el = document.createElement('div'); el.className = 'pop'; el.setAttribute('role', 'menu'); el.innerHTML = html; el._btn = btn;
+  document.body.appendChild(el);
+  const r = btn.getBoundingClientRect(), w = el.offsetWidth;
+  el.style.top = (r.bottom + scrollY + 6) + 'px';
+  el.style.left = (Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + scrollX) + 'px';
+  el.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) { closePop(); onPick(b.dataset.v); } else if (e.target.closest('a')) closePop(); });
+  pop = el; setTimeout(() => document.addEventListener('mousedown', outside), 0);
+  const first = el.querySelector('button,a'); if (first) first.focus({ preventScroll: true });
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop) { const b = pop._btn; closePop(); b.focus(); } });
+$('deviceBtn').addEventListener('click', () => openPop($('deviceBtn'),
+  [{ id: 'all', label: 'All devices', icon: 'devices' }, ...PLATFORMS].map(p => `<button role="menuitemradio" aria-checked="${device === p.id}" class="${device === p.id ? 'sel' : ''}" data-v="${p.id}"><span class="material-symbols-rounded">${p.icon}</span>${esc(p.label)}${p.id === me ? ' <small style="opacity:.7">(this device)</small>' : ''}</button>`).join(''), setDevice));
+$('moreBtn').addEventListener('click', () => openPop($('moreBtn'), `
+  <button role="menuitem" data-v="submit"><span class="material-symbols-rounded">add_circle</span>Submit an app</button>
+  <button role="menuitem" data-v="mine"><span class="material-symbols-rounded">inventory_2</span>My apps</button>
+  <button role="menuitem" data-v="sources"><span class="material-symbols-rounded">dns</span>Sources</button><hr>
+  <a role="menuitem" href="/epicenter/developers"><span class="material-symbols-rounded">code</span>For developers</a>`, v => v === 'submit' ? openSubmit() : v === 'mine' ? openMine() : showSources()));
+deviceBtn();
 
 // ── dialogs ──
 function modal(html, onMount) {
@@ -363,56 +654,24 @@ const OPEN_FORMATS = ['appstore', 'testflight', 'altstore'];
 const HASH_HELP = { windows: 'In PowerShell: <code>Get-FileHash file.exe -Algorithm SHA256</code>', macos: 'In Terminal: <code>shasum -a 256 file.dmg</code>', linux: 'In a terminal: <code>sha256sum file</code>', android: 'The Epicenter app checks this for you.', ios: '' };
 
 function assetRow(a, app) {
-  const open = OPEN_FORMATS.includes(a.format), rec = a.platform === me;
+  const open = OPEN_FORMATS.includes(a.format), rec = a.platform === target();
   const what = a.label || FORMATS[a.format];
   const bits = [a.label ? FORMATS[a.format] : '', a.arch, fmtSize(a.size), a.minSdk ? 'Android ' + a.minSdk + '+' : ''].filter(Boolean).join(' · ');
   return `<div class="asset${rec ? ' rec' : ''}">
     <span class="material-symbols-rounded pi">${PLATFORM[a.platform].icon}</span>
-    <div class="meta"><b>${esc(PLATFORM[a.platform].label)} — ${esc(what)}</b><span>${esc(bits)}${rec ? (bits ? ' · ' : '') + 'for your device' : ''}</span>
-      ${a.sha256 ? `<span class="mono"><span class="ok">SHA-256</span> ${esc(a.sha256.slice(0, 16))}…</span>` : (open ? '' : '<span>no checksum listed</span>')}</div>
+    <div class="meta"><b>${esc(PLATFORM[a.platform].label)} — ${esc(what)}</b><span>${esc(bits)}${rec ? (bits ? ' · ' : '') + 'for this device' : ''}</span>
+      ${a.sha256 ? `<span class="mono"><span class="ok">SHA-256</span> ${esc(a.sha256.slice(0, 16))}…</span>` : (open ? '' : '<span>No checksum listed</span>')}</div>
     <div class="acts">
-      ${a.sha256 ? `<button class="btn text" data-sha="${esc(a.sha256)}" title="copy the SHA-256 checksum"><span class="material-symbols-rounded">content_copy</span>sha</button>` : ''}
+      ${a.sha256 ? `<button class="btn text" data-sha="${esc(a.sha256)}" title="copy the SHA-256 checksum"><span class="material-symbols-rounded">content_copy</span>SHA</button>` : ''}
       <button class="btn text" data-copy="${esc(a.url)}" title="copy the link"><span class="material-symbols-rounded">link</span></button>
-      <a class="btn ${rec ? 'filled' : 'tonal'}" href="${esc(a.url)}" rel="noopener noreferrer" ${open ? 'target="_blank"' : 'download'}><span class="material-symbols-rounded">${open ? 'open_in_new' : 'download'}</span>${open ? 'open' : 'download'}</a>
+      <a class="btn ${rec ? 'filled' : 'tonal'}" href="${esc(a.url)}" rel="noopener noreferrer" ${open ? 'target="_blank"' : 'download'}><span class="material-symbols-rounded">${open ? 'open_in_new' : 'download'}</span>${open ? 'Open' : 'Download'}</a>
     </div></div>`;
 }
-function showApp(app) {
-  if (!app) return;
-  const plats = platformsOf(app);
-  const warn = app._trust === 'custom' ? `<div class="warn"><span class="material-symbols-rounded">warning</span><div>This app comes from <b>${esc(app._source)}</b>, a source you added. oeper.dev has not reviewed it. Only install software you trust.</div></div>`
-    : app._trust === 'community' ? `<div class="warn" style="background:var(--md-sys-color-surface-variant);color:var(--md-sys-color-on-surface-variant)"><span class="material-symbols-rounded">how_to_reg</span><div>Submitted by the community and approved by oeper.dev. Approval is a quick check of the entry, not a security audit of the app.</div></div>` : '';
-  const androidNote = me === 'android' && app.assets.some(a => a.platform === 'android' && ANDROID_FORMATS.includes(a.format))
-    ? '<p class="note">On Android, open the downloaded file and allow your browser to install apps when asked. The Epicenter app does this and updates in one tap.</p>' : '';
-  const otherNote = PLATFORM[me] && !plats.includes(me) ? `<p class="note">There is no ${esc(PLATFORM[me] ? PLATFORM[me].label : 'version for this device')} version. Use the link button to send a link to the right device.</p>` : '';
-  const m = modal(`
-    <div class="top"><div class="app-icon">${iconHtml(app)}</div>
-      <div><h2>${esc(app.name)}</h2><div class="app-by">${trustBadge(app)}${app.author ? esc(app.author) : ''}${app.version ? ' · v' + esc(app.version) : ''}${when(app) ? ' · updated ' + ago(when(app)) : ''}${app.license ? ' · ' + esc(app.license) : ''}</div></div>
-      <button class="btn text close" data-close aria-label="close"><span class="material-symbols-rounded">close</span></button></div>
-    <p>${esc(app.summary)}</p>
-    <div class="stats" id="appStats">${statLine(app.id)}</div>
-    ${warn}
-    ${app.screenshots && app.screenshots.length ? `<div class="shots">${app.screenshots.map(s => `<img src="${esc(s)}" alt="" loading="lazy" referrerpolicy="no-referrer">`).join('')}</div>` : ''}
-    ${app.description ? `<h3>about</h3><p class="desc">${esc(app.description)}</p>` : ''}
-    ${app.notes ? `<h3>what's new${app.version ? ' in ' + esc(app.version) : ''}</h3><p class="desc">${esc(app.notes)}</p>` : ''}
-    <h3>get it</h3>
-    ${[...plats].sort((a, b) => (a === me ? -1 : 0) - (b === me ? -1 : 0)).map(p => assetsFor(app, p).map(a => assetRow(a, app)).join('')).join('')}
-    ${androidNote}${otherNote}
-    <p class="note">${Object.entries(HASH_HELP).filter(([k, v]) => v && plats.includes(k) && app.assets.some(a => a.platform === k && a.sha256)).map(([k, v]) => PLATFORM[k].label + ': ' + v).join('<br>')}</p>
-    <h3>ratings and reviews</h3><div id="revBox" class="note">loading…</div>
-    <div class="actions">${app.homepage ? `<a class="btn text" href="${esc(app.homepage)}" target="_blank" rel="noopener"><span class="material-symbols-rounded">home</span>website</a>` : ''}${app.source ? `<a class="btn text" href="${esc(app.source)}" target="_blank" rel="noopener"><span class="material-symbols-rounded">code</span>source</a>` : ''}<button class="btn tonal" data-close>close</button></div>`);
-  loadReviews(m.root, app);
-  m.root.addEventListener('click', async e => {
-    const dl = e.target.closest('.asset .acts a.btn');
-    if (dl) countDownload(app.id, m.root);
-    const c = e.target.closest('[data-copy],[data-sha]'); if (!c) return;
-    try { await navigator.clipboard.writeText(c.dataset.copy || c.dataset.sha); toast(c.dataset.sha ? 'Checksum copied' : 'Link copied'); } catch { toast('Could not copy'); }
-  });
-}
-
 // download counts and ratings (the numbers live in the worker; the file itself comes from the files server)
-function countDownload(id, root) {
+function refreshApStats(id) { const el = $('apStats'), app = apps.find(a => a.id === id); if (el && app && curKey === 'app=' + id) el.innerHTML = apStats(app); }
+function countDownload(id) {
   fetch(WORKER + '/api/epicenter/download', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }), keepalive: true })
-    .then(r => r.json()).then(j => { if (j && j.downloads) { stats[id] = Object.assign({ rating: 0, ratings: 0 }, stats[id], { downloads: j.downloads }); const el = root.querySelector('#appStats'); if (el) el.innerHTML = statLine(id); render(); } }).catch(() => {});
+    .then(r => r.json()).then(j => { if (j && j.downloads) { stats[id] = Object.assign({ rating: 0, ratings: 0 }, stats[id], { downloads: j.downloads }); refreshApStats(id); } }).catch(() => {});
 }
 const starsText = n => '★'.repeat(n) + '☆'.repeat(5 - n);
 async function loadReviews(root, app) {
@@ -426,15 +685,19 @@ async function loadReviews(root, app) {
   let pick = data.mine ? data.mine.stars : 0;
   const cu = getCurrentUser(), isOwner = !!(cu && isOwnerEmail(cu.email));
   const list = (data.reviews || []).filter(x => x.review || !x.mine);
+  const all = data.reviews || [], counts = [5, 4, 3, 2, 1].map(n => all.filter(x => x.stars === n).length), avg = all.length ? all.reduce((t, x) => t + x.stars, 0) / all.length : 0;
+  const sum = root.querySelector('#revSum');
+  if (sum) sum.innerHTML = all.length ? `<div class="rsum"><div class="big"><b>${avg.toFixed(1)}</b><div class="starrow">${starsText(Math.round(avg))}</div><small>${all.length} rating${all.length === 1 ? '' : 's'}</small></div>
+    <div class="bars">${counts.map((c, i) => `<div class="bar"><span>${5 - i}</span><i style="--w:${Math.round(c * 100 / all.length)}%"></i></div>`).join('')}</div></div>` : '';
   box.className = '';
-  box.innerHTML = (list.length ? '<div class="reviews">' + list.map(x => '<div class="review"><b>' + esc(x.name) + '</b><span class="st">' + starsText(x.stars) + '</span><small>' + ago(x.updated) + (isOwner ? ' · <a href="#" data-rm="' + esc(x.name) + '|' + x.updated + '">remove</a>' : '') + '</small>' + (x.review ? '<p>' + esc(x.review) + '</p>' : '') + '</div>').join('') + '</div>' : '<p class="note">No reviews yet.</p>')
-    + '<div class="rate"><b>' + (data.mine ? 'your rating' : 'rate this app') + '</b><div class="stars">' + [1, 2, 3, 4, 5].map(n => '<button data-star="' + n + '" aria-label="' + n + ' star' + (n > 1 ? 's' : '') + '"><span class="material-symbols-rounded">star</span></button>').join('') + '</div>'
-    + '<textarea maxlength="500" placeholder="say a little about it (optional)">' + esc(data.mine ? data.mine.review : '') + '</textarea>'
-    + '<div class="actions"><button class="btn filled" data-send>' + (data.mine ? 'update' : 'send') + '</button>' + (data.mine ? '<button class="btn text" data-unrate>remove mine</button>' : '') + '</div></div>';
+  box.innerHTML = (list.length ? '<div class="reviews">' + list.map(x => '<div class="review"><b>' + esc(x.name) + '</b><span class="st">' + starsText(x.stars) + '</span><small>' + ago(x.updated) + (isOwner ? ' · <a href="#" data-rm="' + esc(x.name) + '|' + x.updated + '">remove</a>' : '') + '</small>' + (x.review ? '<p>' + esc(x.review) + '</p>' : '') + '</div>').join('') + '</div>' : '<p class="note">No reviews yet. Be the first to rate it.</p>')
+    + '<div class="rate"><b>' + (data.mine ? 'Your rating' : 'Rate this app') + '</b><div class="stars">' + [1, 2, 3, 4, 5].map(n => '<button data-star="' + n + '" aria-label="' + n + ' star' + (n > 1 ? 's' : '') + '"><span class="material-symbols-rounded">star</span></button>').join('') + '</div>'
+    + '<textarea maxlength="500" placeholder="Say a little about it (optional)">' + esc(data.mine ? data.mine.review : '') + '</textarea>'
+    + '<div class="actions"><button class="btn filled" data-send>' + (data.mine ? 'Update' : 'Send') + '</button>' + (data.mine ? '<button class="btn text" data-unrate>Remove mine</button>' : '') + '</div></div>';
   const paint = () => box.querySelectorAll('[data-star]').forEach(b => b.classList.toggle('on', Number(b.dataset.star) <= pick));
   paint();
   const send = async stars => {
-    try { await authed('/api/epicenter/rate', 'POST', { id: app.id, stars, review: stars ? box.querySelector('textarea').value : '' }); toast(stars ? 'Thanks for rating.' : 'Removed.'); stats = (await getJson(WORKER + '/api/epicenter/stats')).stats || stats; render(); const el = root.querySelector('#appStats'); if (el) el.innerHTML = statLine(app.id); loadReviews(root, app); }
+    try { await authed('/api/epicenter/rate', 'POST', { id: app.id, stars, review: stars ? box.querySelector('textarea').value : '' }); toast(stars ? 'Thanks for rating.' : 'Removed.'); stats = (await getJson(WORKER + '/api/epicenter/stats')).stats || stats; refreshApStats(app.id); loadReviews(root, app); }
     catch (err) { toast(err.message); }
   };
   box.onclick = e => {   // onclick, not addEventListener: loadReviews runs again after a send and must not stack handlers
@@ -659,16 +922,11 @@ function showNewKey(key) {
   m.root.querySelector('#nkc').addEventListener('click', async () => { try { await navigator.clipboard.writeText(key); toast('Key copied'); } catch { toast('Could not copy: select it and copy by hand'); } });
 }
 
-$('sourcesBtn').addEventListener('click', showSources);
-$('submitBtn').addEventListener('click', async () => { if (!getCurrentUser()) { try { await signIn(); } catch {} } if (getCurrentUser()) showSubmit(); else toast('Sign in to submit an app.'); });
-$('mineBtn').addEventListener('click', async () => { if (!getCurrentUser()) { try { await signIn(); } catch {} } if (getCurrentUser()) showMine(); else toast('Sign in to see your apps.'); });
-// epicenter.html#app=<id> opens that app (this is what an app's "update available" button links to)
-function openFromHash() {
-  const m = /^#app=(.+)$/.exec(location.hash); if (!m || openFromHash.done) return;
-  const app = apps.find(a => a.id.toLowerCase() === decodeURIComponent(m[1]).toLowerCase());
-  if (app) { openFromHash.done = true; showApp(app); }
-}
-if (location.hash === '#submit') $('submitBtn').click();
+const needSignIn = async (what, fn) => { if (!getCurrentUser()) { try { await signIn(); } catch { /* cancelled */ } } if (getCurrentUser()) fn(); else toast('Sign in to ' + what + '.'); };
+const openSubmit = () => needSignIn('submit an app', () => showSubmit());
+const openMine = () => needSignIn('see your apps', showMine);
+// epicenter.html#app=<id> opens that app's page (what an app's "update available" button links to); #submit opens the submit form
+if (location.hash === '#submit') { history.replaceState(null, '', location.pathname); openSubmit(); }
 loadAll();
 </script>
 </body>
