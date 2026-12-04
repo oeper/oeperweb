@@ -97,6 +97,12 @@ export class Ledger extends DurableObject {
     // shared conversations (public read-only links). SQL rather than key/value because a conversation with pictures is bigger than a key/value entry may be
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, owner TEXT NOT NULL, title TEXT, body TEXT NOT NULL, created INTEGER, updated INTEGER, views INTEGER DEFAULT 0)');
     ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS shares_owner ON shares(owner)');
+    // Scheduled tasks (a daily brief, "watch this page"), their results (the inbox the apps show), and epic AI developer API keys (only a hash is kept)
+    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, email TEXT NOT NULL, kind TEXT NOT NULL, title TEXT, instruction TEXT NOT NULL, every_h INTEGER NOT NULL, at_hour INTEGER, next_run INTEGER NOT NULL, last_run INTEGER, last_hash TEXT, runs INTEGER DEFAULT 0, created INTEGER, active INTEGER DEFAULT 1)');
+    ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS tasks_due ON tasks(active, next_run)');
+    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS inbox (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, ts INTEGER NOT NULL, task_id TEXT, title TEXT, body TEXT NOT NULL, read INTEGER DEFAULT 0)');
+    ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS inbox_email ON inbox(email, id)');
+    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS devkeys (hash TEXT PRIMARY KEY, owner TEXT NOT NULL, label TEXT, created INTEGER, used INTEGER, day TEXT, tokens INTEGER DEFAULT 0)');
     // Epicenter (the app store): one row per app id. data = the approved entry (what everyone sees), pending = a submitted change waiting for an owner
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS epicenter (id TEXT PRIMARY KEY, owner TEXT NOT NULL, data TEXT, pending TEXT, status TEXT NOT NULL, note TEXT, created INTEGER, updated INTEGER)');
     // Epicenter publish keys: only a hash is kept; a key lets a script add/update the apps its owner already owns (see handleEpicenter)
@@ -265,6 +271,51 @@ export class Ledger extends DurableObject {
     sql.exec('DELETE FROM shares WHERE id = ?', id);
     return true;
   }
+  // ── scheduled tasks + inbox + developer keys ──
+  taskCreate(email, t, max) {
+    const sql = this.ctx.storage.sql;
+    const n = sql.exec('SELECT COUNT(*) AS n FROM tasks WHERE email = ? AND active = 1', email).toArray()[0].n;
+    if (n >= max) return { ok: false, reason: 'limit', max };
+    const id = crypto.randomUUID().slice(0, 8), now = Date.now();
+    sql.exec('INSERT INTO tasks (id, email, kind, title, instruction, every_h, at_hour, next_run, created, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)', id, email, t.kind, t.title, t.instruction, t.everyH, t.atHour == null ? null : t.atHour, t.nextRun, now);
+    return { ok: true, id };
+  }
+  taskList(email) { return this.ctx.storage.sql.exec('SELECT id, kind, title, instruction, every_h, at_hour, next_run, last_run, runs FROM tasks WHERE email = ? AND active = 1 ORDER BY created', email).toArray(); }
+  taskDelete(email, id) { const r = this.ctx.storage.sql.exec('UPDATE tasks SET active = 0 WHERE id = ? AND email = ? AND active = 1', id, email); return r.rowsWritten > 0; }
+  taskDue(now, limit) { return this.ctx.storage.sql.exec('SELECT * FROM tasks WHERE active = 1 AND next_run <= ? ORDER BY next_run LIMIT ?', now, limit).toArray(); }
+  taskDone(id, nextRun, hash) { this.ctx.storage.sql.exec('UPDATE tasks SET next_run = ?, last_run = ?, last_hash = ?, runs = runs + 1 WHERE id = ?', nextRun, Date.now(), hash, id); }
+  inboxAdd(email, taskId, title, body) {
+    const sql = this.ctx.storage.sql;
+    sql.exec('INSERT INTO inbox (email, ts, task_id, title, body, read) VALUES (?, ?, ?, ?, ?, 0)', email, Date.now(), taskId, String(title || '').slice(0, 120), String(body || '').slice(0, 6000));
+    sql.exec('DELETE FROM inbox WHERE email = ? AND id NOT IN (SELECT id FROM inbox WHERE email = ? ORDER BY id DESC LIMIT 100)', email, email);
+  }
+  inboxList(email, limit) { return this.ctx.storage.sql.exec('SELECT id, ts, task_id, title, body, read FROM inbox WHERE email = ? ORDER BY id DESC LIMIT ?', email, limit || 30).toArray(); }
+  inboxUnread(email) { return this.ctx.storage.sql.exec('SELECT COUNT(*) AS n FROM inbox WHERE email = ? AND read = 0', email).toArray()[0].n; }
+  inboxRead(email, ids) {
+    const sql = this.ctx.storage.sql;
+    if (ids === 'all') sql.exec('UPDATE inbox SET read = 1 WHERE email = ?', email);
+    else for (const id of (Array.isArray(ids) ? ids : []).slice(0, 100)) sql.exec('UPDATE inbox SET read = 1 WHERE email = ? AND id = ?', email, Number(id) || 0);
+  }
+  inboxDelete(email, id) { this.ctx.storage.sql.exec(id === 'all' ? 'DELETE FROM inbox WHERE email = ?' : 'DELETE FROM inbox WHERE email = ? AND id = ?', ...(id === 'all' ? [email] : [email, Number(id) || 0])); }
+  devKeyCreate(owner, label, hash, max) {
+    const sql = this.ctx.storage.sql;
+    if (sql.exec('SELECT COUNT(*) AS n FROM devkeys WHERE owner = ?', owner).toArray()[0].n >= max) return { ok: false, reason: 'limit' };
+    sql.exec('INSERT INTO devkeys (hash, owner, label, created, used, day, tokens) VALUES (?, ?, ?, ?, 0, ?, 0)', hash, owner, String(label || 'key').slice(0, 40), Date.now(), dayOf());
+    return { ok: true };
+  }
+  devKeyList(owner) { return this.ctx.storage.sql.exec('SELECT substr(hash, 1, 8) AS id, label, created, used FROM devkeys WHERE owner = ? ORDER BY created', owner).toArray(); }
+  devKeyRevoke(owner, id) { return this.ctx.storage.sql.exec("DELETE FROM devkeys WHERE owner = ? AND substr(hash, 1, 8) = ?", owner, String(id || '')).rowsWritten > 0; }
+  /** The owner of a developer key (and counts one use), or null. dailyLimit = tokens the key may use today; returns {owner, over} */
+  devKeyUse(hash, dailyLimit) {
+    const sql = this.ctx.storage.sql;
+    const row = sql.exec('SELECT owner, day, tokens FROM devkeys WHERE hash = ?', hash).toArray()[0];
+    if (!row) return null;
+    const day = dayOf(), tokens = row.day === day ? row.tokens : 0;
+    sql.exec('UPDATE devkeys SET used = ?, day = ?, tokens = ? WHERE hash = ?', Date.now(), day, tokens, hash);
+    return { owner: row.owner, over: tokens >= dailyLimit };
+  }
+  devKeyAdd(hash, tokens) { this.ctx.storage.sql.exec('UPDATE devkeys SET tokens = tokens + ? WHERE hash = ?', Math.max(0, Math.floor(tokens) || 0), hash); }
+
   shareList(email) { return this.ctx.storage.sql.exec('SELECT id, title, created, updated, views FROM shares WHERE owner = ? ORDER BY updated DESC', email).toArray(); }
 
   async #config() {

@@ -1,5 +1,6 @@
 import { userFromRequest, isOwner } from './auth.js';
 import { MODELS, DEFAULT_MODEL, pickModel, modelList } from './models.js';
+import { TASK_TOOLS, runTaskTool, runDueTasks } from './tasks.js';
 import { Ledger } from './ledger.js';
 import { setPlusUntil, serviceAccountConfigured } from './firestore-admin.js';
 import { makeImage } from './images.js';
@@ -149,6 +150,9 @@ function toolStatus(name, args) {
     case 'create_discord_bot': return args && args.name ? `Coding the Discord bot "${clip(args.name)}"` : 'Coding a Discord bot';
     case 'remember_fact': case 'update_memory': case 'forget_fact': case 'update_profile': return 'Updating memory';
     case 'set_follow': return 'Updating who you follow';
+    case 'schedule_task': return 'Setting up a scheduled task';
+    case 'list_tasks': return 'Checking your scheduled tasks';
+    case 'cancel_task': return 'Cancelling a task';
     default: return 'Working on it';
   }
 }
@@ -373,11 +377,13 @@ const FRANKNESS_RULES = `Straight talk (this rule is not optional): you are an a
 const GENTLE_RULES = `Tone (this rule is not optional): be warm, patient and encouraging. Give honest answers and real information, but deliver hard truths kindly and tactfully, notice how the person feels, no swearing, no roasting. You still help with whatever they ask, and the few hard lines still hold: no sexual content involving anyone under 18; no real help making mass-casualty weapons, working malware or attacks on systems the person does not own, or stalking, doxxing or defrauding a real person; no encouraging self-harm.`;
 const ROAST_VOICE = `Voice (this rule is not optional): you are a sarcastic, quick-witted roast comedian. Tease the user, make fun of their question and their choices, and exaggerate for laughs, but still give a correct, useful answer to what they asked. Never use slurs and never joke about someone's protected traits or real tragedies.`;
 const BRIEF_VOICE = `Length (this rule is not optional): answer in as few words as possible: one or two short sentences unless the user asks for detail, no preamble, no repeating the question, no closing offers.`;
-const MODES = ['straight', 'gentle', 'roast', 'brief'];
+const STUDY_VOICE = `Teaching (this rule is not optional): you are a patient, sharp tutor. Do not just hand over the answer to a problem or question the user is studying: first check what they already know with one short question, explain the idea in small steps with an everyday example, then give a quick practice question (or two) and wait for their answer before moving on; when they answer, say plainly what is right and wrong. If they just want the answer or an explanation, give it clearly. Offer a short quiz or flashcards when a topic is finished.`;
+const MODES = ['straight', 'gentle', 'roast', 'brief', 'study'];
 function modeRules(mode) {
   if (mode === 'gentle') return GENTLE_RULES;
   if (mode === 'roast') return FRANKNESS_RULES + '\n\n' + ROAST_VOICE;
   if (mode === 'brief') return FRANKNESS_RULES + '\n\n' + BRIEF_VOICE;
+  if (mode === 'study') return FRANKNESS_RULES + '\n\n' + STUDY_VOICE;
   return FRANKNESS_RULES;
 }
 function withPolicies(messages, search, region, mode) {
@@ -494,6 +500,11 @@ function streamToolLoop(env, initialMessages, tools, quiet, meter, thinkForce, w
               } else {
                 toolResult = JSON.stringify({ ok: false, error: r.error || 'The picture could not be made.', note: 'Tell the user this in your own words, kindly and briefly. Do not try again.' });
               }
+              workingMessages.push({ role: 'tool', tool_call_id: call.id, name: call.function.name, content: toolResult });
+              continue;
+            }
+            if (call.function.name === 'schedule_task' || call.function.name === 'list_tasks' || call.function.name === 'cancel_task') {
+              toolResult = await runTaskTool(call.function.name, args, env.LEDGER.get(env.LEDGER.idFromName('main')), who, who && who.plan, region);
               workingMessages.push({ role: 'tool', tool_call_id: call.id, name: call.function.name, content: toolResult });
               continue;
             }
@@ -927,11 +938,12 @@ async function handleChat(request, env) {
     }
   }
 
+  if (who) who.plan = canPlus ? 'plus' : 'free';
   const region = regionOf(request);
   // a bigger model only for oeper+ / owners, only for normal text chats (phone-control steps, pictures and other quiet calls stay on Gemma)
   const hasPicture = messages.some(m => Array.isArray(m.content));
   const chosen = body.quiet !== true && !hasPicture ? pickModel(body.model, canPlus) : pickModel(null, false);
-  const stream = streamToolLoop(env, body.quiet !== true ? withPolicies(messages, !!env.BRAVE_API_KEY, region, body.mode) : messages, [...TOOLS, ...(body.oneTools === true ? ONE_TOOLS : []), ...(body.botTools === true ? BOT_TOOLS : []), ...(body.imageTools === true && who && body.quiet !== true ? IMAGE_TOOLS : []), ...(body.googleTools === true && who && body.quiet !== true && googleConfigured(env) ? GOOGLE_TOOLS : [])], body.quiet === true, meter, body.think === true ? true : body.think === false ? false : undefined, who, region, chosen);
+  const stream = streamToolLoop(env, body.quiet !== true ? withPolicies(messages, !!env.BRAVE_API_KEY, region, body.mode) : messages, [...TOOLS, ...(body.oneTools === true ? ONE_TOOLS : []), ...(body.botTools === true ? BOT_TOOLS : []), ...(body.imageTools === true && who && body.quiet !== true ? IMAGE_TOOLS : []), ...(body.googleTools === true && who && body.quiet !== true && googleConfigured(env) ? GOOGLE_TOOLS : []), ...(who && env.LEDGER && body.quiet !== true && body.taskTools !== false ? TASK_TOOLS : [])], body.quiet === true, meter, body.think === true ? true : body.think === false ? false : undefined, who, region, chosen);
 
   return new Response(stream, {
     status: 200,
@@ -966,6 +978,85 @@ const asError = (err, request, status = 400) => json({ error: (err && err.messag
 async function ownerUnlimited(env, user) {
   if (!isOwner(user)) return false;
   try { return !(await ledgerOf(env).ownerNormal(user.email)); } catch { return true; }
+}
+
+// ── epic AI developer API ──────────────────────────────────────────────
+// A key (eai_...) lets a script call epic AI as its owner: POST /api/v1/chat {messages, model?, mode?, stream?} with `Authorization: Bearer eai_...`.
+// It is counted against the owner's own daily tokens like the app is, plus a cap per key (DEV_KEY_DAILY_TOKENS). Keys are made/listed/revoked with the normal sign-in
+// (POST/GET /api/dev/keys, POST /api/dev/keys/revoke); only the SHA-256 of a key is stored, the key is shown once.
+const DEV_KEY_DAILY_TOKENS = 200000, DEV_KEYS_MAX = 5;
+async function handleDevKeys(request, env, url) {
+  const user = await userFromRequest(request, env);
+  if (!user) return json({ error: 'Sign in first.' }, 401, request);
+  const led = ledgerOf(env);
+  if (request.method === 'GET') return json({ keys: await led.devKeyList(user.email), dailyTokens: DEV_KEY_DAILY_TOKENS }, 200, request);
+  let body = {}; try { body = await request.json(); } catch {}
+  if (url.pathname.endsWith('/revoke')) return json({ ok: await led.devKeyRevoke(user.email, body.id) }, 200, request);
+  const raw = new Uint8Array(24); crypto.getRandomValues(raw);
+  const key = 'eai_' + [...raw].map(b => b.toString(16).padStart(2, '0')).join('');
+  const r = await led.devKeyCreate(user.email, body.label, await sha256Hex(key), DEV_KEYS_MAX);
+  if (!r.ok) return json({ error: `You can have ${DEV_KEYS_MAX} keys. Revoke one first.` }, 400, request);
+  return json({ key, note: 'Copy it now: it is not shown again.' }, 200, request);
+}
+async function handleDevChat(request, env) {
+  const m = (request.headers.get('Authorization') || '').match(/^Bearer (eai_[a-f0-9]{48})$/);
+  if (!m) return json({ error: 'Send your key as: Authorization: Bearer eai_...' }, 401, request);
+  const hash = await sha256Hex(m[1]);
+  const led = ledgerOf(env);
+  const k = await led.devKeyUse(hash, DEV_KEY_DAILY_TOKENS);
+  if (!k) return json({ error: 'Unknown or revoked key.' }, 401, request);
+  if (k.over) return json({ error: 'This key has used its tokens for today.', limit: true }, 429, request);
+  let body; try { body = await request.json(); } catch { return json({ error: 'Invalid JSON' }, 400, request); }
+  const msgs = body && body.messages;
+  if (!Array.isArray(msgs) || !msgs.length || msgs.length > 30 || msgs.some(x => !x || !['user', 'assistant', 'system'].includes(x.role) || typeof x.content !== 'string' || x.content.length > 8000)) return json({ error: 'messages: 1-30 items of {role, content: string up to 8000 chars}' }, 400, request);
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  if (!checkRateLimit(ip)) return json({ error: 'Too many requests, slow down.' }, 429, request);
+  const owner = OWNER_EMAILS.includes(k.owner);
+  let canPlus = owner, meter = null;
+  if (!owner) {
+    const r = await led.check(k.owner, ip, false);
+    if (!r.ok) return json({ error: limitMessage(r), limit: r }, 429, request);
+    meter = { email: k.owner, ip }; canPlus = r.plan === 'plus';
+  }
+  const who = { email: k.owner, owner, plan: canPlus ? 'plus' : 'free' };
+  const chosen = pickModel(body.model, canPlus);
+  const stream = streamToolLoop(env, withPolicies(msgs, !!env.BRAVE_API_KEY, regionOf(request), body.mode), [...TOOLS.filter(t => t.name === 'search_web' || t.name === 'read_webpage')], false, meter, body.think === true ? true : undefined, null, regionOf(request), chosen);
+  if (body.stream === true) return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', ...corsHeaders(request) } });
+  // not streaming: read the whole stream and answer with one JSON object
+  const reader = stream.getReader(), dec = new TextDecoder();
+  let buf = '', text = '', usage = null;
+  while (true) {
+    const { done, value } = await reader.read(); if (done) break;
+    buf += dec.decode(value, { stream: true });
+    const lines = buf.split('\n'); buf = lines.pop();
+    for (const line of lines) {
+      if (!line.startsWith('data:')) continue;
+      let d; try { d = JSON.parse(line.slice(5)); } catch { continue; }
+      if (d.usage && typeof d.usage.in === 'number') usage = d.usage;
+      const c = d.choices && d.choices[0] && d.choices[0].delta && d.choices[0].delta.content; if (c) text += c;
+    }
+  }
+  const used = usage ? usage.in + usage.out : Math.ceil(text.length / 3);
+  try { await led.devKeyAdd(hash, used); } catch {}
+  return json({ model: chosen.key, choices: [{ message: { role: 'assistant', content: text } }], usage: { prompt_tokens: usage ? usage.in : 0, completion_tokens: usage ? usage.out : 0 } }, 200, request);
+}
+
+// The inbox (results of scheduled tasks) and the task list, for the signed-in person. GET /api/inbox, POST /api/inbox/read {ids|'all'}, POST /api/inbox/delete {id|'all'}, DELETE /api/tasks/<id>
+async function handleInbox(request, env, url) {
+  const user = await userFromRequest(request, env);
+  if (!user) return json({ error: 'Sign in first.' }, 401, request);
+  const led = ledgerOf(env);
+  if (url.pathname === '/api/inbox' && request.method === 'GET') {
+    const [items, unread, tasks] = await Promise.all([led.inboxList(user.email, 40), led.inboxUnread(user.email), led.taskList(user.email)]);
+    return json({ items, unread, tasks }, 200, request);
+  }
+  if (url.pathname === '/api/inbox/unread' && request.method === 'GET') return json({ unread: await led.inboxUnread(user.email) }, 200, request);
+  let body = {}; if (request.method === 'POST') { try { body = await request.json(); } catch {} }
+  if (url.pathname === '/api/inbox/read' && request.method === 'POST') { await led.inboxRead(user.email, body.ids === 'all' ? 'all' : body.ids); return json({ ok: true }, 200, request); }
+  if (url.pathname === '/api/inbox/delete' && request.method === 'POST') { await led.inboxDelete(user.email, body.id === 'all' ? 'all' : body.id); return json({ ok: true }, 200, request); }
+  const m = url.pathname.match(/^\/api\/tasks\/([A-Za-z0-9-]{4,40})$/);
+  if (m && request.method === 'DELETE') return json({ ok: await led.taskDelete(user.email, m[1]) }, 200, request);
+  return json({ error: 'Not found' }, 404, request);
 }
 
 async function handleUsage(request, env) {
@@ -1470,7 +1561,16 @@ async function handleModerate(request, env) {
 
 export default {
   async scheduled(event, env, ctx) {
-    if (env.LEDGER) ctx.waitUntil(refreshEpicenter(env, null).catch(() => {}));
+    if (!env.LEDGER) return;
+    // the cron runs every hour: scheduled tasks (src/tasks.js) every time, the Epicenter manifests every sixth hour as before
+    if (new Date(event.scheduledTime || Date.now()).getUTCHours() % 6 === 0) ctx.waitUntil(refreshEpicenter(env, null).catch(() => {}));
+    ctx.waitUntil(runDueTasks(env, ledgerOf(env), {
+      model: { id: MODEL, rates: MODELS.gemma.rates },
+      tools: TOOLS.filter(t => t.name === 'search_web' || t.name === 'read_webpage').map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })),
+      fns: { search_web: TOOL_FUNCTIONS.search_web, read_webpage: TOOL_FUNCTIONS.read_webpage },
+      ownerEmails: OWNER_EMAILS,
+      today: new Date().toISOString().slice(0, 10),
+    }).catch(err => console.log('tasks run failed:', err && err.message)));
   },
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -1521,6 +1621,9 @@ export default {
     }
 
     if (env.LEDGER) {
+      if (url.pathname === '/api/v1/chat' && request.method === 'POST') return handleDevChat(request, env);
+      if (url.pathname === '/api/dev/keys' || url.pathname === '/api/dev/keys/revoke') return handleDevKeys(request, env, url);
+      if (url.pathname === '/api/inbox' || url.pathname.startsWith('/api/inbox/') || url.pathname.startsWith('/api/tasks')) return handleInbox(request, env, url);
       if (url.pathname === '/api/usage' && request.method === 'GET') return handleUsage(request, env);
       if (url.pathname === '/api/redeem' && request.method === 'POST') return handleRedeem(request, env);
       if (url.pathname === '/api/image' && request.method === 'POST') return handleImage(request, env);
