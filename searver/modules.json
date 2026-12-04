@@ -1,0 +1,183 @@
+{
+  "version": 1,
+  "updated": "2026-12-05",
+  "modules": [
+    {
+      "id": "website",
+      "name": "Static website",
+      "tagline": "Serve a folder of HTML, CSS and images with Caddy.",
+      "description": "Caddy serves everything in the module's site folder. Put your files in /root/modules/website/site (Files tab, or the Terminal) and they are live straight away. Point a public hostname of your Cloudflare tunnel at http://localhost:8080 to put it on the internet.",
+      "category": "Web",
+      "author": "Searver",
+      "homepage": "https://caddyserver.com",
+      "license": "Apache-2.0",
+      "install": "apk add --no-cache caddy\nmkdir -p site\n[ -f site/index.html ] || printf '<!doctype html><title>Hello</title><h1>Hello from Searver</h1>\\n' > site/index.html",
+      "start": "exec caddy file-server --root site --listen :$PORT",
+      "port": 8080, "ramMb": 40, "diskMb": 45
+    },
+    {
+      "id": "node-app",
+      "name": "Node.js app from GitHub",
+      "tagline": "Clone a repository, npm install, run it.",
+      "description": "Any Node.js server in a public Git repository. Reinstall pulls the newest commit. The app gets PORT in its environment.",
+      "category": "Web",
+      "author": "Searver",
+      "license": "MIT",
+      "params": [
+        { "key": "REPO", "label": "Repository URL", "hint": "https://github.com/you/your-app.git" },
+        { "key": "START", "label": "Start command", "default": "npm start" }
+      ],
+      "install": "apk add --no-cache nodejs npm git\nif [ -d app/.git ]; then git -C app pull --ff-only; else git clone --depth 1 \"$REPO\" app; fi\ncd app && npm install --omit=dev",
+      "start": "cd app && exec sh -c \"$START\"",
+      "port": 3000, "ramMb": 120, "diskMb": 150
+    },
+    {
+      "id": "python-app",
+      "name": "Python app from GitHub",
+      "tagline": "Clone a repository, install requirements, run it.",
+      "description": "Any Python server in a public Git repository. requirements.txt is installed into a virtual environment. The app gets PORT in its environment.",
+      "category": "Web",
+      "author": "Searver",
+      "license": "MIT",
+      "params": [
+        { "key": "REPO", "label": "Repository URL", "hint": "https://github.com/you/your-app.git" },
+        { "key": "START", "label": "Start command", "default": "python app.py" }
+      ],
+      "install": "apk add --no-cache python3 py3-pip git\nif [ -d app/.git ]; then git -C app pull --ff-only; else git clone --depth 1 \"$REPO\" app; fi\npython3 -m venv venv\n[ -f app/requirements.txt ] && venv/bin/pip install -r app/requirements.txt || true",
+      "start": "cd app && PATH=\"$MODULE_DIR/venv/bin:$PATH\" exec sh -c \"$START\"",
+      "port": 8010, "ramMb": 80, "diskMb": 120
+    },
+    {
+      "id": "syncthing",
+      "name": "Syncthing",
+      "tagline": "Keep folders in sync between your phone and computers.",
+      "description": "Peer-to-peer file sync, no cloud. Open the web GUI at http://<phone address>:8384 from the same Wi-Fi to pair devices. Set a GUI password on first open.",
+      "category": "Files",
+      "author": "Syncthing Foundation",
+      "homepage": "https://syncthing.net",
+      "license": "MPL-2.0",
+      "install": "apk add --no-cache syncthing",
+      "start": "exec syncthing serve --no-browser --no-restart --home=config --gui-address=0.0.0.0:$PORT",
+      "port": 8384, "ramMb": 120, "diskMb": 40
+    },
+    {
+      "id": "filebrowser",
+      "name": "File Browser",
+      "tagline": "A web file manager for one folder.",
+      "description": "Upload, download, rename and share files from a browser. It manages /root/modules/filebrowser/files. The first start prints a random admin password in the module's log: change it after signing in.",
+      "category": "Files",
+      "author": "File Browser contributors",
+      "homepage": "https://filebrowser.org",
+      "license": "Apache-2.0",
+      "install": "apk add --no-cache curl tar\ncase \"$(uname -m)\" in aarch64) a=arm64;; x86_64) a=amd64;; armv7l) a=armv7;; *) echo \"unsupported CPU $(uname -m)\"; exit 1;; esac\ncurl -fsSL -o fb.tgz \"https://github.com/filebrowser/filebrowser/releases/latest/download/linux-$a-filebrowser.tar.gz\"\ntar xzf fb.tgz filebrowser && rm fb.tgz\nmkdir -p files",
+      "start": "exec ./filebrowser -a 0.0.0.0 -p $PORT -d filebrowser.db -r files",
+      "port": 8090, "ramMb": 40, "diskMb": 40
+    },
+    {
+      "id": "navidrome",
+      "name": "Navidrome",
+      "tagline": "Stream your music collection anywhere.",
+      "description": "A music server with a web player that also works with Subsonic apps. It reads the phone's Music folder. Create the admin account on first open.",
+      "category": "Media",
+      "author": "Navidrome",
+      "homepage": "https://www.navidrome.org",
+      "license": "GPL-3.0",
+      "params": [ { "key": "MUSIC", "label": "Music folder", "default": "/storage/emulated/0/Music" } ],
+      "install": "apk add --no-cache navidrome\nmkdir -p data",
+      "start": "exec navidrome --port $PORT --address 0.0.0.0 --datafolder data --musicfolder \"$MUSIC\"",
+      "port": 4533, "ramMb": 100, "diskMb": 60
+    },
+    {
+      "id": "vaultwarden",
+      "name": "Vaultwarden",
+      "tagline": "Your own Bitwarden-compatible password server.",
+      "description": "Works with the official Bitwarden apps and browser extensions. Bitwarden clients need HTTPS, so publish it through your Cloudflare tunnel (a public hostname pointing at http://localhost:8000). Turn sign-ups off once your account exists by setting SIGNUPS to false and reinstalling.",
+      "category": "Security",
+      "author": "Vaultwarden contributors",
+      "homepage": "https://github.com/dani-garcia/vaultwarden",
+      "license": "AGPL-3.0",
+      "params": [ { "key": "SIGNUPS", "label": "Allow new sign-ups", "default": "true", "hint": "true or false" } ],
+      "install": "apk add --no-cache vaultwarden vaultwarden-web-vault\nmkdir -p data",
+      "start": "ROCKET_ADDRESS=0.0.0.0 ROCKET_PORT=$PORT DATA_FOLDER=data SIGNUPS_ALLOWED=$SIGNUPS WEB_VAULT_FOLDER=/usr/share/webapps/vaultwarden-web exec vaultwarden",
+      "port": 8000, "ramMb": 60, "diskMb": 60, "beta": true
+    },
+    {
+      "id": "gitea",
+      "name": "Gitea",
+      "tagline": "Lightweight Git hosting with issues and pull requests.",
+      "description": "Your own small GitHub. The first visit to the web page runs Gitea's setup: choose SQLite3 as the database.",
+      "category": "Developer",
+      "author": "Gitea",
+      "homepage": "https://about.gitea.com",
+      "license": "MIT",
+      "install": "apk add --no-cache gitea git\nmkdir -p data",
+      "start": "GITEA_WORK_DIR=\"$MODULE_DIR/data\" I_AM_BEING_UNSAFE_RUNNING_AS_ROOT=true exec gitea web --port $PORT --work-path \"$MODULE_DIR/data\"",
+      "port": 3001, "ramMb": 180, "diskMb": 150, "beta": true
+    },
+    {
+      "id": "node-red",
+      "name": "Node-RED",
+      "tagline": "Wire up automations in a browser.",
+      "description": "Flow-based programming for home automation, bots and APIs. Open the editor at port 1880.",
+      "category": "Automation",
+      "author": "OpenJS Foundation",
+      "homepage": "https://nodered.org",
+      "license": "Apache-2.0",
+      "install": "apk add --no-cache nodejs npm\nnpm install --prefix . --omit=dev --unsafe-perm node-red",
+      "start": "exec ./node_modules/.bin/node-red --port $PORT --userDir data",
+      "port": 1880, "ramMb": 150, "diskMb": 120
+    },
+    {
+      "id": "mosquitto",
+      "name": "Mosquitto MQTT",
+      "tagline": "A message broker for smart-home and IoT devices.",
+      "description": "Lets sensors, ESP32 boards and Home Assistant talk to each other over MQTT on port 1883. Anonymous clients on your network are allowed; add a password file for anything public.",
+      "category": "Automation",
+      "author": "Eclipse Foundation",
+      "homepage": "https://mosquitto.org",
+      "license": "EPL-2.0",
+      "install": "apk add --no-cache mosquitto\nprintf 'listener %s 0.0.0.0\\nallow_anonymous true\\npersistence true\\npersistence_location %s/\\n' \"$PORT\" \"$MODULE_DIR\" > mosquitto.conf",
+      "start": "exec mosquitto -c mosquitto.conf",
+      "port": 1883, "ramMb": 10, "diskMb": 5
+    },
+    {
+      "id": "redis",
+      "name": "Redis",
+      "tagline": "In-memory database and cache.",
+      "description": "Only reachable from this phone (bound to 127.0.0.1), for your own apps and bots.",
+      "category": "Database",
+      "author": "Redis",
+      "homepage": "https://redis.io",
+      "license": "BSD-3-Clause",
+      "install": "apk add --no-cache redis",
+      "start": "exec redis-server --port $PORT --bind 127.0.0.1 --protected-mode yes --dir \"$MODULE_DIR\"",
+      "port": 6379, "ramMb": 30, "diskMb": 10
+    },
+    {
+      "id": "mariadb",
+      "name": "MariaDB",
+      "tagline": "A MySQL-compatible database.",
+      "description": "Only reachable from this phone (127.0.0.1:3306). Connect as root over the socket at /root/modules/mariadb/mysqld.sock, or create users with the mariadb client in the Terminal.",
+      "category": "Database",
+      "author": "MariaDB Foundation",
+      "homepage": "https://mariadb.org",
+      "license": "GPL-2.0",
+      "install": "apk add --no-cache mariadb mariadb-client\n[ -d data/mysql ] || mariadb-install-db --user=root --datadir=\"$MODULE_DIR/data\" --skip-test-db",
+      "start": "exec mariadbd --user=root --datadir=\"$MODULE_DIR/data\" --port=$PORT --bind-address=127.0.0.1 --socket=\"$MODULE_DIR/mysqld.sock\"",
+      "port": 3306, "ramMb": 120, "diskMb": 200, "beta": true
+    },
+    {
+      "id": "uptime-kuma",
+      "name": "Uptime Kuma",
+      "tagline": "Watch your sites and servers, get alerts when they go down.",
+      "description": "A status-monitoring dashboard with Discord, Telegram and email alerts. Install downloads about 300 MB and takes a while.",
+      "category": "Monitoring",
+      "author": "Louis Lam",
+      "homepage": "https://uptime.kuma.pet",
+      "license": "MIT",
+      "install": "apk add --no-cache nodejs npm git\nif [ -d app/.git ]; then git -C app fetch --depth 1 origin 1.23.16 && git -C app checkout FETCH_HEAD; else git clone --depth 1 -b 1.23.16 https://github.com/louislam/uptime-kuma.git app; fi\ncd app && npm run setup",
+      "start": "cd app && DATA_DIR=\"$MODULE_DIR/data/\" exec node server/server.js --port=$PORT",
+      "port": 3002, "ramMb": 200, "diskMb": 400, "beta": true
+    }
+  ]
+}
