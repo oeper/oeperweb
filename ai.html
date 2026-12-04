@@ -573,6 +573,7 @@
     <div class="chats-heading" id="chatsHeading">Recent</div>
     <div class="chats-list" id="chatsList"></div>
     <div class="drawer-foot">
+      <button type="button" id="inboxBtn" class="drawer-row"><span class="material-symbols-rounded">inbox</span>Inbox<span id="inboxBadge" style="display:none;margin-left:auto;background:var(--md-sys-color-primary,#a8c7fa);color:var(--md-sys-color-on-primary,#062e6f);border-radius:10px;padding:0 8px;font-size:.8em;font-weight:600"></span></button>
       <button type="button" id="memoryBtn" class="drawer-row"><span class="material-symbols-rounded">psychology</span>Your memory file</button>
       <a class="drawer-row" href="/usage"><span class="material-symbols-rounded">bar_chart</span>Usage</a>
       <a class="drawer-row" href="/redeem"><span class="material-symbols-rounded">redeem</span>Codes</a>
@@ -654,7 +655,8 @@
 import { db, SERVER_ENDPOINT, getCurrentUser, onAccountChange, ensureProfileLoaded, getProfile, handleOf, sendNotification, signIn } from './shared/account.js?v=43';
 import { showStorageNotice } from './shared/topnav.js?v=53';
 import { createDropdown } from './shared/dropdown.js?v=2';
-import { slashExpand, slashSuggest } from './shared/ai-slash.js?v=1';
+import { slashExpand, slashSuggest } from './shared/ai-slash.js?v=2';
+import { mountInbox } from './shared/ai-inbox.js?v=1';
 import { applySection, profilePrompt, PROFILE_MAX, GET_TO_KNOW } from './shared/ai-memory.js?v=1';
 import { recallPrompt } from './shared/ai-recall.js?v=1';
 import { oeAlert, oeConfirm, oePrompt } from './shared/dialog.js?v=4';
@@ -791,7 +793,7 @@ function renderAssistantContent(bubble, reasoningBuf, contentBuf, done) {
 const modelDropdown = createDropdown([{ value: '', label: 'a small local model (default)' }], { value: localStorage.getItem('oe-ai-model') || '', onChange: v => { try { localStorage.setItem('oe-ai-model', v || ''); } catch {} } });
 document.getElementById('modelBar').appendChild(modelDropdown.el);
 // how epic AI talks: straight (default), gentle, roast, brief — the worker swaps its voice rules (body.mode)
-const MODE_LABELS = [{ value: '', label: 'mode: straight talk' }, { value: 'gentle', label: 'mode: gentle' }, { value: 'roast', label: 'mode: roast me' }, { value: 'brief', label: 'mode: brief' }];
+const MODE_LABELS = [{ value: '', label: 'mode: straight talk' }, { value: 'gentle', label: 'mode: gentle' }, { value: 'roast', label: 'mode: roast me' }, { value: 'brief', label: 'mode: brief' }, { value: 'study', label: 'mode: study (tutor)' }];
 const modeDropdown = createDropdown(MODE_LABELS, { value: localStorage.getItem('oe-ai-mode') || '', onChange: v => { try { localStorage.setItem('oe-ai-mode', v || ''); } catch {} } });
 document.getElementById('modelBar').appendChild(modeDropdown.el);
 // With the person's own provider switched on (settings > epic AI) the model picker is replaced by its name.
@@ -1516,6 +1518,7 @@ function paintAcct() {
   else { acctBtn.innerHTML = '<span class="material-symbols-rounded">person</span>'; acctBtn.title = 'sign in'; }
 }
 onAccountChange(paintAcct); paintAcct();
+mountInbox({ button: document.getElementById('inboxBtn'), badge: document.getElementById('inboxBadge'), call: workerCall, getUser: getCurrentUser, onAccountChange, parse: parseAiMarkdown });
 // keeps the "Google is connected" flag fresh (it decides whether the Docs / Sheets tools are offered)
 onAccountChange(user => { if (user) googleStatus().catch(() => {}); });
 acctBtn.addEventListener('click', e => { if (!getCurrentUser()) { e.preventDefault(); signIn().catch(err => { if (err && err.code !== 'oe/consent-declined') oeAlert('sign-in failed: ' + (err.message || err)); }); } });

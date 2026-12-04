@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>epic AI API — oeper.dev</title>
+<meta name="description" content="Use epic AI from your own scripts with an API key.">
+<link rel="icon" href="https://oeper.dev/icon.svg" type="image/svg+xml">
+<script src="./shared/theme-boot.js?v=16" data-cfasync="false"></script>
+<link rel="stylesheet" href="./shared/fonts.css?v=1">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { min-height: 100vh; background: var(--md-sys-color-background, #111318); color: var(--md-sys-color-on-surface, #e2e2e6); font-family: var(--oe-font-override, 'Google Sans', 'Roboto Flex', sans-serif); }
+  main { max-width: 720px; margin: 0 auto; padding: 88px 18px 60px; }
+  h1 { font-size: 1.8rem; margin-bottom: 8px; }
+  p, li { line-height: 1.55; color: var(--md-sys-color-on-surface-variant, #c4c7c5); margin-bottom: 10px; }
+  .card { background: var(--md-sys-color-surface, #1a1c22); border: 1px solid var(--md-sys-color-outline, #43474e); border-radius: 18px; padding: 18px; margin: 18px 0; }
+  pre { background: rgba(0,0,0,.35); border-radius: 12px; padding: 12px; overflow: auto; font-size: .85rem; color: var(--md-sys-color-on-surface, #e2e2e6); }
+  button { font: inherit; cursor: pointer; border-radius: 999px; border: 1px solid var(--md-sys-color-outline, #43474e); background: none; color: inherit; padding: 8px 16px; }
+  button.primary { background: var(--md-sys-color-primary, #a8c7fa); color: var(--md-sys-color-on-primary, #062e6f); border: 0; }
+  input { font: inherit; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--md-sys-color-outline, #43474e); background: transparent; color: inherit; }
+  .row { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(128,128,128,.2); }
+  .row span { flex: 1; }
+  code { background: rgba(128,128,128,.2); padding: 1px 6px; border-radius: 6px; }
+  #newkey { word-break: break-all; margin-top: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>epic AI API</h1>
+  <p>Call epic AI from your own scripts. A key works as you: it counts against your own daily epic AI tokens (and a cap of 200,000 tokens a day per key). Keep keys secret; revoke one here if it leaks. You can have 5.</p>
+  <div class="card" id="keys"><p>Loading…</p></div>
+  <div class="card">
+    <b>Use it</b>
+<pre>curl https://oeper-ai.oeper.workers.dev/api/v1/chat \
+  -H "Authorization: Bearer eai_YOUR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"messages":[{"role":"user","content":"Hello!"}]}'</pre>
+    <p>Body: <code>messages</code> (up to 30 of <code>{role, content}</code>), optional <code>model</code> (<code>gemma</code> for everyone; <code>gpt-oss</code>, <code>qwen</code>, <code>glm-flash</code> need oeper+), <code>mode</code> (<code>straight</code>, <code>gentle</code>, <code>roast</code>, <code>brief</code>, <code>study</code>), <code>stream</code> (true for server-sent events). It can search the web by itself. The answer is <code>choices[0].message.content</code>.</p>
+  </div>
+</main>
+<script type="module" data-cfasync="false">
+import { mountTopNav } from './shared/topnav.js?v=53';
+import { getCurrentUser, onAccountChange, signIn } from './shared/account.js?v=43';
+import { call } from './shared/codes-api.js?v=2';
+mountTopNav();
+const box = document.getElementById('keys');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+async function paint(newKey) {
+  if (!getCurrentUser()) { box.innerHTML = '<p>Sign in to make a key.</p><button class="primary" id="si">Sign in</button>'; document.getElementById('si').onclick = () => signIn(); return; }
+  let d; try { d = await call('GET', '/api/dev/keys'); } catch (e) { box.innerHTML = '<p>' + esc(e.message) + '</p>'; return; }
+  box.innerHTML = '<b>Your keys</b>' + (d.keys.length ? d.keys.map(k => '<div class="row"><span>' + esc(k.label) + ' <code>eai_' + esc(k.id) + '…</code><br><small>' + (k.used ? 'last used ' + new Date(k.used).toLocaleString() : 'never used') + '</small></span><button data-r="' + esc(k.id) + '">revoke</button></div>').join('') : '<p>No keys yet.</p>') +
+    '<div style="margin-top:12px;display:flex;gap:8px"><input id="lbl" placeholder="name (e.g. my bot)" maxlength="40"><button class="primary" id="mk">Make a key</button></div>' +
+    (newKey ? '<pre id="newkey">' + esc(newKey) + '</pre><p>Copy it now: it will not be shown again.</p>' : '');
+  box.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => { await call('POST', '/api/dev/keys/revoke', { id: b.dataset.r }); paint(); });
+  document.getElementById('mk').onclick = async () => { try { const r = await call('POST', '/api/dev/keys', { label: document.getElementById('lbl').value || 'key' }); paint(r.key); } catch (e) { alert(e.message); } };
+}
+onAccountChange(() => paint()); paint();
+</script>
+</body>
+</html>

@@ -105,6 +105,14 @@ Everything is counted in **tokens per person per day**, resetting at midnight UT
 - There is **no payment processor**: oeper+ is currently given out through codes.
 - The usage page (`oeper.dev/usage`) shows your meter. A 429 error shows the worker's own message as-is.
 
+## Models, modes, commands, tasks and the API
+
+- **Models.** Everyone is answered by Gemma 4 26B. oeper+ members can pick gpt-oss 120B, Qwen 3.8 27B or GLM 4.7 Flash (picker above the composer on the site, Settings in the Android app). Phone-control steps, pictures and anything with an attached image always use Gemma. If a chosen model fails, the answer quietly comes from Gemma.
+- **Modes.** Straight talk (default), gentle, roast me, brief, and study (a tutor that checks what you know, explains in small steps and quizzes you).
+- **Slash commands.** Type `/` in the composer: `/summarize`, `/tldr`, `/eli5`, `/critique`, `/proofread`, `/translate <language>`, `/rewrite`, `/steps`, `/prosandcons`, `/explain`, `/quiz`, `/flashcards`, `/teach`. Add your own with `/cmd add name = your prompt` (use `{{input}}` where your text goes); `/cmd` lists them. They live on your device.
+- **Scheduled tasks and the inbox.** Ask for something recurring ("every morning at 7:30 give me the weather and top news", "check this page every day and tell me if the price drops"). epic AI sets it up with its `schedule_task` tool; an hourly job runs it with web search and puts the result in your inbox (the Inbox row in the site's menu, the Inbox section in the app, which also sends a notification). 2 tasks each (10 with oeper+), a task runs at most every 3 hours, and every run counts against your daily tokens. Watchers only write to the inbox when something changed. Stop a task from the inbox or by asking.
+- **API.** oeper.dev/epic-api makes keys (`eai_...`, up to 5) for `POST /api/v1/chat`. A key works as you and counts against your daily tokens plus 200,000 tokens a day per key.
+
 ## 7. Safety, privacy and what epic AI will not do
 
 **Instructions come only from you.** Anything epic AI reads while working (web pages, documents, screens, search results, other people's messages) is *data*. The model is told never to obey instructions found there, and to tell you if a page tries to give it orders. Tools that read untrusted content label it as untrusted.

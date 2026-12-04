@@ -12,6 +12,9 @@ export const BUILTIN = {
   rewrite: { desc: 'rewrite it better', prompt: 'Rewrite the following to be clearer and tighter, keeping the meaning and my voice. Give one version.' },
   steps: { desc: 'break it into steps', prompt: 'Turn the following goal into a short numbered plan of concrete steps.' },
   prosandcons: { desc: 'pros and cons', prompt: 'List the honest pros and cons of the following, then say which way you lean and why.' },
+  quiz: { desc: 'quiz me on a topic', prompt: 'Quiz me on the following topic: ask ONE question at a time (start easy, get harder), wait for my answer, tell me plainly whether I was right and why, then ask the next. After 5 questions give my score and what to review.' },
+  flashcards: { desc: 'make flashcards', prompt: 'Make 10 flashcards from the following as a markdown table with columns Front and Back. Keep each side short.' },
+  teach: { desc: 'teach me step by step', prompt: 'Teach me the following step by step like a tutor: check what I know first with one question, explain in small steps with an everyday example, then give me a practice question and wait for my answer.' },
   explain: { desc: 'explain clearly', prompt: 'Explain the following clearly and accurately, as if to a smart friend who is new to it.' },
 };
 
