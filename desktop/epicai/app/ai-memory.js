@@ -66,3 +66,37 @@ Never ask for or store passwords, ID, card or bank numbers, an exact home addres
 }
 
 export const GET_TO_KNOW = 'Please get to know me. Ask me a few short questions, one at a time (what I should call you, what I study or do, what I am into, how I like answers explained), wait for my answer each time, and fill in your memory file as we go. Start with the first question.';
+
+// ── quick facts with a timeline (2026-12-05) ──
+// `facts` stays a plain array of strings (every client and the prompt read it); `factTimes` beside it maps factKey(fact) -> when it was
+// learned (ms). Facts saved before this have no time and show under "Earlier".
+export function factKey(fact) {
+  let h = 0x811c9dc5;
+  const s = String(fact || '');
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return 'f' + h.toString(16);
+}
+/** Groups facts newest first: [{ label: 'Today' | 'This week' | 'This month' | 'Earlier', items: [{ fact, at }] }]. */
+export function factTimeline(facts, times, now = Date.now()) {
+  const t = times && typeof times === 'object' ? times : {};
+  const day0 = new Date(now); day0.setHours(0, 0, 0, 0);
+  const groups = [['Today', day0.getTime()], ['This week', day0.getTime() - 6 * 864e5], ['This month', day0.getTime() - 29 * 864e5], ['Earlier', -Infinity]];
+  const items = (Array.isArray(facts) ? facts : []).map((fact, i) => ({ fact, at: Number(t[factKey(fact)]) || 0, i }))
+    .sort((a, b) => (b.at - a.at) || (b.i - a.i));
+  const out = groups.map(([label]) => ({ label, items: [] }));
+  for (const it of items) {
+    const g = it.at ? groups.findIndex(([, from]) => it.at >= from) : 3;
+    out[g].items.push({ fact: it.fact, at: it.at });
+  }
+  return out.filter(g => g.items.length);
+}
+/** "3 h ago", "2 d ago", "12 Mar" ... for a fact's time; '' when unknown. */
+export function factAge(at, now = Date.now()) {
+  if (!at) return '';
+  const m = Math.round((now - at) / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return m + ' min ago';
+  if (m < 1440) return Math.round(m / 60) + ' h ago';
+  if (m < 14 * 1440) return Math.round(m / 1440) + ' d ago';
+  return new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: new Date(at).getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric' });
+}

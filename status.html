@@ -123,7 +123,9 @@ revealStatic(document.querySelector('.page'));
 const AI_ENDPOINT = 'https://oeper-ai.oeper.workers.dev';
 const SERVICES = [
   { name: 'file server', desc: 'uploads, downloads, chat attachments', url: SERVER_ENDPOINT + '/' },
-  { name: 'AI server', desc: 'the chat model behind /ai', url: AI_ENDPOINT + '/' },
+  // /api/health also asks the model for one word and checks the limits ledger (503 = something inside is down)
+  { name: 'AI server', desc: 'epic AI: the chat model, limits and web search', url: AI_ENDPOINT + '/api/health', degraded: true,
+    extra: j => [j.model === 'ok' ? `model answering (${j.modelMs} ms)` : 'model not answering', j.ledger === 'ok' ? 'limits ok' : j.ledger === 'down' ? 'limits down' : '', j.search ? 'web search on' : 'web search off'].filter(Boolean).join(' · ') },
   // the same phone server, but this also proves the bot manager inside it is loaded and shows how busy it is
   { name: 'discord bot hosting', desc: 'runs hosted discord bots (/dbhosting)', url: SERVER_ENDPOINT + '/dbhosting/api/status',
     extra: j => `${j.running} of ${j.bots} bot${j.bots === 1 ? '' : 's'} running · ${j.slots}/${j.maxSlots} slots in use` },
@@ -165,6 +167,13 @@ async function checkService(s, i) {
       let more = '';
       if (s.extra) { try { more = s.extra(await res.json()); } catch { more = ''; } }
       detail.textContent = `${more || s.desc} · ${ms}ms`;
+    } else if (s.degraded && res.status === 503) {
+      // the server itself answered, but something inside it is down
+      dot.className = 'status-dot down';
+      badge.className = 'status-badge down';
+      badge.textContent = 'degraded';
+      let more = ''; try { more = s.extra(await res.json()); } catch {}
+      detail.textContent = more || s.desc;
     } else {
       dot.className = 'status-dot down';
       badge.className = 'status-badge down';

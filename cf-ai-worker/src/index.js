@@ -64,6 +64,7 @@ export { Ledger };
 // Gemma are), it's a third-party model behind Cloudflare's AI Gateway that
 // needs its own provider API key, not just this Worker's env.AI binding.
 const MODEL = '@cf/google/gemma-4-26b-a4b-it';
+const HEALTH = { at: 0, model: 'skipped', ms: 0 };   // /api/health's last model check
 
 // epic://app is the epic AI desktop app (desktop/epicai), which serves its own bundled UI from that origin
 const ALLOWED_ORIGINS = ['https://oeper.dev', 'http://localhost:8765', 'http://localhost:8080', 'epic://app'];
@@ -1591,6 +1592,27 @@ export default {
         if (user) { canPlus = await ownerUnlimited(env, user); if (!canPlus && env.LEDGER) { const me = await ledgerOf(env).me(user.email, 'x'); canPlus = !!(me && me.plan === 'plus'); } }
       } catch {}
       return json({ models: modelList(canPlus), modes: MODES, default: DEFAULT_MODEL }, 200, request);
+    }
+    // health for the status page and the apps: is the limits ledger reachable, does the everyday model answer, is web search set up.
+    // The model check costs a few neurons, so its result is reused for 5 minutes per worker instance.
+    if (url.pathname === '/api/health' && request.method === 'GET') {
+      const out = { ok: true, ledger: 'skipped', model: 'skipped', search: !!env.BRAVE_API_KEY, checkedAt: Date.now() };
+      if (env.LEDGER) { try { await ledgerOf(env).adminGetConfig(); out.ledger = 'ok'; } catch { out.ledger = 'down'; out.ok = false; } }
+      if (HEALTH.at > Date.now() - 300_000) { out.model = HEALTH.model; out.modelMs = HEALTH.ms; }
+      else {
+        const t0 = Date.now();
+        try {
+          const r = await Promise.race([
+            env.AI.run(MODELS[DEFAULT_MODEL].id, { messages: [{ role: 'user', content: 'Say ok.' }], max_tokens: 3, chat_template_kwargs: { enable_thinking: false } }),
+            new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 15000)),
+          ]);
+          out.model = r ? 'ok' : 'down';
+        } catch { out.model = 'down'; }
+        out.modelMs = Date.now() - t0;
+        Object.assign(HEALTH, { at: Date.now(), model: out.model, ms: out.modelMs });
+      }
+      if (out.model === 'down') out.ok = false;
+      return json(out, out.ok ? 200 : 503, request);
     }
     if (url.pathname === '/api/model' && request.method === 'GET') {
       return json({ model: MODEL }, 200, request);

@@ -169,6 +169,7 @@
   .doc-link-chip .material-symbols-rounded { font-size: 18px; }
   .doc-link-chip:visited { color: var(--md-sys-color-on-primary); }
   .msg.user .msg-actions { justify-content: flex-end; }
+  .msg-actions .model-tag { align-self: center; margin-left: 6px; font-size: 11.5px; color: var(--md-sys-color-on-surface-variant); opacity: .85; }
   .msg-action-btn {
     width: 26px; height: 26px; border-radius: 50%; border: none; background: none; cursor: pointer;
     color: var(--md-sys-color-on-surface-variant); display: flex; align-items: center; justify-content: center;
@@ -481,6 +482,11 @@
   #memoryList { overflow-y: visible; display: flex; flex-direction: column; gap: 6px; }
   .memory-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--md-sys-color-surface-variant); }
   .memory-fact { flex: 1; font-size: 13px; line-height: 1.4; }
+  .memory-age { display: block; font-size: 11px; opacity: .65; margin-top: 2px; }
+  .memory-when { font-size: 11.5px; font-weight: 600; letter-spacing: .02em; opacity: .7; margin: 10px 2px 2px; }
+  .memory-add { display: flex; gap: 8px; margin-bottom: 4px; }
+  .memory-add input, .memory-edit { flex: 1; min-width: 0; font: inherit; font-size: 13px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container-high, var(--md-sys-color-surface-variant)); color: var(--md-sys-color-on-surface); }
+  .memory-edit { width: 100%; }
   .memory-forget-btn {
     width: 26px; height: 26px; border-radius: 50%; border: none; background: none; color: var(--md-sys-color-on-surface-variant);
     cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: color 0.15s;
@@ -657,7 +663,7 @@ import { showStorageNotice } from './shared/topnav.js?v=53';
 import { createDropdown } from './shared/dropdown.js?v=2';
 import { slashExpand, slashSuggest } from './shared/ai-slash.js?v=2';
 import { mountInbox } from './shared/ai-inbox.js?v=1';
-import { applySection, profilePrompt, PROFILE_MAX, GET_TO_KNOW } from './shared/ai-memory.js?v=1';
+import { applySection, profilePrompt, PROFILE_MAX, GET_TO_KNOW, factKey, factTimeline, factAge } from './shared/ai-memory.js?v=2';
 import { recallPrompt } from './shared/ai-recall.js?v=1';
 import { oeAlert, oeConfirm, oePrompt } from './shared/dialog.js?v=4';
 import { observeList } from './shared/motion.js?v=3';
@@ -670,7 +676,7 @@ import { call as workerCall } from './shared/codes-api.js?v=2';
 import { readFileForAI, FILE_ACCEPT, isImage } from './shared/ai-files.js?v=1';
 import { chatFetch, providerLabel } from './shared/ai-provider.js?v=4';
 import { askAI, aiFeaturesEnabled, onAiFeaturesChange, listOneDocs, readOneDocText, sanitizeForOne, createWordDoc, oneDocUrl } from './shared/ai-features.js?v=7';
-import { doc, getDoc, onSnapshot, setDoc, deleteDoc, serverTimestamp, arrayUnion, arrayRemove, collection, query, where, getDocs } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import { doc, getDoc, onSnapshot, setDoc, deleteDoc, deleteField, serverTimestamp, arrayUnion, arrayRemove, collection, query, where, getDocs } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 showStorageNotice();
 injectCodeBlockStyles();
 
@@ -1112,9 +1118,11 @@ function addMessageEl(role, content, imageUrl, index, docLinks, botLinks, images
   document.getElementById('chatEmpty')?.remove();
   const wrap = document.createElement('div');
   wrap.className = 'msg ' + role;
+  const mm = role === 'assistant' && index !== undefined ? (getCurrentChat()?.messages[index]?.model) : null;
+  const modelTag = mm && mm.label ? `<span class="model-tag" title="${mm.fellBack ? 'the model you picked was busy, so the everyday one answered' : 'the model that wrote this answer'}">${escHtml(mm.fellBack ? 'answered by ' + mm.label : mm.label)}</span>` : '';
   const actionsHtml = index === undefined ? '' : role === 'user'
     ? `<div class="msg-actions"><button type="button" class="msg-action-btn" data-edit-msg="${index}" title="edit"><span class="material-symbols-rounded">edit</span></button></div>`
-    : `<div class="msg-actions">${ratingBtnsHtml(index)}<button type="button" class="msg-action-btn" data-share-msg="${index}" title="share this answer"><span class="material-symbols-rounded">ios_share</span></button><button type="button" class="msg-action-btn" data-copy-msg title="copy"><span class="material-symbols-rounded">content_copy</span></button><button type="button" class="msg-action-btn" data-speak-msg="${index}" title="read aloud"><span class="material-symbols-rounded">volume_up</span></button><button type="button" class="msg-action-btn" data-regen-msg="${index}" title="try again"><span class="material-symbols-rounded">refresh</span></button>${aiFeaturesEnabled() ? `<button type="button" class="msg-action-btn" data-save-one="${index}" title="save to oneWord"><span class="material-symbols-rounded">note_add</span></button>` : ''}</div>`;
+    : `<div class="msg-actions">${ratingBtnsHtml(index)}<button type="button" class="msg-action-btn" data-share-msg="${index}" title="share this answer"><span class="material-symbols-rounded">ios_share</span></button><button type="button" class="msg-action-btn" data-copy-msg title="copy"><span class="material-symbols-rounded">content_copy</span></button><button type="button" class="msg-action-btn" data-speak-msg="${index}" title="read aloud"><span class="material-symbols-rounded">volume_up</span></button><button type="button" class="msg-action-btn" data-regen-msg="${index}" title="try again"><span class="material-symbols-rounded">refresh</span></button>${aiFeaturesEnabled() ? `<button type="button" class="msg-action-btn" data-save-one="${index}" title="save to oneWord"><span class="material-symbols-rounded">note_add</span></button>` : ''}${modelTag}</div>`;
   wrap.innerHTML = `
     ${role === 'user' ? '' : `<div class="msg-avatar">${EPIC_MARK_SVG}</div>`}
     <div class="msg-col">
@@ -1507,7 +1515,22 @@ document.getElementById('memoryKnow').addEventListener('click', () => {
 });
 document.getElementById('memoryList').addEventListener('click', e => {
   const btn = e.target.closest('.memory-forget-btn');
-  if (btn) forgetFact(btn.dataset.fact);
+  if (!btn) return;
+  if (btn.dataset.fact != null) { forgetFact(btn.dataset.fact); return; }
+  // edit in place: the fact turns into a text box; Enter saves, Escape or leaving it cancels
+  const old = btn.dataset.edit, row = btn.closest('.memory-row');
+  row.innerHTML = '<input class="memory-edit" maxlength="300">';
+  const inp = row.firstChild; inp.value = old; inp.focus(); inp.select();
+  let done = false;
+  const finish = save => { if (done) return; done = true; if (save && inp.value.trim() && inp.value.trim() !== old) setOwnFact(old, inp.value); else renderMemoryPanel(); };
+  inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); finish(true); } else if (ev.key === 'Escape') { ev.stopPropagation(); finish(false); } });
+  inp.addEventListener('blur', () => finish(true));
+});
+document.getElementById('memoryList').addEventListener('submit', e => {
+  if (e.target.id !== 'memoryAdd') return;
+  e.preventDefault();
+  const inp = document.getElementById('memoryAddInput');
+  if (inp.value.trim()) { setOwnFact(null, inp.value); inp.value = ''; }
 });
 document.getElementById('newChatHeaderBtn').addEventListener('click', startNewChat);
 // the round account button in the top bar: your picture when signed in (opens settings), a person icon to sign in when not
@@ -1570,6 +1593,7 @@ function pushChatsToCloud() {
 // sessions.
 const MAX_MEMORY_FACTS_IN_PROMPT = 25;
 let memoryFacts = [];
+let memoryFactTimes = {};   // factKey(fact) -> when it was learned (aiMemory.factTimes)
 let memoryProfile = '';
 let memoryLearn = true;
 let memoryDirty = false;
@@ -1584,14 +1608,15 @@ function renderMemoryPanel() {
   if (!memoryDirty) { memoryFileEl.value = memoryProfile; memorySaveBtn.disabled = true; }
   memoryLearnEl.checked = memoryLearn;
   renderMemoryCount();
-  list.innerHTML = memoryFacts.length
-    ? memoryFacts.map(f => `
+  const add = '<form class="memory-add" id="memoryAdd"><input id="memoryAddInput" maxlength="300" placeholder="add something for epic AI to remember" autocomplete="off"><button type="submit" class="memory-btn">add</button></form>';
+  list.innerHTML = (getCurrentUser() ? add : "") + (memoryFacts.length
+    ? factTimeline(memoryFacts, memoryFactTimes).map(g => `<div class="memory-when">${escHtml(g.label.toLowerCase())}</div>` + g.items.map(({ fact: f, at }) => `
       <div class="memory-row">
-        <span class="memory-fact">${escHtml(f)}</span>
+        <span class="memory-fact">${escHtml(f)}${at ? `<span class="memory-age">${escHtml(factAge(at))}</span>` : ''}</span>
+        <button type="button" class="memory-forget-btn" data-edit="${escHtml(f)}" title="edit"><span class="material-symbols-rounded">edit</span></button>
         <button type="button" class="memory-forget-btn" data-fact="${escHtml(f)}" title="forget this"><span class="material-symbols-rounded">close</span></button>
-      </div>
-    `).join('')
-    : '<div class="memory-empty">nothing remembered yet — epic AI saves things worth recalling as you chat.</div>';
+      </div>`).join('')).join('')
+    : '<div class="memory-empty">nothing remembered yet — epic AI saves things worth recalling as you chat.</div>');
 }
 async function saveProfileText(text) {
   const user = getCurrentUser();
@@ -1620,13 +1645,23 @@ async function rememberFact(fact) {
   if (!memoryLearn) return;
   const trimmed = String(fact || '').trim().slice(0, 300);
   if (!user || !trimmed) return;
-  try { await setDoc(doc(db, 'aiMemory', user.email), { facts: arrayUnion(trimmed) }, { merge: true }); }
+  try { await setDoc(doc(db, 'aiMemory', user.email), { facts: arrayUnion(trimmed), factTimes: { [factKey(trimmed)]: Date.now() } }, { merge: true }); }
   catch (err) { console.error('Could not save AI memory:', err); }
+}
+// a fact the person typed or edited in the memory panel: saved even with learning switched off (it is theirs, not the model's)
+async function setOwnFact(oldFact, newFact) {
+  const user = getCurrentUser();
+  const n = String(newFact || '').trim().slice(0, 300);
+  if (!user || !n || n === oldFact) return;
+  try {
+    if (oldFact) await setDoc(doc(db, 'aiMemory', user.email), { facts: arrayRemove(oldFact), factTimes: { [factKey(oldFact)]: deleteField() } }, { merge: true });
+    await setDoc(doc(db, 'aiMemory', user.email), { facts: arrayUnion(n), factTimes: { [factKey(n)]: Date.now() } }, { merge: true });
+  } catch (err) { console.error('Could not save AI memory:', err); oeAlert('could not save that. try again.'); }
 }
 async function forgetFact(fact) {
   const user = getCurrentUser();
   if (!user) return;
-  try { await setDoc(doc(db, 'aiMemory', user.email), { facts: arrayRemove(fact) }, { merge: true }); }
+  try { await setDoc(doc(db, 'aiMemory', user.email), { facts: arrayRemove(fact), factTimes: { [factKey(fact)]: deleteField() } }, { merge: true }); }
   catch (err) { console.error('Could not remove AI memory:', err); }
 }
 // Firestore has no single atomic "replace this array element" operation —
@@ -1641,8 +1676,8 @@ async function updateMemoryFact(oldFact, newFact) {
   const trimmedNew = String(newFact || '').trim().slice(0, 300);
   if (!user || !oldFact || !trimmedNew || !memoryLearn) return;
   try {
-    await setDoc(doc(db, 'aiMemory', user.email), { facts: arrayRemove(oldFact) }, { merge: true });
-    await setDoc(doc(db, 'aiMemory', user.email), { facts: arrayUnion(trimmedNew) }, { merge: true });
+    await setDoc(doc(db, 'aiMemory', user.email), { facts: arrayRemove(oldFact), factTimes: { [factKey(oldFact)]: deleteField() } }, { merge: true });
+    await setDoc(doc(db, 'aiMemory', user.email), { facts: arrayUnion(trimmedNew), factTimes: { [factKey(trimmedNew)]: Date.now() } }, { merge: true });
   } catch (err) { console.error('Could not update AI memory:', err); }
 }
 
@@ -1676,11 +1711,12 @@ async function aiSetFollow(handleRaw, follow) {
 
 onAccountChange(user => {
   if (memoryUnsub) { memoryUnsub(); memoryUnsub = null; }
-  memoryFacts = []; memoryProfile = ''; memoryLearn = true; memoryDirty = false;
+  memoryFacts = []; memoryFactTimes = {}; memoryProfile = ''; memoryLearn = true; memoryDirty = false;
   if (user) {
     memoryUnsub = onSnapshot(doc(db, 'aiMemory', user.email), snap => {
       const d = snap.exists() ? snap.data() : {};
       memoryFacts = Array.isArray(d.facts) ? d.facts : [];
+      memoryFactTimes = d.factTimes && typeof d.factTimes === 'object' ? d.factTimes : {};
       memoryProfile = typeof d.profile === 'string' ? d.profile : '';
       memoryLearn = d.learn !== false;
       renderMemoryPanel();
@@ -2219,6 +2255,7 @@ async function sendToModel(chat) {
   let contentBuf = '';
   const createdDocs = []; // documents the model wrote into oneWord this turn (create_document)
   const createdBots = []; // promises for Discord bots the model coded this turn (create_discord_bot)
+  let answeredBy = null; // the worker's {model:{key,label,fellBack}} event: only sent when it isn't the everyday model
   const madePics = []; // pictures epic AI drew this turn (generate_image): small notes saved in the chat, the picture itself in PicStore
   // Nothing here ever times out on its own — a fetch/ReadableStream can
   // hang forever if the connection drops without a clean close (very
@@ -2277,6 +2314,7 @@ async function sendToModel(chat) {
         if (!payload || payload === '[DONE]') continue;
         try {
           const json = JSON.parse(payload);
+          if (json.model) { answeredBy = json.model; continue; }
           if (json.profile) { profileFromModel(json.profile.section, json.profile.text); continue; }
           if (json.remember) { rememberFact(json.remember); continue; }
           if (json.updateMemory) { updateMemoryFact(json.updateMemory.old, json.updateMemory.new); continue; }
@@ -2353,6 +2391,7 @@ async function sendToModel(chat) {
     if (answer || createdDocs.length || botResults.length || madePics.length) {
       const reply = { role: 'assistant', content: answer || '' };
       if (madePics.length) reply.images = madePics;
+      if (answeredBy && answeredBy.label) reply.model = { label: String(answeredBy.label).slice(0, 40), fellBack: !!answeredBy.fellBack };
       if (createdDocs.length) reply.docLinks = createdDocs;
       if (botResults.length) reply.botLinks = botResults;
       chat.messages.push(reply);

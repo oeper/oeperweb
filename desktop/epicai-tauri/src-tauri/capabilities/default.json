@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "epic-pages",
+  "description": "What epic AI's own pages (https://oeper.dev/__epic/*) may ask the native side for. IPC only knows the origin, so the rule says oeper.dev; the window never shows any other oeper.dev page (navigation guard) and bridge.js only runs on __epic pages.",
+  "windows": ["main", "quick"],
+  "remote": { "urls": ["https://oeper.dev/*"] },
+  "permissions": [
+    "allow-sign-in", "allow-capture", "allow-info", "allow-focus-main", "allow-ui-ready", "allow-get-login", "allow-set-login",
+    "allow-set-theme", "allow-chrome-colors", "allow-open-link", "allow-notify", "allow-quick-submit", "allow-quick-close"
+  ]
+}

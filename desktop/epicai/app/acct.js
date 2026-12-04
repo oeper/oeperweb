@@ -3,8 +3,9 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithCredential, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
-  getFirestore, doc, getDoc, getDocs, setDoc, deleteDoc, onSnapshot, arrayUnion, arrayRemove, collection, query, where, serverTimestamp, addDoc,
+  getFirestore, doc, getDoc, getDocs, setDoc, deleteDoc, deleteField, onSnapshot, arrayUnion, arrayRemove, collection, query, where, serverTimestamp, addDoc,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import { factKey } from './ai-memory.js';
 
 const firebaseApp = initializeApp({
   apiKey: 'AIzaSyAs7SP8FaWUDuz7GVp9rG5uZw4oEIWmBUk',
@@ -47,8 +48,8 @@ export function watchMemory(cb) {   // cb({ facts, profile, learn }): the quick 
   if (!current) return () => {};
   return onSnapshot(doc(db, 'aiMemory', current.email), snap => {
     const d = snap.exists() ? snap.data() : {};
-    cb({ facts: Array.isArray(d.facts) ? d.facts : [], profile: typeof d.profile === 'string' ? d.profile : '', learn: d.learn !== false });
-  }, () => cb({ facts: [], profile: '', learn: true }));
+    cb({ facts: Array.isArray(d.facts) ? d.facts : [], times: d.factTimes && typeof d.factTimes === 'object' ? d.factTimes : {}, profile: typeof d.profile === 'string' ? d.profile : '', learn: d.learn !== false });
+  }, () => cb({ facts: [], times: {}, profile: '', learn: true }));
 }
 export async function saveProfile(text) {
   if (!current) return;
@@ -62,18 +63,18 @@ const memRef = () => doc(db, 'aiMemory', current.email);
 export async function rememberFact(fact) {
   const f = String(fact || '').trim().slice(0, 300);
   if (!current || !f) return;
-  try { await setDoc(memRef(), { facts: arrayUnion(f) }, { merge: true }); } catch (err) { console.error('could not save memory', err); }
+  try { await setDoc(memRef(), { facts: arrayUnion(f), factTimes: { [factKey(f)]: Date.now() } }, { merge: true }); } catch (err) { console.error('could not save memory', err); }
 }
 export async function forgetFact(fact) {
   if (!current || !fact) return;
-  try { await setDoc(memRef(), { facts: arrayRemove(fact) }, { merge: true }); } catch (err) { console.error('could not remove memory', err); }
+  try { await setDoc(memRef(), { facts: arrayRemove(fact), factTimes: { [factKey(fact)]: deleteField() } }, { merge: true }); } catch (err) { console.error('could not remove memory', err); }
 }
 export async function updateFact(oldFact, newFact) {
   const f = String(newFact || '').trim().slice(0, 300);
   if (!current || !oldFact || !f) return;
   try {
-    await setDoc(memRef(), { facts: arrayRemove(oldFact) }, { merge: true });
-    await setDoc(memRef(), { facts: arrayUnion(f) }, { merge: true });
+    await setDoc(memRef(), { facts: arrayRemove(oldFact), factTimes: { [factKey(oldFact)]: deleteField() } }, { merge: true });
+    await setDoc(memRef(), { facts: arrayUnion(f), factTimes: { [factKey(f)]: Date.now() } }, { merge: true });
   } catch (err) { console.error('could not update memory', err); }
 }
 

@@ -248,3 +248,30 @@ select, .dialog input[type=text] { background: var(--surface-3); color: var(--te
 .ai-diagram .ai-diagram-wait, .ai-diagram .ai-diagram-fail { font-size: 13px; opacity: .7; }
 .ai-diagram svg { max-width: 100%; height: auto; } .ai-diagram .ai-diagram-img { width: 100%; max-width: 640px; display: block; margin: 0 auto; }
 .ai-diagram .ai-diagram-src { white-space: pre-wrap; font-size: 12px; opacity: .7; margin: 6px 0 0; }
+
+/* model + mode pickers, inbox badge, slash commands, model tag (2026-12-05) */
+.pick { height: 34px; max-width: 170px; padding: 0 10px; border-radius: 999px; border: 0; background: var(--surface-2); color: var(--muted); font: 500 13px var(--font); cursor: pointer; -webkit-app-region: no-drag; }
+.pick:hover { background: var(--surface-3); color: var(--text); }
+.pick:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.pick option { background: var(--surface); color: var(--text); }
+.badge-host { position: relative; }
+.badge { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--primary); color: var(--on-primary); font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
+#dock { position: relative; }
+.slash-pop { position: absolute; left: 0; right: 0; bottom: calc(100% - 4px); margin: 0 auto; max-width: 720px; display: none; flex-direction: column; padding: 6px; border-radius: 16px; background: var(--surface); border: 1px solid var(--outline); box-shadow: 0 8px 28px rgba(0,0,0,.28); z-index: 20; }
+.slash-pop.open { display: flex; animation: slashIn .14s ease-out; }
+.slash-pop button { display: flex; gap: 10px; align-items: baseline; text-align: left; padding: 7px 10px; border-radius: 10px; color: var(--text); font-size: 13.5px; }
+.slash-pop button span { color: var(--muted); font-size: 12.5px; }
+.slash-pop button.on, .slash-pop button:hover { background: var(--hover); }
+@keyframes slashIn { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .slash-pop.open { animation: none; } }
+.slash-help { white-space: pre-wrap; line-height: 1.5; color: var(--text); font-size: 14px; }
+.model-tag { align-self: center; margin-left: 6px; font-size: 11.5px; color: var(--muted); }
+:root { --md-sys-color-surface-container: var(--surface); --md-sys-color-on-surface: var(--text); --md-sys-color-primary: var(--primary); }
+.pill-btn { white-space: nowrap; flex-shrink: 0; }
+@media (max-width: 1180px) { .pill-btn .label { display: none; } .pill-btn { padding: 0 9px; } }
+@media (max-width: 760px) { #modePick { display: none; } }
+.fact small { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+.fact-when { font-size: 11.5px; font-weight: 600; color: var(--muted); margin: 8px 2px 0; }
+.fact-add { display: flex; gap: 8px; }
+.fact-add input, .fact-edit { flex: 1; min-width: 0; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--outline); background: var(--surface-2); color: var(--text); font: 13px var(--font); }
+.fact-edit { width: 100%; }

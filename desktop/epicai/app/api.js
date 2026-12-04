@@ -33,11 +33,11 @@ export async function googleStatus() {
 export const googleConnectUrl = async () => (await googleCall('/api/google/connect', 'POST')).url;
 export async function googleDisconnect() { await googleCall('/api/google/disconnect', 'POST'); try { localStorage.setItem('epic-google', '0'); } catch {} }
 
-export async function streamChat({ messages, signal, quiet, onDelta, onEvent, onActivity }) {
+export async function streamChat({ messages, signal, quiet, model, mode, onDelta, onEvent, onActivity }) {
   const res = await fetch(AI + '/api/chat', {
     method: 'POST', signal,
     headers: await authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ app: 'epicai', messages, quiet: quiet ? true : undefined, imageTools: quiet ? undefined : true, googleTools: !quiet && googleOn() ? true : undefined }),
+    body: JSON.stringify({ app: 'epicai', messages, quiet: quiet ? true : undefined, model: quiet ? undefined : (model || undefined), mode: quiet ? undefined : (mode || undefined), imageTools: quiet ? undefined : true, googleTools: !quiet && googleOn() ? true : undefined }),
   });
   if (!res.ok || !res.body) {
     let msg = `Server error (${res.status})`;
@@ -59,7 +59,7 @@ export async function streamChat({ messages, signal, quiet, onDelta, onEvent, on
       if (!payload || payload === '[DONE]') continue;
       let j; try { j = JSON.parse(payload); } catch { continue; }
       if (j.meta) { meta = j.meta; continue; }
-      if (j.remember || j.updateMemory || j.forget || j.setFollow || j.image) { if (onEvent) onEvent(j); continue; }
+      if (j.remember || j.updateMemory || j.forget || j.setFollow || j.image || j.profile || j.model) { if (onEvent) onEvent(j); continue; }
       const d = (j.choices && j.choices[0] && j.choices[0].delta) || {};
       if (d.reasoning_content) reasoning += d.reasoning_content;
       if (d.content) content += d.content;
@@ -149,4 +149,18 @@ export async function workerCall(method, path, body) {
 /** The thumbs-up on an answer (the worker allows only a few of these an hour, so the thumbs-down stays on the device). */
 export function sendRating(version) {
   return workerCall('POST', '/api/feedback', { kind: 'rating', message: '👍 Helpful answer', app: 'desktop', version: version || '' }).catch(() => {});
+}
+
+/** Models this person may pick: { models: [{key,label,note,locked}], modes: [...], default }. */
+export async function models() {
+  try { const r = await fetch(AI + '/api/models', { headers: await authHeaders() }); return r.ok ? await r.json() : null; } catch { return null; }
+}
+
+/** A signed-in JSON call to the worker (the inbox uses it). */
+export async function call(method, path, body) {
+  const h = await authHeaders(body ? { 'Content-Type': 'application/json' } : {});
+  const r = await fetch(AI + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Something went wrong (' + r.status + ').');
+  return j;
 }

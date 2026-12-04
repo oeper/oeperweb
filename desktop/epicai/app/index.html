@@ -26,6 +26,7 @@
         <span class="avatar" id="acctAvatar"><span class="ms">person</span></span>
         <span class="acct-text"><span id="acctName">Guest</span><span id="acctPlan" class="acct-plan">Sign in for more</span></span>
       </button>
+      <button id="inboxBtn" class="icon-btn badge-host" title="Inbox (results of tasks epic AI runs for you)"><span class="ms">inbox</span><span id="inboxBadge" class="badge" style="display:none"></span></button>
       <button id="settingsBtn" class="icon-btn" title="Settings (Ctrl+,)"><span class="ms">settings</span></button>
     </div>
   </aside>
@@ -35,12 +36,15 @@
       <button id="sideToggle" class="icon-btn" title="Sidebar (Ctrl+B)"><span class="ms">left_panel_open</span></button>
       <div id="title" class="title">New chat</div>
       <div class="top-spacer"></div>
+      <select id="modePick" class="pick" title="How epic AI talks"></select>
+      <select id="modelPick" class="pick" title="Model"></select>
       <button id="screenBtn" class="pill-btn" title="Show epic AI your screen"><span class="ms">screenshot_monitor</span><span class="label">Look at my screen</span></button>
     </header>
 
     <div id="scroll"><div id="messages" class="messages"></div></div>
 
     <div id="dock">
+      <div id="slashPop" class="slash-pop" role="listbox"></div>
       <div id="attachRow" class="attach-row"></div>
       <div id="composer" class="composer">
         <button id="attachBtn" class="icon-btn" title="Attach an image, PDF or text file"><span class="ms">add</span></button>

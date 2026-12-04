@@ -6,8 +6,10 @@ import { hydrateDiagrams } from './ai-diagrams.js';
 import { injectCodeBlockStyles, wireCodeBlockCopy, copyToClipboard } from './code-block.js';
 import { compactChat, toWireMessages, SCREEN_HINT } from './prompt.js';
 import { readFileForAI, isImage } from './ai-files.js';
-import { applySection, PROFILE_MAX, GET_TO_KNOW } from './ai-memory.js';
+import { applySection, PROFILE_MAX, GET_TO_KNOW, factTimeline, factAge } from './ai-memory.js';
 import * as sh from './shelf.js';
+import { slashExpand, slashSuggest } from './ai-slash.js';
+import { mountInbox } from './ai-inbox.js';
 
 const D = window.epicDesktop;
 const $ = id => document.getElementById(id);
@@ -23,10 +25,11 @@ const SUGGESTIONS = [
 
 // ── state ──
 const ls = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
-const settings = Object.assign({ screen: 'ask', theme: 'system', notify: true }, JSON.parse(ls.get(KEYS.settings) || '{}'));
+const settings = Object.assign({ screen: 'ask', theme: 'system', notify: true, model: '', mode: '' }, JSON.parse(ls.get(KEYS.settings) || '{}'));
 const saveSettings = () => ls.set(KEYS.settings, JSON.stringify(settings));
 let chats = []; try { chats = JSON.parse(ls.get(KEYS.chats) || '[]'); } catch {}
 let curId = ls.get(KEYS.cur);
+let memTimes = {};                        // factKey -> when each quick fact was learned
 let user = null, profile = null, selfContext = '', memory = [], memProfile = '', memLearn = true, usage = null;
 let unsubChats = null, unsubMemory = null, applyingCloud = false;
 let controller = null;                    // the reply being streamed
@@ -169,6 +172,7 @@ function assistantEl(m, i, last) {
   }
   if (last) btns.push(['refresh', 'Try again', () => regenerate(i)]);
   const row = actions(...btns);
+  if (m.model && m.model.label) { const tag = el('span', 'model-tag'); tag.textContent = (m.model.fellBack ? 'answered by ' + m.model.label + ' (your pick was busy)' : m.model.label); row.appendChild(tag); }
   const marks = row.querySelectorAll('.act');
   btns.forEach((b, k) => { if ((b[0] === 'thumb_up' && m.rating === 1) || (b[0] === 'thumb_down' && m.rating === -1)) marks[k].classList.add('on'); });
   wrap.querySelector('.col').appendChild(row);
@@ -234,6 +238,11 @@ async function send(opts = {}) {
   const input = $('input');
   let text = input.value.trim();
   if (!text && !pending.image && !pending.doc && !pending.shot) return;
+  // slash commands (/summarize, /quiz, your own ...): expand into a prompt, or answer right here for /cmd
+  const sl = slashExpand(text);
+  if (sl && sl.kind === 'local') { input.value = ''; autoGrow(); hideSlash(); const d = dialog(`<h2>Commands</h2><div class="slash-help"></div><div class="actions"><button class="btn" data-close>OK</button></div>`); d.root.querySelector('.slash-help').textContent = sl.message; return; }
+  if (sl) text = sl.text;
+  hideSlash();
   const doc = pending.doc, image = pending.image, shot = pending.shot;
   if (doc) text = (text || 'Summarize this document.') + `\n\n<<one:${doc.title.replace(/[<>\n]/g, ' ')}>>\n${doc.text}\n<</one>>`;
   if (shot && !text) text = 'What is on my screen?';
@@ -274,17 +283,18 @@ async function sendToModel(c, { retried = false } = {}) {
     renderAnswer(bubble, reasoning, content); follow();
   };
   const watchdog = setInterval(() => { if (Date.now() - lastActivity > 45000) { timedOut = true; controller.abort(); } }, 5000);
-  let answer = '', failed = false;
+  let answer = '', failed = false, answeredBy = null;
   const pics = [];
   try {
     const compact = await compactChat(c, () => save());
     const extra = sessionNote() + (canLook ? ' ' + SCREEN_HINT : '');
     const wire = await toWireMessages(compact.msgs, { summary: compact.summary, selfContext, memoryFacts: memory, memoryProfile: memProfile, memoryLearn: memLearn, extra, shots, chats, curId });
     await api.streamChat({
-      messages: wire, signal: controller.signal,
+      messages: wire, signal: controller.signal, model: settings.model, mode: settings.mode,
       onActivity: () => { lastActivity = Date.now(); },
       onEvent: j => {
-        if (j.profile) { if (memLearn) { const next = applySection(memProfile, j.profile.section, j.profile.text); if (next !== memProfile) { memProfile = next; acct.saveProfile(next).catch(() => {}); if (memoryListener) memoryListener(); } } }
+        if (j.model) { answeredBy = j.model; }
+        else if (j.profile) { if (memLearn) { const next = applySection(memProfile, j.profile.section, j.profile.text); if (next !== memProfile) { memProfile = next; acct.saveProfile(next).catch(() => {}); if (memoryListener) memoryListener(); } } }
         else if (j.remember) { if (memLearn) acct.rememberFact(j.remember); }
         else if (j.updateMemory) { if (memLearn) acct.updateFact(j.updateMemory.old, j.updateMemory.new); }
         else if (j.forget) acct.forgetFact(j.forget);
@@ -343,6 +353,8 @@ async function sendToModel(c, { retried = false } = {}) {
   const { answer: finalAnswer } = splitThinking(reasoning, content, true);
   if ((finalAnswer || pics.length) && !failed) {
     const reply = { role: 'assistant', content: finalAnswer || '' }; if (pics.length) reply.images = pics;
+    // only worth showing when it isn't the everyday model: a pick of yours, or a fallback when your pick failed
+    if (answeredBy && (answeredBy.fellBack || (modelList.def && answeredBy.key !== modelList.def))) reply.model = { label: String(answeredBy.label || answeredBy.key || '').slice(0, 40), fellBack: !!answeredBy.fellBack };
     c.messages.push(reply); c.updatedAt = Date.now(); save();
     renderChat(true);
     if (settings.notify && !document.hasFocus() && finalAnswer) {
@@ -578,8 +590,27 @@ function openAccount() {
     if (!memDirty) { memFile.value = memProfile; memSave.disabled = true; }
     memLearnEl.checked = memLearn; memCount.textContent = memFile.value.length + ' / ' + PROFILE_MAX;
     const l = d.root.querySelector('#memList'); if (!l) return; l.innerHTML = '';
+    // add your own, then the facts newest first, grouped by when epic AI learned them; each can be edited or forgotten
+    const add = el('form', 'fact-add', '<input maxlength="300" placeholder="Add something for epic AI to remember"><button class="btn ghost" type="submit">Add</button>');
+    add.addEventListener('submit', e => { e.preventDefault(); const v = add.firstChild.value.trim(); if (v) { acct.rememberFact(v); add.firstChild.value = ''; } });
+    l.appendChild(add);
     if (!memory.length) l.appendChild(el('div', 'd', 'Nothing yet.'));
-    for (const f of memory) { const r = el('div', 'fact', `<span>${escHtml(f)}</span>`); const x = el('button', 'act', '<span class="ms">close</span>'); x.title = 'Forget this'; x.addEventListener('click', () => acct.forgetFact(f)); r.appendChild(x); l.appendChild(r); }
+    for (const g of factTimeline(memory, memTimes)) {
+      l.appendChild(el('div', 'fact-when', escHtml(g.label)));
+      for (const { fact: f, at } of g.items) {
+        const r = el('div', 'fact', `<span>${escHtml(f)}${at ? `<small>${escHtml(factAge(at))}</small>` : ''}</span>`);
+        const ed = el('button', 'act', '<span class="ms">edit</span>'); ed.title = 'Edit';
+        ed.addEventListener('click', () => {
+          const inp = el('input', 'fact-edit'); inp.maxLength = 300; inp.value = f; r.replaceChildren(inp); inp.focus(); inp.select();
+          let done = false;
+          const finish = save => { if (done) return; done = true; const v = inp.value.trim(); if (save && v && v !== f) acct.updateFact(f, v); else renderMem(); };
+          inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') { e.stopPropagation(); finish(false); } });
+          inp.addEventListener('blur', () => finish(true));
+        });
+        const x = el('button', 'act', '<span class="ms">close</span>'); x.title = 'Forget this'; x.addEventListener('click', () => acct.forgetFact(f));
+        r.append(ed, x); l.appendChild(r);
+      }
+    }
   };
   renderMem(); memoryListener = renderMem;
   const go = async () => {
@@ -637,15 +668,18 @@ async function openSettings() {
 }
 
 // ── account state ──
+const accountListeners = [];
 acct.onUser(async u => {
   user = u; profile = null; selfContext = '';
+  accountListeners.forEach(f => { try { f(); } catch {} });
+  loadModels();
   if (unsubChats) { unsubChats(); unsubChats = null; } if (unsubMemory) { unsubMemory(); unsubMemory = null; }
   memory = []; memProfile = ''; memLearn = true;
   const av = $('acctAvatar');
   if (!u) { $('acctName').textContent = 'Guest'; av.innerHTML = '<span class="ms">person</span>'; refreshUsage(); return; }
   $('acctName').textContent = u.displayName || 'Signed in';
   if (u.photoURL) { av.innerHTML = ''; const im = el('img'); im.src = u.photoURL; im.referrerPolicy = 'no-referrer'; av.appendChild(im); }
-  unsubMemory = acct.watchMemory(m => { memory = m.facts; memProfile = m.profile; memLearn = m.learn; if (memoryListener) memoryListener(); });
+  unsubMemory = acct.watchMemory(m => { memory = m.facts; memTimes = m.times || {}; memProfile = m.profile; memLearn = m.learn; if (memoryListener) memoryListener(); });
   unsubChats = acct.watchChats(cloud => {
     const byId = new Map(chats.map(c => [c.id, c]));
     for (const c of cloud) { const e = byId.get(c.id); if (!e || (c.updatedAt || 0) > (e.updatedAt || 0)) byId.set(c.id, c); }
@@ -662,6 +696,51 @@ acct.onUser(async u => {
   selfContext = await acct.selfContextFor(u, profile);
   refreshUsage();
 });
+
+// ── model and mode pickers (models other than the everyday one need oeper+; the worker checks that again) ──
+const modelList = { def: '' };
+const MODES = [['', 'Straight talk'], ['gentle', 'Gentle'], ['roast', 'Roast me'], ['brief', 'Brief'], ['study', 'Study (tutor)']];
+function fillModes() {
+  const s = $('modePick'); s.innerHTML = MODES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+  s.value = MODES.some(m => m[0] === settings.mode) ? settings.mode : '';
+}
+async function loadModels() {
+  const r = await api.models();
+  const s = $('modelPick');
+  if (!r || !Array.isArray(r.models) || !r.models.length) { s.hidden = true; return; }
+  modelList.def = r.default || r.models[0].key;
+  s.innerHTML = r.models.map(m => `<option value="${escHtml(m.key)}"${m.locked ? ' disabled' : ''}>${escHtml(m.label)}${m.locked ? ' (oeper+)' : ''}</option>`).join('');
+  const ok = r.models.find(m => m.key === settings.model && !m.locked);
+  s.value = ok ? ok.key : modelList.def;
+  s.hidden = r.models.filter(m => !m.locked).length < 2 && !r.models.some(m => m.locked);
+  s.title = (r.models.find(m => m.key === s.value) || {}).note || 'Model';
+}
+$('modelPick').addEventListener('change', e => { settings.model = e.target.value === modelList.def ? '' : e.target.value; saveSettings(); loadModels(); });
+$('modePick').addEventListener('change', e => { settings.mode = e.target.value; saveSettings(); });
+fillModes();
+
+// ── "/" in the composer offers the slash commands ──
+function hideSlash() { const p = $('slashPop'); p.classList.remove('open'); p.innerHTML = ''; }
+function showSlash() {
+  const list = slashSuggest($('input').value), p = $('slashPop');
+  if (!list.length) { hideSlash(); return; }
+  p.innerHTML = list.map((c, k) => `<button data-name="${escHtml(c.name)}"${k === 0 ? ' class="on"' : ''}><b>/${escHtml(c.name)}</b><span>${escHtml(c.desc)}</span></button>`).join('');
+  p.classList.add('open');
+}
+function pickSlash(name) { const i = $('input'); i.value = '/' + name + ' '; autoGrow(); hideSlash(); i.focus(); }
+$('slashPop').addEventListener('mousedown', e => { const b = e.target.closest('button'); if (b) { e.preventDefault(); pickSlash(b.dataset.name); } });
+$('input').addEventListener('input', showSlash);
+$('input').addEventListener('keydown', e => {
+  const p = $('slashPop'); if (!p.classList.contains('open')) return;
+  const items = [...p.querySelectorAll('button')], at = items.findIndex(b => b.classList.contains('on'));
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = (at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length; items.forEach((b, k) => b.classList.toggle('on', k === n)); }
+  else if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && /^\/[a-z0-9_-]*$/i.test($('input').value) && items[at])) { e.preventDefault(); e.stopImmediatePropagation(); pickSlash(items[Math.max(0, at)].dataset.name); }
+  else if (e.key === 'Escape') { e.stopPropagation(); hideSlash(); }
+}, true);
+$('input').addEventListener('blur', () => setTimeout(hideSlash, 120));
+
+// ── inbox: what scheduled tasks (daily brief, page watches) wrote ──
+mountInbox({ button: $('inboxBtn'), badge: $('inboxBadge'), call: api.call, getUser: () => user, onAccountChange: f => accountListeners.push(f), parse: md => parseAiMarkdown(md) });
 
 // ── from the native side: menu items and the quick-entry window ──
 D.onMenu(name => {

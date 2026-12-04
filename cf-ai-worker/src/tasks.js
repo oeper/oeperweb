@@ -88,6 +88,11 @@ async function sha(text) {
  * Runs up to `max` due tasks. deps = { model:{id,rates}, tools:[{name,description,parameters}], fns:{name: async (args, env) => string},
  * ownerEmails:[...], today: string } — passed in by index.js so this file has no import cycle.
  */
+// Cost caps: one run may use at most RUN_TOKEN_CAP tokens (after that the model must answer without more tool calls), and tasks
+// stop for the day once the person has used TASK_SHARE of their daily tokens, so scheduled work never eats the allowance they chat with.
+const RUN_TOKEN_CAP = 24000;
+const TASK_SHARE = 0.75;
+
 export async function runDueTasks(env, ledger, deps, max = 8) {
   const now = Date.now();
   const due = await ledger.taskDue(now, max);
@@ -98,14 +103,19 @@ export async function runDueTasks(env, ledger, deps, max = 8) {
       const owner = deps.ownerEmails.includes(t.email);
       if (!owner) {
         const c = await ledger.check(t.email, 'task', false);
-        if (!c.ok) { await ledger.taskDone(t.id, next, t.last_hash); continue; }
+        const nearlyOut = c.ok && c.limit > 0 && (c.bonus || 0) <= 0 && c.used >= c.limit * TASK_SHARE;
+        if (!c.ok || nearlyOut) {
+          // a daily brief that silently never arrives is confusing: say once why it was skipped
+          if (t.kind === 'brief') await ledger.inboxAdd(t.email, t.id, t.title, "Skipped today's run: you've used most of today's epic AI allowance, so the rest is kept for your chats. It runs again tomorrow.");
+          await ledger.taskDone(t.id, next, t.last_hash); continue;
+        }
       }
       const sys = `You are epic AI running a scheduled task for the user while they are away. Today is ${deps.today} (UTC). Do the task now with your tools (search_web, read_webpage) when you need facts; never guess. Write the result as a short, friendly message the user will read in their inbox: plain text or light markdown, no questions back. ` +
         (t.kind === 'watch' ? 'If nothing worth reporting has changed or been found, answer exactly NOCHANGE and nothing else.' : 'Keep it to what they asked for.');
       let messages = [{ role: 'system', content: sys }, { role: 'user', content: t.instruction }];
       let tokensIn = 0, tokensOut = 0, answer = '';
       for (let round = 0; round < 4; round++) {
-        const last = round === 3;
+        const last = round === 3 || tokensIn + tokensOut > RUN_TOKEN_CAP;
         const out = await env.AI.run(deps.model.id, last ? { messages, max_tokens: 1500, chat_template_kwargs: { enable_thinking: false } } : { messages, tools: deps.tools, max_tokens: 1500, chat_template_kwargs: { enable_thinking: false } });
         const msg = out && (out.choices ? out.choices[0].message : null);
         if (out && out.usage) { tokensIn += out.usage.prompt_tokens || 0; tokensOut += out.usage.completion_tokens || 0; }
