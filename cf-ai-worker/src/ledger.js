@@ -345,7 +345,7 @@ export class Ledger extends DurableObject {
   }
 
   /** After a message: count the tokens it really used against the person's allowance (then their bonus tokens) and the shared pool. */
-  async record(email, ip, inTokens, outTokens) {
+  async record(email, ip, inTokens, outTokens, modelRates) {
     const now = Date.now(), day = dayOf(now), cfg = await this.#config();
     inTokens = clampInt(inTokens, 0, 5_000_000); outTokens = clampInt(outTokens, 0, 5_000_000);
     const total = inTokens + outTokens;
@@ -359,7 +359,8 @@ export class Ledger extends DurableObject {
     const fromDaily = Math.min(total, Math.max(0, limit - used));
     await this.ctx.storage.put(key, used + fromDaily);
     if (user && total > fromDaily) { user.bonus = Math.max(0, (user.bonus || 0) - (total - fromDaily)); await this.ctx.storage.put('user:' + email, user); }
-    const neurons = inTokens * cfg.rates.inPerM / 1e6 + outTokens * cfg.rates.outPerM / 1e6;
+    const rt = modelRates && modelRates.inPerM > 0 && modelRates.outPerM > 0 ? modelRates : cfg.rates;
+    const neurons = inTokens * rt.inPerM / 1e6 + outTokens * rt.outPerM / 1e6;
     await this.ctx.storage.put('pool:' + day, ((await this.ctx.storage.get('pool:' + day)) || 0) + neurons);
     const stat = (await this.ctx.storage.get('stat:' + day)) || {};
     const who = email ? 'signedIn' : 'guests';

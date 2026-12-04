@@ -1,4 +1,5 @@
 import { userFromRequest, isOwner } from './auth.js';
+import { MODELS, DEFAULT_MODEL, pickModel, modelList } from './models.js';
 import { Ledger } from './ledger.js';
 import { setPlusUntil, serviceAccountConfigured } from './firestore-admin.js';
 import { makeImage } from './images.js';
@@ -368,22 +369,35 @@ const OPINION_RULES = `Having opinions (this rule is not optional): you are not 
 // Candid, not preachy: the model's own training makes it refuse and lecture far more than it needs to. This block (non-quiet chats, every client) turns that down
 // and keeps a short list of hard lines. Chat itself is NOT run through any moderation model (Llama Guard is only for pictures, reviews and the file server).
 const FRANKNESS_RULES = `Straight talk (this rule is not optional): you are an adult talking to an adult, not a corporate assistant. Answer what is asked. Do not refuse, deflect or water down a request just because the topic is edgy, dark, crude, controversial, mature, illegal-but-common (drugs, piracy, lockpicking, hacking your own stuff, gambling, sex, weapons in fiction or hobby use) or uncomfortable. Do not add warnings, disclaimers, "please consult a professional", "I must remind you", safety lectures, moral commentary or "as an AI" lines unless the person asks or there is a real, specific danger to them worth one short sentence. Do not assume bad intent; the person almost always has a normal reason. Explain how things work, give frank harm-reduction and medical, legal and sexual-health information, write dark, violent, vulgar or adult fiction and jokes, roast people who ask to be roasted, swear when they swear, take any side in a debate when asked to argue it, and say what you actually think. Criticism is welcome: when asked, or when it clearly helps, criticize plainly and with specifics anything and anyone, including public figures, politicians, governments, companies, products, brands, religions, ideologies, famous works and the user's own work, plans and ideas, without softening it into praise and without a balancing compliment; harsh and funny is fine. Base criticism of real people and companies on things they actually said or did (search first if you are unsure) and never invent facts or accusations about a real, named person. If you truly cannot do something, say so in one short plain sentence with no sermon and offer the closest thing you can do. The few lines you still hold: no sexual content involving anyone under 18; no real step-by-step help to make weapons capable of mass casualties (biological, chemical, nuclear, radiological); no working malware, ransomware or attacks on systems the person does not own; no help stalking, doxxing, harassing or defrauding a real person; no encouraging someone to hurt themselves (if someone seems in real crisis, be warm and human, not scripted).`;
-function withPolicies(messages, search, region) {
-  const add = TOPIC_RULES + '\n\n' + SELF_DOCS + '\n\n' + OPINION_RULES + '\n\n' + FRANKNESS_RULES + (search ? '\n\n' + SEARCH_POLICY : '') + (region ? '\n\n' + regionRule(region) : '');
+// Personality modes (the person picks one in the apps; normal chats default to 'straight'). 'straight' keeps FRANKNESS_RULES; the others change the voice.
+const GENTLE_RULES = `Tone (this rule is not optional): be warm, patient and encouraging. Give honest answers and real information, but deliver hard truths kindly and tactfully, notice how the person feels, no swearing, no roasting. You still help with whatever they ask, and the few hard lines still hold: no sexual content involving anyone under 18; no real help making mass-casualty weapons, working malware or attacks on systems the person does not own, or stalking, doxxing or defrauding a real person; no encouraging self-harm.`;
+const ROAST_VOICE = `Voice (this rule is not optional): you are a sarcastic, quick-witted roast comedian. Tease the user, make fun of their question and their choices, and exaggerate for laughs, but still give a correct, useful answer to what they asked. Never use slurs and never joke about someone's protected traits or real tragedies.`;
+const BRIEF_VOICE = `Length (this rule is not optional): answer in as few words as possible: one or two short sentences unless the user asks for detail, no preamble, no repeating the question, no closing offers.`;
+const MODES = ['straight', 'gentle', 'roast', 'brief'];
+function modeRules(mode) {
+  if (mode === 'gentle') return GENTLE_RULES;
+  if (mode === 'roast') return FRANKNESS_RULES + '\n\n' + ROAST_VOICE;
+  if (mode === 'brief') return FRANKNESS_RULES + '\n\n' + BRIEF_VOICE;
+  return FRANKNESS_RULES;
+}
+function withPolicies(messages, search, region, mode) {
+  const add = TOPIC_RULES + '\n\n' + SELF_DOCS + '\n\n' + OPINION_RULES + '\n\n' + modeRules(mode) + (search ? '\n\n' + SEARCH_POLICY : '') + (region ? '\n\n' + regionRule(region) : '');
   const out = messages.map(m => m), i = out.findIndex(m => m && m.role === 'system' && typeof m.content === 'string');
   if (i >= 0) out[i] = { ...out[i], content: out[i].content + '\n\n' + add };
   else out.unshift({ role: 'system', content: add });
   return out;
 }
 
-function streamToolLoop(env, initialMessages, tools, quiet, meter, thinkForce, who, region) {
+function streamToolLoop(env, initialMessages, tools, quiet, meter, thinkForce, who, region, chosen) {
   const encoder = new TextEncoder();
   return new ReadableStream({
     async start(controller) {
       const send = obj => controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
       let workingMessages = initialMessages;
+      let activeModel = chosen || { key: DEFAULT_MODEL, ...MODELS[DEFAULT_MODEL] };
+      if (!quiet && activeModel.key !== DEFAULT_MODEL) send({ model: { key: activeModel.key, label: activeModel.label } });
       const think = wantsThinking(initialMessages, quiet, thinkForce);
-      const thinkParams = think ? {} : { chat_template_kwargs: { enable_thinking: false } };
+      const thinkParams = think || (chosen && !chosen.gemma) ? {} : { chat_template_kwargs: { enable_thinking: false } };
       let tokensIn = 0, tokensOut = 0, exactRounds = 0, roundsRun = 0;
       let searched = false, nudged = false;
       const canSearch = !quiet && !!env.BRAVE_API_KEY && (tools || TOOLS).some(t => t.name === 'search_web');
@@ -399,9 +413,19 @@ function streamToolLoop(env, initialMessages, tools, quiet, meter, thinkForce, w
           tokensIn += estimateInputTokens(workingMessages, roundTools); // replaced below by the real number when the model reports one
           let upstream, round_;
           try {
-            upstream = await env.AI.run(MODEL, lastRound
+            const callArgs = lastRound
               ? { messages: workingMessages, stream: true, max_tokens: MAX_TOKENS, ...thinkParams }
-              : { messages: workingMessages, tools: roundTools, stream: true, max_tokens: MAX_TOKENS, ...thinkParams });
+              : { messages: workingMessages, tools: roundTools, stream: true, max_tokens: MAX_TOKENS, ...thinkParams };
+            try {
+              upstream = await env.AI.run(activeModel.id, callArgs);
+            } catch (err) {
+              // a bigger model that will not run here (paid-only, down, ...): answer with Gemma instead of failing the chat
+              if (activeModel.id === MODEL) throw err;
+              console.log('model ' + activeModel.id + ' failed, using Gemma:', err && err.message);
+              activeModel = { key: DEFAULT_MODEL, ...MODELS[DEFAULT_MODEL] };
+              send({ model: { key: activeModel.key, label: activeModel.label, fellBack: true } });
+              upstream = await env.AI.run(MODEL, { ...callArgs, ...(think ? {} : { chat_template_kwargs: { enable_thinking: false } }) });
+            }
             round_ = await streamOneRound(upstream, send, quiet, tally);
           } finally {
             // counted even when the viewer closes the page mid-answer: the model still did the work
@@ -493,7 +517,7 @@ function streamToolLoop(env, initialMessages, tools, quiet, meter, thinkForce, w
       // numbers came from the model itself instead of being estimated from the text.
       try { send({ usage: { in: tokensIn, out: tokensOut, exact: roundsRun > 0 && exactRounds === roundsRun } }); } catch { /* the viewer is gone */ }
       if (meter && env.LEDGER) {
-        try { await env.LEDGER.get(env.LEDGER.idFromName('main')).record(meter.email, meter.ip, tokensIn, tokensOut); }
+        try { await env.LEDGER.get(env.LEDGER.idFromName('main')).record(meter.email, meter.ip, tokensIn, tokensOut, activeModel.rates); }
         catch (err) { console.log('ledger could not record usage:', err && err.message); }
       }
       try {
@@ -884,17 +908,19 @@ async function handleChat(request, env) {
 
   // epic AI's own chat (the site's ai page and the Android app say so with app:"epicai") has a daily token allowance per person.
   // The other clients (the One suite, study tools) are not counted. If the ledger itself breaks, the chat still works.
-  let meter = null, who = null;
+  let meter = null, who = null, canPlus = false;
   if (body.app === 'epicai' && env.LEDGER) {
     try {
       const user = await userFromRequest(request, env);
       const unlimited = await ownerUnlimited(env, user);
       if (user) who = { email: user.email, owner: unlimited };
+      if (unlimited) canPlus = true;
       // the site's owners have no limit at all (and are not counted), unless they chose to be counted like a member (usage page)
       if (!unlimited) {
         const r = await ledgerOf(env).check(user ? user.email : null, ip, body.quiet !== true);
         if (!r.ok) return json({ error: limitMessage(r), limit: r }, 429, request);
         meter = { email: user ? user.email : null, ip };
+        if (r.plan === 'plus') canPlus = true;
       }
     } catch (err) {
       console.log('ledger unavailable, letting the message through:', err && err.message);
@@ -902,7 +928,10 @@ async function handleChat(request, env) {
   }
 
   const region = regionOf(request);
-  const stream = streamToolLoop(env, body.quiet !== true ? withPolicies(messages, !!env.BRAVE_API_KEY, region) : messages, [...TOOLS, ...(body.oneTools === true ? ONE_TOOLS : []), ...(body.botTools === true ? BOT_TOOLS : []), ...(body.imageTools === true && who && body.quiet !== true ? IMAGE_TOOLS : []), ...(body.googleTools === true && who && body.quiet !== true && googleConfigured(env) ? GOOGLE_TOOLS : [])], body.quiet === true, meter, body.think === true ? true : body.think === false ? false : undefined, who, region);
+  // a bigger model only for oeper+ / owners, only for normal text chats (phone-control steps, pictures and other quiet calls stay on Gemma)
+  const hasPicture = messages.some(m => Array.isArray(m.content));
+  const chosen = body.quiet !== true && !hasPicture ? pickModel(body.model, canPlus) : pickModel(null, false);
+  const stream = streamToolLoop(env, body.quiet !== true ? withPolicies(messages, !!env.BRAVE_API_KEY, region, body.mode) : messages, [...TOOLS, ...(body.oneTools === true ? ONE_TOOLS : []), ...(body.botTools === true ? BOT_TOOLS : []), ...(body.imageTools === true && who && body.quiet !== true ? IMAGE_TOOLS : []), ...(body.googleTools === true && who && body.quiet !== true && googleConfigured(env) ? GOOGLE_TOOLS : [])], body.quiet === true, meter, body.think === true ? true : body.think === false ? false : undefined, who, region, chosen);
 
   return new Response(stream, {
     status: 200,
@@ -1454,6 +1483,15 @@ export default {
       return new Response('oeper.dev AI worker is running.', { headers: corsHeaders(request) });
     }
 
+    // the models a person may pick from (locked ones need oeper+); the picker in each app shows these
+    if (url.pathname === '/api/models' && request.method === 'GET') {
+      let canPlus = false;
+      try {
+        const user = await userFromRequest(request, env);
+        if (user) { canPlus = await ownerUnlimited(env, user); if (!canPlus && env.LEDGER) { const me = await ledgerOf(env).me(user.email, 'x'); canPlus = !!(me && me.plan === 'plus'); } }
+      } catch {}
+      return json({ models: modelList(canPlus), modes: MODES, default: DEFAULT_MODEL }, 200, request);
+    }
     if (url.pathname === '/api/model' && request.method === 'GET') {
       return json({ model: MODEL }, 200, request);
     }
