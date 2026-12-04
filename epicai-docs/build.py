@@ -11,6 +11,10 @@ import re
 import markdown
 
 here = pathlib.Path(__file__).resolve().parent
+# the same topnav / motion versions the rest of the site uses right now (bumped with sed across *.html), so a rebuild never goes stale
+_index = (here.parent / 'index.html').read_text(encoding='utf-8')
+TOPNAV_V = re.search(r'topnav\.js\?v=(\d+)', _index).group(1)
+MOTION_V = (re.search(r'motion-global\.js\?v=(\d+)', _index) or re.search('(1)', '1')).group(1)
 src = (here / 'how-epic-ai-works.md').read_text(encoding='utf-8')
 
 md = markdown.Markdown(extensions=['tables', 'fenced_code', 'toc', 'sane_lists'], extension_configs={'toc': {'permalink': False}})
@@ -59,9 +63,9 @@ page = f'''<!DOCTYPE html>
   p {{ margin: 10px 0; }} ul, ol {{ padding-left: 24px; margin: 10px 0; }} li {{ margin: 4px 0; }}
   strong {{ color: var(--md-sys-color-on-surface); font-weight: 600; }}
   a {{ color: var(--md-sys-color-primary); }}
-  code {{ background: var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface); padding: 1px 6px; border-radius: 6px; font-size: 13px; }}
+  code {{ background: var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface); padding: 1px 6px; border-radius: 6px; font-size: 13px; overflow-wrap: anywhere; }}
   pre {{ background: var(--md-sys-color-surface); border: 1px solid var(--md-sys-color-outline); border-radius: 16px; padding: 14px 16px; overflow-x: auto; margin: 14px 0; }}
-  pre code {{ background: none; padding: 0; font-size: 12.5px; line-height: 1.5; }}
+  pre code {{ background: none; padding: 0; font-size: 12.5px; line-height: 1.5; overflow-wrap: normal; }}
   .tablewrap {{ overflow-x: auto; margin: 14px 0; border-radius: 16px; border: 1px solid var(--md-sys-color-outline); }}
   table {{ border-collapse: collapse; width: 100%; min-width: 520px; }}
   th, td {{ text-align: left; padding: 9px 12px; font-size: 14px; line-height: 1.5; vertical-align: top; border-bottom: 1px solid var(--md-sys-color-outline); color: var(--md-sys-color-on-surface-variant); }}
@@ -69,6 +73,7 @@ page = f'''<!DOCTYPE html>
   tr:last-child td {{ border-bottom: 0; }}
   em {{ color: var(--md-sys-color-on-surface); }}
 </style>
+<script type="module" src="/shared/motion-global.js?v={MOTION_V}"></script>
 </head>
 <body>
 <main class="page">
@@ -79,7 +84,7 @@ page = f'''<!DOCTYPE html>
   </article>
 </main>
 <script type="module" data-cfasync="false">
-import {{ mountTopNav }} from '/shared/topnav.js?v=50';
+import {{ mountTopNav }} from '/shared/topnav.js?v={TOPNAV_V}';
 mountTopNav();
 </script>
 </body>

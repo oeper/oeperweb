@@ -473,7 +473,7 @@ function openWatch(v) {
       </div>
       ${saveBtnHtml(v)}
       ${authorLinkHtml(v, `${profile.photo ? `<img src="${profile.photo}" alt="">` : ''}${escHtml(profile.name)}`)}
-      <span style="color:var(--md-sys-color-on-surface-variant); font-size:13px;"><span class="material-symbols-rounded" style="font-size:14px; vertical-align:middle;">visibility</span> ${v.views||0} views</span>
+      <span style="color:var(--md-sys-color-on-surface-variant); font-size:13px;"><span class="material-symbols-rounded" style="font-size:14px; vertical-align:middle;">visibility</span> ${v.views||0} ${(v.views||0)===1 ? 'view' : 'views'}</span>
       <button class="watch-icon-btn" id="shareBtn" title="share" style="margin-left:auto;"><span class="material-symbols-rounded">link</span></button>
       <button class="watch-icon-btn" id="reportBtn" title="report"><span class="material-symbols-rounded">flag</span></button>
       ${isMine ? `<button class="btn danger" id="deleteBtn">delete</button>` : ''}

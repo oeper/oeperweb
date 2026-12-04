@@ -151,6 +151,7 @@
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 8px;
   }
   .post-excerpt a, .comment-body a, .post-title a, .thread-title a { color: var(--md-sys-color-primary); }
+  .post-title, .post-excerpt, .thread-title, .comment-body, .thread-body { overflow-wrap: anywhere; }
   .post-excerpt a.md-btn {
     display: inline-flex; align-items: center; gap: 4px; font-family: var(--oe-font-override, 'Google Sans', 'Product Sans', sans-serif);
     font-size: 12px; font-weight: 500; padding: 3px 10px; border-radius: 100px; background-color: var(--md-sys-color-primary);
@@ -513,6 +514,12 @@
     .toolbar .sort-select-slot .oe-dropdown-btn { background: var(--md-sys-color-surface); width: 100%; }
     .toolbar .sort-select-slot .oe-dropdown { display: block; }
   }
+  /* phones: tags scroll sideways on their own row, sort + new post share the row under it */
+  @media (max-width: 640px) {
+    .filter-pills { flex: 0 0 calc(100% + 48px); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -24px; padding: 0 24px; scroll-padding: 0 24px; }
+    .filter-pills::-webkit-scrollbar { display: none; }
+    .sort-select-slot { flex: 1; }
+  }
 </style>
 <script type="module" src="/shared/motion-global.js?v=1"></script>
 </head>
@@ -640,7 +647,7 @@ import {
 } from './shared/account.js?v=43';
 import { mountTopNav } from './shared/topnav.js?v=53';
 import { mountFooter } from './shared/footer.js?v=8';
-import { createDropdown } from './shared/dropdown.js?v=2';
+import { createDropdown } from './shared/dropdown.js?v=3';
 import { attachMentionAutocomplete } from './shared/mention-autocomplete.js?v=10';
 import { oeAlert, oeConfirm, oePrompt } from './shared/dialog.js?v=4';
 import { reportContent } from './shared/report.js?v=9';
@@ -1600,8 +1607,8 @@ function runForum() {
           </div>
         ` : ''}
         <div class="post-footer">
-          <span><span class="material-symbols-rounded">chat_bubble</span>${p.commentCount||0} comments</span>
-          <span><span class="material-symbols-rounded">visibility</span>${p.views||0} views</span>
+          <span><span class="material-symbols-rounded">chat_bubble</span>${p.commentCount||0} ${(p.commentCount||0)===1 ? 'comment' : 'comments'}</span>
+          <span><span class="material-symbols-rounded">visibility</span>${p.views||0} ${(p.views||0)===1 ? 'view' : 'views'}</span>
           ${p.poll ? `<span><span class="material-symbols-rounded">bar_chart</span>Poll · ${p.poll.options.length} options</span>` : ''}
           <button type="button" class="post-save-btn ${saved ? 'saved' : ''}" data-post-save="${escHtml(p.id)}" title="${saved ? 'Remove from saved' : 'Save'}" onclick="event.stopPropagation()">
             <span class="material-symbols-rounded" style="font-variation-settings:'FILL' ${saved ? 1 : 0};">bookmark</span>
@@ -1999,7 +2006,7 @@ function runForum() {
         ${(p.tags||[]).map(id => `<span class="post-tag">${escHtml(tagInfo(id).label)}</span>`).join('')}
         <span class="post-author">
           ${authorLinkHtml(p, `${photo ? `<img src="${photo}" alt="">` : ''}${escHtml(nameOf(p))}`)}
-          · ${timeAgo(p._date)}${p.editedAt ? ' (edited)' : ''} · ${p.views||0} views
+          · ${timeAgo(p._date)}${p.editedAt ? ' (edited)' : ''} · ${p.views||0} ${(p.views||0)===1 ? 'view' : 'views'}
         </span>
         <span class="kebab-slot" data-kebab style="margin-left:auto;"></span>
       </div>

@@ -33,10 +33,12 @@ function injectStyles() {
       position: absolute; top: calc(100% + 6px); left: 0; right: 0; min-width: 180px;
       background: var(--md-sys-color-surface); border: none;
       border-radius: 14px; padding: 6px; z-index: 200; max-height: 280px; overflow-y: auto;
-      opacity: 0; transform: translateY(-6px) scale(0.97); pointer-events: none;
-      transition: opacity 0.15s, transform 0.15s; box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+      opacity: 0; transform: translateY(-6px) scale(0.97); pointer-events: none; visibility: hidden; max-width: calc(100vw - 16px);
+      transition: opacity 0.15s, transform 0.15s, visibility 0s 0.15s; box-shadow: 0 8px 24px rgba(0,0,0,0.3);
     }
-    .oe-dropdown-list.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: all; }
+    .oe-dropdown-list:not(.open):not(.closing) { display: none; }
+    .oe-dropdown-list.flip { left: auto; right: 0; }
+    .oe-dropdown-list.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: all; visibility: visible; transition: opacity 0.15s, transform 0.15s, visibility 0s; }
     .oe-dropdown-item {
       display: block; width: 100%; text-align: left; padding: 9px 12px; border-radius: 9px; border: none;
       background: transparent; color: var(--md-sys-color-on-surface); font-size: 14px; cursor: pointer;
@@ -54,7 +56,11 @@ function closeAllDropdowns(except) {
   document.querySelectorAll('.oe-dropdown.open').forEach(w => {
     if (w === except) return;
     w.classList.remove('open');
-    w.querySelector('.oe-dropdown-list')?.classList.remove('open');
+    const l = w.querySelector('.oe-dropdown-list');
+    if (!l) return;
+    // keep it displayed while it fades out, then it takes no space at all
+    l.classList.add('closing'); l.classList.remove('open');
+    clearTimeout(l._oeClose); l._oeClose = setTimeout(() => l.classList.remove('closing'), 170);
   });
 }
 document.addEventListener('click', () => closeAllDropdowns());
@@ -101,7 +107,13 @@ export function createDropdown(options, opts) {
     closeAllDropdowns();
     if (willOpen) {
       wrap.classList.add('open');
+      clearTimeout(list._oeClose);
+      list.classList.remove('flip');
+      list.classList.add('closing');            // displayed but still in the closed look, so it can be measured and then animate in
+      if (list.getBoundingClientRect().right > document.documentElement.clientWidth - 8) list.classList.add('flip');
+      void list.offsetWidth;
       list.classList.add('open');
+      list.classList.remove('closing');
     }
   });
 

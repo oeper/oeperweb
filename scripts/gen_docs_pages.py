@@ -21,8 +21,9 @@ extra_css = '''  .cards { display: grid; grid-template-columns: repeat(auto-fill
   #tryOut { max-height: 340px; }
 </style>'''
 head = head.replace('</style>', extra_css, 1)
+TOPNAV_V = re.search(r'topnav\.js\?v=(\d+)', (ROOT / 'index.html').read_text(encoding='utf-8')).group(1)
 tail = '''<script type="module" data-cfasync="false">
-import { mountTopNav } from '/shared/topnav.js?v=50';
+import { mountTopNav } from '/shared/topnav.js?v=@TOPNAV@';
 mountTopNav();
 @SCRIPT@
 </script>
@@ -43,7 +44,7 @@ docs_body = '''<main class="page">
   </div>
 </main>
 '''
-(ROOT / 'docs.html').write_text(head.replace('@TITLE@', 'docs').replace('@DESC@', 'Documentation for oeper.dev: how epic AI works, the search API, Epicenter for developers, the browser extension.') + docs_body + tail.replace('@SCRIPT@', ''), encoding='utf-8')
+(ROOT / 'docs.html').write_text(head.replace('@TITLE@', 'docs').replace('@DESC@', 'Documentation for oeper.dev: how epic AI works, the search API, Epicenter for developers, the browser extension.') + docs_body + tail.replace('@TOPNAV@', TOPNAV_V).replace('@SCRIPT@', ''), encoding='utf-8')
 
 api = 'https://oeper-ai.oeper.workers.dev/api/search'
 api_body = '''<main class="page">
@@ -117,5 +118,5 @@ script = '''const out = document.getElementById('tryOut'), qi = document.getElem
 async function go() { out.textContent = 'searching…'; try { const r = await fetch('@API@?limit=3&q=' + encodeURIComponent(qi.value)); out.textContent = JSON.stringify(await r.json(), null, 2); } catch (e) { out.textContent = 'could not reach the API: ' + e.message; } }
 document.getElementById('tryGo').addEventListener('click', go);
 qi.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });'''.replace('@API@', api)
-(ROOT / 'search-api.html').write_text(head.replace('@TITLE@', 'search API').replace('@DESC@', 'Use oeper.dev search from your own code: one GET request, JSON back.') + api_body + tail.replace('@SCRIPT@', script), encoding='utf-8')
+(ROOT / 'search-api.html').write_text(head.replace('@TITLE@', 'search API').replace('@DESC@', 'Use oeper.dev search from your own code: one GET request, JSON back.') + api_body + tail.replace('@TOPNAV@', TOPNAV_V).replace('@SCRIPT@', script), encoding='utf-8')
 print('ok')
