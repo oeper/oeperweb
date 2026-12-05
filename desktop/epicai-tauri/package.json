@@ -1,7 +1,7 @@
 {
   "name": "epicai-tauri",
   "private": true,
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "epic AI for Windows on Tauri (Rust + WebView2). The UI is ../epicai/app, shared with the Electron build.",
   "scripts": {
     "icons": "tauri icon ../epicai/assets/icon.png",

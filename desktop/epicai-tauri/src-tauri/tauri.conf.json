@@ -1,13 +1,14 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "epic AI",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "identifier": "dev.oeper.epicai.desktop",
   "build": {
     "frontendDist": "../../epicai/app"
   },
   "app": {
     "withGlobalTauri": false,
+    "macOSPrivateApi": true,
     "windows": [],
     "security": {
       "csp": null
@@ -28,14 +29,20 @@
       "nsis"
     ],
     "publisher": "oeper.dev",
-    "shortDescription": "epic AI for Windows",
+    "shortDescription": "epic AI for Windows and macOS",
+    "category": "Productivity",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.ico",
+      "icons/icon.icns",
       "icons/icon.png"
     ],
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "11.0"
+    },
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper",

@@ -1,8 +1,11 @@
-// epic AI for Windows, rebuilt on Tauri (Rust + the system's WebView2) instead of Electron: a few MB instead of a bundled Chromium.
+// epic AI for Windows and macOS on Tauri (Rust + the system's own web view: WebView2 / WKWebView) instead of Electron: a few MB
+// instead of a bundled Chromium.
 //
-// The window shows the app's own bundled UI (desktop/epicai/app), served to the webview as https://oeper.dev/__epic/* straight from
-// the files compiled into this program, so the UI runs with oeper.dev's origin (the AI worker, the upload server and Firebase already
-// accept that origin) while every other request goes out to the network untouched. Same trick the Electron build used.
+// The UI is desktop/epicai/app and always runs as https://oeper.dev/__epic/*, so it has oeper.dev's origin (the AI worker, the upload
+// server and Firebase already accept that origin). Windows: WebView2 lets us answer those addresses from the files compiled into this
+// program, while every other request goes out to the network untouched. macOS: WKWebView can't answer https:// addresses, so the Mac
+// app loads the real pages, which oeper.dev serves from the same folder (cf-auth-proxy's /__epic/ route) — it needs the internet to
+// start, but it can't chat offline anyway.
 //
 // Native pieces: sign-in through the system browser (Google refuses embedded browsers) handed back on an epicai:// link, screen capture
 // ("look at my screen"), a quick-entry box on Ctrl+Shift+Space, microphone + notification permission for the app's own pages, a tray
@@ -26,6 +29,10 @@ const PREFIX: &str = "https://oeper.dev/__epic/";
 const HOME: &str = "https://oeper.dev/__epic/index.html";
 const QUICK: &str = "https://oeper.dev/__epic/quick.html";
 const SHORTCUT: &str = "CommandOrControl+Shift+Space";
+#[cfg(target_os = "macos")]
+const SHORTCUT_LABEL: &str = "⌘⇧Space";
+#[cfg(not(target_os = "macos"))]
+const SHORTCUT_LABEL: &str = "Ctrl+Shift+Space";
 
 #[derive(Default)]
 struct State {
@@ -148,15 +155,22 @@ const BRIDGE: &str = include_str!("bridge.js");
 fn create_main(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let guard = nav_guard(app.clone());
     let app2 = app.clone();
-    let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(Url::parse("about:blank").unwrap()))
+    let b = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(Url::parse("about:blank").unwrap()))
         .title("epic AI")
         .inner_size(1100.0, 780.0)
         .min_inner_size(420.0, 520.0)
         .visible(false)
         .initialization_script(BRIDGE)
         .on_navigation(guard)
-        .on_new_window(move |url, _| { open_external(&app2, url.as_str()); tauri::webview::NewWindowResponse::Deny })
-        .build()?;
+        .on_new_window(move |url, _| { open_external(&app2, url.as_str()); tauri::webview::NewWindowResponse::Deny });
+    // macOS: the page runs up under the title bar with the traffic lights over the sidebar, like the Electron build's hiddenInset
+    // (the UI leaves room for them with body.mac, and bridge.js makes the top strips drag the window)
+    #[cfg(target_os = "macos")]
+    let b = b
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::Position::Logical(tauri::LogicalPosition::new(16.0, 18.0)));
+    let win = b.build()?;
     install_webview_hooks(&win);
     let w2 = win.clone();
     win.on_window_event(move |e| {
@@ -190,6 +204,9 @@ fn toggle_quick_now(app: &AppHandle) {
         .visible(false)
         .initialization_script(BRIDGE)
         .on_navigation(|u| is_our_page(u) || u.scheme() == "about" || u.host_str().map_or(false, |h| h.ends_with("localhost")));
+    // macOS: over full-screen apps and on every Space, like Spotlight
+    #[cfg(target_os = "macos")]
+    { b = b.visible_on_all_workspaces(true); }
     // centred on the screen the mouse is on, a fifth of the way down
     if let Ok(p) = app.cursor_position() {
         if let Ok(mons) = app.available_monitors() {
@@ -235,13 +252,52 @@ fn to_main(app: &AppHandle, payload: Value) {
 }
 
 // ── "look at my screen": a screenshot of the display the cursor is on ──
+#[cfg(target_os = "macos")]
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    fn CGPreflightScreenCaptureAccess() -> bool;
+    fn CGRequestScreenCaptureAccess() -> bool;
+}
+
+/// macOS needs the Screen Recording permission (without it a capture is just the wallpaper). The first ask shows the system prompt;
+/// after that the UI sends people to System Settings ("permission" error -> openScreenSettings).
+fn screen_allowed() -> bool {
+    #[cfg(target_os = "macos")]
+    unsafe {
+        if !CGPreflightScreenCaptureAccess() { CGRequestScreenCaptureAccess(); return false; }
+    }
+    true
+}
+
+/// the cursor as xcap wants it: physical pixels on Windows, points (logical) on macOS
+fn cursor_point(app: &AppHandle) -> Result<(i32, i32), String> {
+    let p = app.cursor_position().map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(mons) = app.available_monitors() {
+            for m in mons {
+                let (pos, size, s) = (m.position(), m.size(), m.scale_factor());
+                if p.x >= pos.x as f64 && p.x < (pos.x + size.width as i32) as f64 && p.y >= pos.y as f64 && p.y < (pos.y + size.height as i32) as f64 {
+                    return Ok(((p.x / s) as i32, (p.y / s) as i32));
+                }
+            }
+        }
+        let s = app.primary_monitor().ok().flatten().map_or(1.0, |m| m.scale_factor());
+        return Ok(((p.x / s) as i32, (p.y / s) as i32));
+    }
+    #[allow(unreachable_code)]
+    Ok((p.x as i32, p.y as i32))
+}
+
 fn capture_screen(app: &AppHandle, hide_window: bool) -> Value {
+    if !screen_allowed() { return json!({ "error": "permission" }); }
     let main = main_window(app);
     let was_shown = main.as_ref().map_or(false, |w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false));
-    if hide_window && was_shown { if let Some(w) = &main { let _ = w.hide(); } std::thread::sleep(Duration::from_millis(280)); }
+    let hide_ms = if cfg!(target_os = "macos") { 450 } else { 280 };
+    if hide_window && was_shown { if let Some(w) = &main { let _ = w.hide(); } std::thread::sleep(Duration::from_millis(hide_ms)); }
     let result = (|| -> Result<String, String> {
-        let pos = app.cursor_position().map_err(|e| e.to_string())?;
-        let mon = xcap::Monitor::from_point(pos.x as i32, pos.y as i32)
+        let (x, y) = cursor_point(app)?;
+        let mon = xcap::Monitor::from_point(x, y)
             .or_else(|_| xcap::Monitor::all().map_err(|e| e.to_string())?.into_iter().next().ok_or("no screen".to_string()))
             .map_err(|e| e.to_string())?;
         let img = mon.capture_image().map_err(|e| e.to_string())?;
@@ -307,7 +363,25 @@ async fn capture(app: AppHandle, opts: Option<CaptureOpts>) -> Value {
 }
 
 #[tauri::command]
-fn info(app: AppHandle) -> Value { json!({ "version": app.package_info().version.to_string(), "platform": if cfg!(windows) { "win32" } else if cfg!(target_os = "macos") { "darwin" } else { std::env::consts::OS }, "shortcut": "Ctrl+Shift+Space", "shell": "tauri" }) }
+fn info(app: AppHandle) -> Value { json!({ "version": app.package_info().version.to_string(), "platform": if cfg!(windows) { "win32" } else if cfg!(target_os = "macos") { "darwin" } else { std::env::consts::OS }, "shortcut": SHORTCUT_LABEL, "shell": "tauri" }) }
+
+/// macOS: System Settings › Privacy & Security › Screen Recording
+#[tauri::command]
+fn screen_settings(app: AppHandle) {
+    #[cfg(target_os = "macos")]
+    { let _ = app.opener().open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture", None::<&str>); }
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+}
+
+/// macOS: the title bar is hidden behind the page, so bridge.js asks for a window drag / zoom from the top strips
+#[tauri::command]
+fn drag_window(window: tauri::WebviewWindow) { let _ = window.start_dragging(); }
+
+#[tauri::command]
+fn toggle_zoom(window: tauri::WebviewWindow) {
+    if window.is_maximized().unwrap_or(false) { let _ = window.unmaximize(); } else { let _ = window.maximize(); }
+}
 
 #[tauri::command]
 fn focus_main(app: AppHandle) { show_main(&app); }
@@ -377,17 +451,23 @@ fn quick_close(app: AppHandle) { if let Some(q) = app.get_webview_window("quick"
 
 fn make_tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open epic AI", true, None::<&str>)?;
-    let quick = MenuItem::with_id(app, "quick", "Quick entry    Ctrl+Shift+Space", true, None::<&str>)?;
+    let quick = MenuItem::with_id(app, "quick", format!("Quick entry    {SHORTCUT_LABEL}"), true, None::<&str>)?;
     let login = CheckMenuItem::with_id(app, "login", "Start at login", true, app.autolaunch().is_enabled().unwrap_or(false), None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "Quit epic AI", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &quick, &login, &sep, &quit])?;
     let login2 = login.clone();
-    TrayIconBuilder::with_id("tray")
-        .icon(app.default_window_icon().cloned().unwrap())
+    // macOS: a black-and-clear template picture the menu bar recolours for light/dark, and a click opens the menu like other menu-bar items
+    #[cfg(target_os = "macos")]
+    let tray = TrayIconBuilder::with_id("tray")
+        .icon(tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png"))?)
+        .icon_as_template(true)
+        .show_menu_on_left_click(true);
+    #[cfg(not(target_os = "macos"))]
+    let tray = TrayIconBuilder::with_id("tray").icon(app.default_window_icon().cloned().unwrap()).show_menu_on_left_click(false);
+    tray
         .tooltip("epic AI")
         .menu(&menu)
-        .show_menu_on_left_click(false)
         .on_menu_event(move |app, e| match e.id().as_ref() {
             "open" => show_main(app),
             "quick" => toggle_quick(app),
@@ -396,6 +476,7 @@ fn make_tray(app: &AppHandle) -> tauri::Result<()> {
             _ => {}
         })
         .on_tray_icon_event(|tray, e| {
+            if cfg!(target_os = "macos") { return; }
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
                 let app = tray.app_handle();
                 if let Some(w) = main_window(app) {
@@ -432,7 +513,8 @@ pub fn run() {
         )
         .manage(State::default())
         .invoke_handler(tauri::generate_handler![
-            sign_in, capture, info, focus_main, ui_ready, get_login, set_login, set_theme, chrome_colors, open_link, notify, quick_submit, quick_close
+            sign_in, capture, info, focus_main, ui_ready, get_login, set_login, set_theme, chrome_colors, open_link, notify, quick_submit, quick_close,
+            screen_settings, drag_window, toggle_zoom
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -458,6 +540,11 @@ pub fn run() {
             if let Some(link) = std::env::args().find(|a| a.starts_with("epicai://")) { handle_deep_link(&handle, &link); }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running epic AI");
+        .build(tauri::generate_context!())
+        .expect("error while starting epic AI")
+        .run(|_app, _event| {
+            // macOS: clicking the Dock icon brings the (hidden) window back
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event { show_main(_app); }
+        });
 }

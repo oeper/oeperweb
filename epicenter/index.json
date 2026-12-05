@@ -42,16 +42,9 @@
         {
           "platform": "macos",
           "format": "dmg",
-          "label": "Apple silicon",
-          "arch": "arm64",
-          "url": "https://oeper.dev/download/epic-ai-mac-apple-silicon.dmg"
-        },
-        {
-          "platform": "macos",
-          "format": "dmg",
-          "label": "Intel",
-          "arch": "x64",
-          "url": "https://oeper.dev/download/epic-ai-mac-intel.dmg"
+          "label": "Apple silicon and Intel",
+          "arch": "universal",
+          "url": "https://oeper.dev/download/epic-ai-mac.dmg"
         }
       ]
     },

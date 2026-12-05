@@ -1,4 +1,4 @@
-# epic AI for Windows (Tauri)
+# epic AI for Windows and macOS (Tauri)
 
 The epic AI desktop app rebuilt on [Tauri 2](https://tauri.app) (Rust + the WebView2 that ships with Windows) instead of Electron.
 Same UI, same features, about **1.8 MB** to download (the Electron installer is ~80 MB) and a fraction of the memory.
@@ -33,6 +33,23 @@ npx tauri build            # -> src-tauri/target/release/bundle/nsis/epic AI_<ve
 
 `cargo build` in `src-tauri` also works (the `custom-protocol` feature is on by default, so the UI is embedded). To inspect the
 running app: set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9334` and open `http://127.0.0.1:9334/json`.
-Icons come from `../epicai/assets/icon.png` (`npm run icons`, then delete the android/ios/Square*/icns outputs).
+Icons: see "Icons" below.
 
-Built + published by `.github/workflows/build-epicai-desktop.yml` (Windows job; launched on the runner with `EPICAI_SMOKE=1` before publishing). The installer removes an old Electron install first (`src-tauri/windows/hooks.nsh`). macOS stays on Electron: WKWebView cannot answer https:// requests, so the oeper.dev-origin trick only works on WebView2. Not done: code signing, auto-update (the UI shows a "new version is out" banner from `/download/epic-ai-desktop.json`).
+## macOS (since 1.2.2)
+
+Same program, built universal (`npx tauri build --target universal-apple-darwin --bundles app,dmg`, CI only: it needs a Mac). WKWebView
+cannot answer https:// requests, so on macOS the window loads the REAL `https://oeper.dev/__epic/*`, which `cf-auth-proxy` serves from
+`desktop/epicai/app` on GitHub Pages (`no-cache`): the Mac app needs the internet to start, and a push to `desktop/epicai/app` reaches it
+at once (Windows only gets UI changes with a new build). Mac-only bits in `lib.rs`: overlay title bar with the traffic lights over the
+sidebar (bridge.js turns `.side-top`/`#top` into drag strips via `drag_window`/`toggle_zoom`), quick entry on every Space
+(`macos-private-api` for the transparent box), template menu-bar icon (`icons/tray-template.png`), Dock click -> `RunEvent::Reopen`,
+Screen Recording check (`CGPreflightScreenCaptureAccess`, "permission" error -> `screen_settings` opens System Settings), cursor in points
+for xcap, `Info.plist` adds the microphone text. Ad-hoc signed (`signingIdentity "-"`), not notarized: people use Privacy & Security ›
+Open Anyway once per version (the owner is fine with that). Never run on a real Mac yet: only the CI launch check.
+
+## Icons
+
+`python tools/make-icons.py` (Pillow) draws them from `../epicai/assets/icon.png`: Windows = rounded square (radius 20%, 2% clear edge),
+macOS = `icon.icns` on Apple's grid (824 px body on 1024, radius 185, soft shadow).
+
+Built + published by `.github/workflows/build-epicai-desktop.yml` (launched on each runner with `EPICAI_SMOKE=1` before publishing). The installer removes an old Electron install first (`src-tauri/windows/hooks.nsh`). Not done: code signing, auto-update (the UI shows a "new version is out" banner from `/download/epic-ai-desktop.json`).

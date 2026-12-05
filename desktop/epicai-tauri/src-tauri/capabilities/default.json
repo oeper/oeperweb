@@ -6,6 +6,7 @@
   "remote": { "urls": ["https://oeper.dev/*"] },
   "permissions": [
     "allow-sign-in", "allow-capture", "allow-info", "allow-focus-main", "allow-ui-ready", "allow-get-login", "allow-set-login",
-    "allow-set-theme", "allow-chrome-colors", "allow-open-link", "allow-notify", "allow-quick-submit", "allow-quick-close"
+    "allow-set-theme", "allow-chrome-colors", "allow-open-link", "allow-notify", "allow-quick-submit", "allow-quick-close",
+    "allow-screen-settings", "allow-drag-window", "allow-toggle-zoom"
   ]
 }

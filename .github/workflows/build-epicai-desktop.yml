@@ -2,7 +2,8 @@ name: epic AI desktop
 
 # Builds the epic AI desktop apps and publishes them to the release "epicai-desktop-latest" (served as oeper.dev/download/*):
 #   Windows = the Tauri build (desktop/epicai-tauri, ~2 MB, WebView2)  -> epic-AI-Setup.exe + epic-AI-Portable.exe
-#   macOS   = the Electron build (desktop/epicai; WKWebView can't serve the UI as https://oeper.dev/__epic/*) -> dmg + zip, arm64 + x64
+#   macOS   = the same Tauri app, universal (Apple silicon + Intel) -> epic-AI-mac.dmg. WKWebView can't answer https:// addresses, so the
+#             Mac app loads its UI from oeper.dev/__epic/* (cf-auth-proxy serves desktop/epicai/app there) instead of from inside the program.
 # Every build is LAUNCHED on the runner before it is published (EPICAI_SMOKE=1: the UI must load and the quick-entry box must open),
 # so a build that doesn't start on a real Mac / Windows machine never reaches the downloads.
 # Run it from the Actions tab (Run workflow) or push a tag like epicai-desktop-v1.2.0.
@@ -19,35 +20,49 @@ jobs:
     runs-on: macos-latest
     defaults:
       run:
-        working-directory: desktop/epicai
+        working-directory: desktop/epicai-tauri
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: desktop/epicai/package-lock.json
+          cache-dependency-path: desktop/epicai-tauri/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/epicai-tauri/src-tauri
       - run: npm ci
-      - run: npx electron-builder --mac dmg zip --arm64 --x64 --publish never
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # one universal app (Apple silicon + Intel), ad-hoc signed (bundle.macOS.signingIdentity "-"; no Apple Developer account)
+      - run: npx tauri build --target universal-apple-darwin --bundles app,dmg
       - name: Check the app bundle
         run: |
-          APP="dist/mac-arm64/epic AI.app"
+          APP="src-tauri/target/universal-apple-darwin/release/bundle/macos/epic AI.app"
+          BIN=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")
+          lipo -archs "$APP/Contents/MacOS/$BIN" | tee /dev/stderr | grep -q arm64
+          lipo -archs "$APP/Contents/MacOS/$BIN" | grep -q x86_64
           codesign --verify --deep --strict "$APP"
           /usr/libexec/PlistBuddy -c 'Print :NSMicrophoneUsageDescription' "$APP/Contents/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$APP/Contents/Info.plist" | grep -x epicai
-          test -f "$APP/Contents/Resources/app.asar"
-      - name: Launch it (UI loads, quick entry opens)
+          du -sh "$APP" src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+      - name: Launch it (UI loads from oeper.dev/__epic, quick entry opens)
         run: |
-          EPICAI_SMOKE=1 "dist/mac-arm64/epic AI.app/Contents/MacOS/epic AI" --user-data-dir="$RUNNER_TEMP/epic-smoke" 2>&1 | tee smoke.log
+          APP="src-tauri/target/universal-apple-darwin/release/bundle/macos/epic AI.app"
+          BIN=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")
+          EPICAI_SMOKE=1 "$APP/Contents/MacOS/$BIN" 2>&1 | tee smoke.log
           grep -q 'EPICAI_SMOKE OK' smoke.log
+      - name: Name the file like the download link expects
+        run: |
+          mkdir -p out
+          cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg out/epic-AI-mac.dmg
+          ls -la out
       - uses: actions/upload-artifact@v4
         with:
           name: epic-AI-mac
-          path: |
-            desktop/epicai/dist/*.dmg
-            desktop/epicai/dist/*.zip
+          path: desktop/epicai-tauri/out/*.dmg
           if-no-files-found: error
 
   windows:
@@ -107,3 +122,5 @@ jobs:
           ls -la out
           gh release view epicai-desktop-latest >/dev/null 2>&1 || gh release create epicai-desktop-latest --title "epic AI for Windows and macOS" --notes "Latest desktop builds of epic AI." --latest=false
           gh release upload epicai-desktop-latest out/* --clobber
+          # the Electron Mac files from 1.2.1 and older (the download links now point at epic-AI-mac.dmg)
+          for f in epic-AI-mac-arm64.dmg epic-AI-mac-arm64.zip epic-AI-mac-x64.dmg epic-AI-mac-x64.zip; do gh release delete-asset epicai-desktop-latest "$f" -y 2>/dev/null || true; done

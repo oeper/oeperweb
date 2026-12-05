@@ -7,7 +7,7 @@
   if (!T || window.epicDesktop) return;
   const call = (cmd, args) => T.invoke(cmd, args || {});
   const quiet = (cmd, args) => { call(cmd, args).catch(() => {}); };
-  const platform = 'win32';
+  const platform = /Mac/i.test(navigator.platform) ? 'darwin' : 'win32';
   let quickCb = null, menuCb = null, queuedQuick = [];
   // the native side calls these through webview.eval (no event permission needed)
   Object.defineProperty(window, '__epicNative', { value: Object.freeze({
@@ -21,7 +21,7 @@
     signIn: () => call('sign_in'),
     focus: () => quiet('focus_main'),
     captureScreen: opts => call('capture', { opts: { hideWindow: !!(opts && opts.hideWindow) } }),
-    openScreenSettings: () => {},
+    openScreenSettings: () => quiet('screen_settings'),
     micAccess: async () => true,
     getLogin: () => call('get_login'),
     setLogin: on => quiet('set_login', { on: !!on }),
@@ -61,6 +61,18 @@
     else if (k === 'b' && !e.shiftKey) send('sidebar');
     else if (k === 'r' && !e.shiftKey) { e.preventDefault(); location.reload(); }
   }, true);
+  // macOS: the page runs under the hidden title bar, so the top strips (sidebar head, top bar) move the window and a double-click zooms it,
+  // as `-webkit-app-region: drag` did in Electron
+  if (platform === 'darwin' && !isQuick) {
+    addEventListener('mousedown', e => {
+      if (e.button !== 0) return;
+      const t = e.target;
+      if (!t || !t.closest || !t.closest('.side-top, #top')) return;
+      if (t.closest('button, a, input, select, textarea, label, [contenteditable], [role="button"], .pick')) return;
+      e.preventDefault();
+      quiet(e.detail === 2 ? 'toggle_zoom' : 'drag_window');
+    });
+  }
   // links that would leave the app open in the normal browser (the native side also guards navigations)
   addEventListener('click', e => {
     const a = e.target && e.target.closest && e.target.closest('a[href]');

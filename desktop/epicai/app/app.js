@@ -816,7 +816,7 @@ async function checkForUpdate() {
     if (!r.ok) return;
     const j = await r.json();
     if (!j || !newer(j.version, info.version) || localStorage.getItem('epic-update-skip') === j.version) return;
-    const url = info.platform === 'win32' ? 'https://oeper.dev/download/epic-ai-windows.exe' : 'https://oeper.dev/epicenter#app=dev.oeper.epicai';
+    const url = info.platform === 'win32' ? 'https://oeper.dev/download/epic-ai-windows.exe' : info.platform === 'darwin' ? 'https://oeper.dev/download/epic-ai-mac.dmg' : 'https://oeper.dev/epicenter#app=dev.oeper.epicai';
     const bar = document.createElement('div');
     bar.id = 'update-bar'; bar.className = 'update-bar'; bar.setAttribute('role', 'status');
     bar.innerHTML = `<span>epic AI ${escHtml(j.version)} is out.</span><button class="get">Download</button><button class="later" aria-label="Not now">Not now</button>`;
