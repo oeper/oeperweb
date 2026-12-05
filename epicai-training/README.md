@@ -28,7 +28,13 @@ rehearsal examples with every non-held-out explore zip, and drops any screen tha
 difference < 6/255; exact repeats score ~0.1-0.4), so `eval_taps.py` on the two October zips stays honest. Needs a venv with
 `torch==2.14.1` from the `cu126` index (the newest build that still ships Pascal kernels), `bitsandbytes`, `transformers`, `peft`, and
 `MarsXL/UI-Voyager` in `<work>/base`. `python train_local.py --work <dir>`; resumes from `<work>/ckpt` after a crash; log in
-`<work>/train-log.txt`. Then merge/convert/quantize as below with the new LoRA.
+`<work>/train-log.txt`. Then `bash finish_local.sh <work> <llama.cpp dir> <llama bin dir>` merges, converts, quantizes and installs it in
+LM Studio as `epicai/UI-Voyager-ft2`; score it with `python eval_taps.py <model id>` (LM Studio server on :1234).
+Gotchas found on the first run: `torchvision` (same cu126 index) is needed by the Qwen3-VL processor; transformers 5 fetches Triton
+"hub kernels" by itself, which Windows lacks (`USE_HUB_KERNELS=0` + `use_kernels=False` in the script); the full float32 logits over the
+~1.4k-token prompt (~0.85 GB) don't fit, so `AnswerOnlyTrainer` only computes logits for the answer tokens. Speed: ~84 s per optimizer
+step (8 examples), about 10 s an example, at 7.7 GB of the 8 GB card. The emulator (6.4 GB committed) and this script can't run at the same
+time on this PC (commit limit): explore first, close the emulator, then train.
 
 ## Making the GGUF on this PC instead of Colab (2026-12-05)
 The Colab GGUF step kept dying, so it was done locally (the PC has 28 GB RAM now, but the Windows page file is only 4.4 GB, so anything that memory-maps a 5 GB file fails with "paging file is too small"):

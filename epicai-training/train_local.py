@@ -13,6 +13,7 @@ usage:  python train_local.py [--max N] [--epochs E] [--fresh]
   work folder: --work (base/, data/, ckpt/, lora/). Resumes from the newest checkpoint after a crash.
 """
 import argparse, glob, json, os, random, re, shutil, sys, time, zipfile
+os.environ.setdefault('USE_HUB_KERNELS', '0')   # transformers would fetch Triton kernels (liger), which Windows/Pascal lack
 
 ap = argparse.ArgumentParser()
 ap.add_argument('--work', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'local-train'))
@@ -122,7 +123,7 @@ SYSTEM = re.search(r'SYSTEM = r"""(.*?)"""', SRC, re.S).group(1)
 
 processor = AutoProcessor.from_pretrained(BASE)
 model = Qwen3VLForConditionalGeneration.from_pretrained(
-    BASE, dtype=torch.float32, device_map={'': 0}, low_cpu_mem_usage=True,
+    BASE, dtype=torch.float32, device_map={'': 0}, low_cpu_mem_usage=True, use_kernels=False,
     quantization_config=BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type='nf4', bnb_4bit_compute_dtype=torch.float32,
                                            bnb_4bit_use_double_quant=True))
 log('loaded, GPU GB', round(torch.cuda.memory_allocated() / 1e9, 2))
@@ -171,7 +172,23 @@ targs = TrainingArguments(
     fp16=False, bf16=False, logging_steps=5, save_strategy='steps', save_steps=20, save_total_limit=2,
     report_to='none', remove_unused_columns=False, gradient_checkpointing=True,
     gradient_checkpointing_kwargs={'use_reentrant': False}, optim='adamw_torch', dataloader_num_workers=0)
-trainer = Trainer(model=model, args=targs, train_dataset=Ds(train_rows), data_collator=collate, callbacks=[Progress()])
+class AnswerOnlyTrainer(Trainer):
+    """Only the answer (the last tokens) is trained on, so only those positions get logits: the full-vocabulary float32
+    logits over the whole ~1.4k-token prompt are ~0.85 GB and did not fit next to the model on an 8 GB card."""
+    def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
+        labels = inputs.pop('labels')
+        start = int((labels[0] != -100).nonzero()[0])          # first answer token
+        keep = labels.shape[1] - start + 1                    # logits at start-1 .. end predict start .. end+1
+        out = model(**inputs, logits_to_keep=keep)
+        logits = out.logits[:, :-1, :].float()
+        target = labels[:, start:].to(logits.device)
+        loss = torch.nn.functional.cross_entropy(logits.reshape(-1, logits.size(-1)), target.reshape(-1),
+                                                 ignore_index=-100, reduction='sum')
+        loss = loss / (num_items_in_batch if num_items_in_batch is not None else (target != -100).sum())
+        return (loss, out) if return_outputs else loss
+
+trainer = AnswerOnlyTrainer(model=model, args=targs, train_dataset=Ds(train_rows), data_collator=collate, callbacks=[Progress()])
+trainer.model_accepts_loss_kwargs = True      # the loss above is already divided by the tokens of the whole accumulated batch
 ck = sorted(glob.glob(CK + '/checkpoint-*'), key=lambda p: int(p.rsplit('-', 1)[1]))
 if ck: log('resuming from', ck[-1])
 t0 = time.time()

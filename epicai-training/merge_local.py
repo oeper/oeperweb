@@ -10,6 +10,7 @@ BASE, OUT = 'base', 'merged'
 LORA = sys.argv[1] if len(sys.argv) > 1 else r'G:\My Drive\epicai-training\out\lora'
 if len(sys.argv) > 2: BASE = sys.argv[2]
 if len(sys.argv) > 3: OUT = sys.argv[3]
+CONSUME = '--consume' in sys.argv     # delete each base shard once read (the disk can't hold base + merged at once)
 cfg = json.load(open(os.path.join(LORA, 'adapter_config.json')))
 scale = cfg['lora_alpha'] / cfg['r']
 lora = {}
@@ -46,6 +47,7 @@ for file in sorted(set(wmap.values())):
                 merged += 1
             shard[k] = t.contiguous(); size += t.numel() * t.element_size()
             if size > 1_000_000_000: flush()
+        if CONSUME: os.remove(os.path.join(BASE, file))
 flush()
 # rename to the usual model-0000i-of-0000N pattern
 total = n; final = {}
