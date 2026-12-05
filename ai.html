@@ -661,7 +661,7 @@
 import { db, SERVER_ENDPOINT, getCurrentUser, onAccountChange, ensureProfileLoaded, getProfile, handleOf, sendNotification, signIn } from './shared/account.js?v=43';
 import { showStorageNotice } from './shared/topnav.js?v=53';
 import { createDropdown } from './shared/dropdown.js?v=3';
-import { slashExpand, slashSuggest } from './shared/ai-slash.js?v=2';
+import { slashExpand, slashSuggest } from './shared/ai-slash.js?v=3';
 import { mountInbox } from './shared/ai-inbox.js?v=1';
 import { applySection, profilePrompt, PROFILE_MAX, GET_TO_KNOW, factKey, factTimeline, factAge } from './shared/ai-memory.js?v=2';
 import { recallPrompt } from './shared/ai-recall.js?v=1';
@@ -669,8 +669,9 @@ import { oeAlert, oeConfirm, oePrompt } from './shared/dialog.js?v=4';
 import { observeList } from './shared/motion.js?v=3';
 import { beginUpload, updateUpload, finishUpload } from './shared/upload-queue.js?v=3';
 import { codeBlockHtml, copyToClipboard, injectCodeBlockStyles } from './shared/code-block.js?v=3';
-import { escHtml, parseAiMarkdown, splitThinking } from './shared/ai-markdown.js?v=2';
+import { escHtml, parseAiMarkdown, splitThinking } from './shared/ai-markdown.js?v=3';
 import { hydrateDiagrams, DIAGRAM_PROMPT } from './shared/ai-diagrams.js?v=1';
+import { ACTIVITY_PROMPT, foldActivities } from './shared/ai-activity.js?v=1';
 import { googleConnectedCached, googleStatus } from './shared/google-link.js?v=1';
 import { call as workerCall } from './shared/codes-api.js?v=2';
 import { readFileForAI, FILE_ACCEPT, isImage } from './shared/ai-files.js?v=1';
@@ -2097,7 +2098,7 @@ function setSending(sending) {
 const MAX_WIRE_HISTORY = 30;
 // The worker also refuses any ordinary message over 4000 characters, so one very long old answer would break the chat for good:
 // it keeps its start and end here and loses the middle (attached documents have their own, larger limit and are left alone).
-const shortenForWire = t => (typeof t !== 'string' || t.length <= 3900 || t.includes('<<one:')) ? t
+const shortenForWire = t => (t = foldActivities(t), typeof t !== 'string' || t.length <= 3900 || t.includes('<<one:')) ? t
   : t.slice(0, 2340) + '\n[… the middle of this long message was left out …]\n' + t.slice(-1170);
 
 // Compresses a long chat the way a long coding session gets compacted: once more than 18 messages (or ~16k characters) are live,
@@ -2137,7 +2138,7 @@ async function toWireMessages(msgs, summary) {
     if (m.images && m.images.length) return { role: m.role, content: shortenForWire((m.content || '') + '\n[you drew ' + m.images.length + ' picture' + (m.images.length > 1 ? 's' : '') + ' here: ' + m.images.map(p => '"' + String(p.prompt || '').slice(0, 200) + '"').join(' ; ') + ']') };
     return { role: m.role, content: shortenForWire(m.content) };
   }));
-  let systemContent = SYSTEM_PROMPT + '\n\n' + DIAGRAM_PROMPT;
+  let systemContent = SYSTEM_PROMPT + '\n\n' + DIAGRAM_PROMPT + '\n\n' + ACTIVITY_PROMPT;
   if (summary) systemContent += `\n\nEarlier in this conversation (summarised, so you can carry on): ${summary}`;
   if (selfContext) systemContent += `\n\n${selfContext}`;
   if (memoryFacts.length) {

@@ -12,8 +12,10 @@ export const BUILTIN = {
   rewrite: { desc: 'rewrite it better', prompt: 'Rewrite the following to be clearer and tighter, keeping the meaning and my voice. Give one version.' },
   steps: { desc: 'break it into steps', prompt: 'Turn the following goal into a short numbered plan of concrete steps.' },
   prosandcons: { desc: 'pros and cons', prompt: 'List the honest pros and cons of the following, then say which way you lean and why.' },
-  quiz: { desc: 'quiz me on a topic', prompt: 'Quiz me on the following topic: ask ONE question at a time (start easy, get harder), wait for my answer, tell me plainly whether I was right and why, then ask the next. After 5 questions give my score and what to review.' },
-  flashcards: { desc: 'make flashcards', prompt: 'Make 10 flashcards from the following as a markdown table with columns Front and Back. Keep each side short.' },
+  quiz: { desc: 'quiz me (interactive)', prompt: 'Make an interactive quiz activity about the following: 8 multiple-choice questions from easy to hard, one at a time, instant feedback with a short explanation, a score at the end and a button to retry the ones I got wrong. If nothing follows, quiz me on what we talked about.' },
+  flashcards: { desc: 'flashcards (interactive)', prompt: 'Make an interactive flashcards activity from the following: 12 cards, tap to flip, "Got it" and "Again" buttons (Again cards come back later), shuffle, and progress shown. If nothing follows, use what we talked about.' },
+  activity: { desc: 'make an interactive activity', prompt: 'Make an interactive activity I can use right here (a practice set, game, simulation, calculator or tracker: whatever fits best) for the following:' },
+  quizchat: { desc: 'quiz me in the chat', prompt: 'Quiz me on the following topic in the chat: ask ONE question at a time (start easy, get harder), wait for my answer, tell me plainly whether I was right and why, then ask the next. After 5 questions give my score and what to review.' },
   teach: { desc: 'teach me step by step', prompt: 'Teach me the following step by step like a tutor: check what I know first with one question, explain in small steps with an everyday example, then give me a practice question and wait for my answer.' },
   explain: { desc: 'explain clearly', prompt: 'Explain the following clearly and accurately, as if to a smart friend who is new to it.' },
 };
