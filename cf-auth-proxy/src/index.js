@@ -7,6 +7,7 @@ const FIREBASE_HOST = 'oepernet-1683535959256.firebaseapp.com';
 const DESKTOP = 'https://github.com/oeper/oeperweb/releases/download/epicai-desktop-latest/';
 const FILES = {
   'epic-ai-android.apk': ['https://github.com/oeper/releases/releases/download/epicai-latest/EpicAI.apk', 'EpicAI.apk', 'application/vnd.android.package-archive'],
+  'epicenter-android.apk': ['https://github.com/oeper/releases/releases/download/epicenter-latest/Epicenter.apk', 'Epicenter.apk', 'application/vnd.android.package-archive'],
   'epic-ai-windows.exe': [DESKTOP + 'epic-AI-Setup.exe', 'epic-AI-Setup.exe', 'application/vnd.microsoft.portable-executable'],
   'epic-ai-windows-portable.exe': [DESKTOP + 'epic-AI-Portable.exe', 'epic-AI-Portable.exe', 'application/vnd.microsoft.portable-executable'],
   'epic-ai-mac-apple-silicon.dmg': [DESKTOP + 'epic-AI-mac-arm64.dmg', 'epic-AI-mac-apple-silicon.dmg', 'application/x-apple-diskimage'],

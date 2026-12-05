@@ -56,6 +56,29 @@
       ]
     },
     {
+      "id": "dev.oeper.epicenter",
+      "package": "dev.oeper.epicenter",
+      "name": "Epicenter",
+      "summary": "oeper.dev's app store: install and update oeper's apps and the community's.",
+      "description": "Epicenter installs apps from oeper.dev and the community, keeps them up to date, and has For you, Top charts, Categories, full app pages with screenshots, ratings and reviews. It also updates itself.",
+      "icon": "https://oeper.dev/icon.png",
+      "categories": [
+        "tools"
+      ],
+      "homepage": "https://oeper.dev/epicenter",
+      "author": "oeper",
+      "assets": [
+        {
+          "platform": "android",
+          "format": "apk",
+          "url": "https://oeper.dev/download/epicenter-android.apk",
+          "manifest": "https://github.com/oeper/releases/releases/download/epicenter-latest/update.json",
+          "minSdk": 31,
+          "arch": "universal"
+        }
+      ]
+    },
+    {
       "id": "oeper.pock.status",
       "name": "Status+ (Pock widget)",
       "summary": "A better status widget for the MacBook touch bar (needs Pock).",
