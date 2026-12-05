@@ -16,6 +16,11 @@ function expandShortcodes(text) {
   return text.replace(/:([a-z0-9_+-]+):/g, (m, name) => EMOJI_SHORTCODES[name] || m);
 }
 
+// "$5 for the ball and $": a number followed by ordinary words is prices in a sentence, not an equation
+function looksLikeMoney(expr) {
+  return /^[0-9][0-9.,]*\s/.test(expr) && /\b[a-z]{3,}\s+[a-z]{2,}\b/i.test(expr.replace(/\\[a-z]+/gi, ''));
+}
+
 // Renders a LaTeX expression via KaTeX (loaded in <head>, see the comment
 // there) into ready-to-embed HTML. Falls back to showing the raw $...$/
 // $$...$$ source, escaped, rather than throwing or silently eating the
@@ -226,8 +231,13 @@ function parseAiMarkdown(text) {
   // $ must hug its content (no space right inside) so ordinary prose like
   // "$5 and $10" is never misread as the start of a math span.
   src = src.replace(/\$\$([\s\S]+?)\$\$/g, (m, expr) => hold(`<div class="math-block">${renderMathOrFallback(expr, true)}</div>`));
+  // \[ ... \] and \( ... \): the other delimiters models use for display and inline maths
+  src = src.replace(/\\\[([\s\S]+?)\\\]/g, (m, expr) => hold(`<div class="math-block">${renderMathOrFallback(expr, true)}</div>`));
+  src = src.replace(/\\\(([^\n]+?)\\\)/g, (m, expr) => hold(`<span class="math-inline">${renderMathOrFallback(expr, false)}</span>`));
   // the two alternatives cannot match the same character (a backslash pair, or anything that is not $, \ or a newline), so a stray run of $ and \ cannot backtrack for ever
-  src = src.replace(/\$(?!\s)((?:\\[^\n]|[^$\\\n])+?)(?<!\s)\$/g, (m, expr) => hold(`<span class="math-inline">${renderMathOrFallback(expr, false)}</span>`));
+  // pandoc's rule, so money isn't maths: the opening $ is followed by a non-space, the closing one preceded by a non-space and NOT followed by a digit
+  // ("$1.00 more ($1.10)" stays text); an opening $ right after a letter or digit doesn't count either, and "$5 and $" style spans of plain words are left alone.
+  src = src.replace(/(?<![A-Za-z0-9\\])\$(?!\s)((?:\\[^\n]|[^$\\\n])+?)(?<!\s)\$(?!\d)/g, (m, expr) => looksLikeMoney(expr) ? m : hold(`<span class="math-inline">${renderMathOrFallback(expr, false)}</span>`));
 
   src = src.replace(/`([^`\n]+)`/g, (m, code) => hold(`<code>${escHtml(code)}</code>`));
 

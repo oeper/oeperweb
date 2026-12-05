@@ -19,7 +19,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,300;8..144,400;8..144,500;8..144,600&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./shared/fonts.css?v=1">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" data-cfasync="false"></script>
 
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -138,7 +138,7 @@ import { mountFooter } from './shared/footer.js?v=8';
 import { call, fmtDate } from './shared/codes-api.js?v=2';
 import { oeConfirm } from './shared/dialog.js?v=4';
 import { copyToClipboard, injectCodeBlockStyles } from './shared/code-block.js?v=3';
-import { escHtml, parseAiMarkdown, splitThinking } from './shared/ai-markdown.js?v=4';
+import { escHtml, parseAiMarkdown, splitThinking } from './shared/ai-markdown.js?v=5';
 import { hydrateDiagrams } from './shared/ai-diagrams.js?v=1';
 
 mountTopNav();
@@ -231,6 +231,8 @@ async function continueChat() {
   if (!/^[A-Za-z0-9_-]{6,24}$/.test(id)) return problem('link_off', 'This link is not a shared conversation.');
   try { shared = await call('GET', '/api/share/' + id); }
   catch (e) { return problem(e.status === 404 ? 'link_off' : 'cloud_off', e.message); }
+  // maths needs KaTeX; wait briefly for it so a slow CDN doesn't leave raw $x$ on the page
+  for (let i = 0; i < 80 && typeof window.katex === 'undefined'; i++) await new Promise(r => setTimeout(r, 50));
   render();
 })();
 </script>
