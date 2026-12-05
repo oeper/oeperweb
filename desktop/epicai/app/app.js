@@ -1,6 +1,7 @@
 // epic AI desktop app: chats, streaming, screen, voice, attachments, account. See ../main.js for the native side.
 import * as acct from './acct.js';
 import * as api from './api.js';
+import { runResearch } from './ai-research.js';
 import { parseAiMarkdown, splitThinking, escHtml } from './md.js';
 import { hydrateDiagrams } from './ai-diagrams.js';
 import { injectCodeBlockStyles, wireCodeBlockCopy, copyToClipboard } from './code-block.js';
@@ -241,7 +242,8 @@ async function send(opts = {}) {
   // slash commands (/summarize, /quiz, your own ...): expand into a prompt, or answer right here for /cmd
   const sl = slashExpand(text);
   if (sl && sl.kind === 'local') { input.value = ''; autoGrow(); hideSlash(); const d = dialog(`<h2>Commands</h2><div class="slash-help"></div><div class="actions"><button class="btn" data-close>OK</button></div>`); d.root.querySelector('.slash-help').textContent = sl.message; return; }
-  if (sl) text = sl.text;
+  let researchTopic = null;   // /research <topic>: deep research (oeper+) instead of a normal answer
+  if (sl && sl.kind === 'research') { researchTopic = sl.topic; text = '/research ' + sl.topic; } else if (sl) text = sl.text;
   hideSlash();
   const doc = pending.doc, image = pending.image, shot = pending.shot;
   if (doc) text = (text || 'Summarize this document.') + `\n\n<<one:${doc.title.replace(/[<>\n]/g, ' ')}>>\n${doc.text}\n<</one>>`;
@@ -260,8 +262,40 @@ async function send(opts = {}) {
     c.messages.push(msg);
     if (c.title === 'new chat' && text) { const t = splitDoc(text).text || text; c.title = t.slice(0, 40) + (t.length > 40 ? '…' : ''); }
     c.updatedAt = Date.now(); save(); renderChat(); renderList();
-    await sendToModel(c);
+    if (researchTopic) await sendResearch(c, researchTopic); else await sendToModel(c);
   } finally { if (!controller) setSending(false); }
+}
+
+// Deep research (oeper+ / owners): the steps run in ai-research.js (a copy of shared/ai-research.js); this shows progress and saves the report as a normal reply.
+async function sendResearch(c, topic) {
+  controller = new AbortController(); setSending(true); following = true;
+  const wrap = el('div', 'msg assistant', `<div class="mark">${MARK}</div><div class="col"><div class="status"></div><div class="bubble thinking"></div></div>`);
+  const bubble = wrap.querySelector('.bubble'), statusEl = wrap.querySelector('.status');
+  $('messages').appendChild(wrap); follow();
+  const show = md => { bubble.classList.remove('thinking'); renderAnswer(bubble, '', md, false); follow(); };
+  let plan = null, report = '', lastPaint = 0;
+  const prior = c.messages.slice(-3, -1).map(m => (m.role === 'user' ? 'Person: ' : 'epic AI: ') + String(m.content || '').slice(0, 500)).join('\n');
+  try {
+    const token = await acct.idToken();
+    if (!token) { bubble.classList.remove('thinking'); bubble.textContent = 'Deep research is part of oeper+. Sign in with an oeper+ account to use it.'; bubble.classList.add('error'); return; }
+    const out = await runResearch({
+      base: api.AI, token, question: topic, context: prior, model: settings.model || undefined, signal: controller.signal,
+      onPlan: p => { plan = p; show(`**Researching: ${p.title}**\n\n` + p.steps.map(s => '- ' + s.question).join('\n') + '\n\n*Searching…*'); },
+      onProgress: p => {
+        if (!plan || report) return;
+        const line = p.phase === 'write' ? `*Read ${p.sources} sources. Writing the report…*` : p.phase === 'refine' ? '*Checking for gaps…*' : `*Searching and reading: ${Math.min(p.done + 1, p.total)} of ${p.total} searches, ${p.sources} pages so far…*`;
+        show(`**Researching: ${plan.title}**\n\n` + plan.steps.map(s => '- ' + s.question).join('\n') + '\n\n' + line);
+      },
+      onReport: t => { report = t; const now = Date.now(); if (now - lastPaint >= Math.min(600, 100 + Math.floor(t.length / 150))) { lastPaint = now; show(t); } },
+    });
+    renderAnswer(bubble, '', out.report, true); follow();
+    c.messages.push({ role: 'assistant', content: out.report });
+    c.updatedAt = Date.now(); save(); renderList();
+  } catch (err) {
+    bubble.classList.remove('thinking'); statusEl.textContent = '';
+    if (err.name === 'AbortError') { if (report) renderAnswer(bubble, '', report, true); else bubble.textContent = '(stopped)'; }
+    else { bubble.textContent = err.plus ? 'Deep research is part of oeper+.' : (err.message || 'Deep research failed.'); bubble.classList.add('error'); }
+  } finally { controller = null; setSending(false); }
 }
 
 const sessionNote = () => `[Session: you are the epic AI desktop app on the person's ${info.platform === 'darwin' ? 'Mac' : 'Windows PC'}, in your own window. You cannot see their screen unless a screenshot is attached to their message.]`;
