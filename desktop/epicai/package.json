@@ -72,7 +72,7 @@
       ],
       "icon": "assets/icon.png",
       "category": "public.app-category.productivity",
-      "identity": "-",
+      "identity": null,
       "extendInfo": {
         "NSMicrophoneUsageDescription": "epic AI uses the microphone when you speak a message.",
         "NSAudioCaptureUsageDescription": "epic AI uses the microphone when you speak a message."
@@ -83,6 +83,7 @@
     "afterPack": "tools/after-pack.js",
     "portable": {
       "artifactName": "epic-AI-Portable.${ext}"
-    }
+    },
+    "afterSign": "tools/after-sign.js"
   }
 }
