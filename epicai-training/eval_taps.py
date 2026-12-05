@@ -9,7 +9,8 @@ MODEL = sys.argv[1]; N = int(sys.argv[2]) if len(sys.argv) > 2 else 1000
 URL = 'http://localhost:1234/v1/chat/completions'
 
 rows = []
-for z in sorted(glob.glob(r'G:\My Drive\epicai-training\epicai-training-explore-*.zip')):
+HELD_OUT = ('epicai-training-explore-1792500011.zip', 'epicai-training-explore-1792502356.zip')   # made after the October run, never trained on
+for z in [os.path.join(r'G:\My Drive\epicai-training', n) for n in HELD_OUT]:
     zf = zipfile.ZipFile(z)
     for line in zf.read('train.jsonl').decode('utf-8').splitlines():
         r = json.loads(line); r['zip'] = zf; rows.append(r)

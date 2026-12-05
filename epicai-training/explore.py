@@ -39,7 +39,11 @@ PER_SCREEN = 4
 
 
 def adb(*a, timeout=40, binary=False):
-    r = subprocess.run([ADB] + list(a), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
+    try:
+        r = subprocess.run([ADB] + list(a), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
+    except subprocess.TimeoutExpired:          # a slow moment on a busy PC: treat as "nothing read", the loop carries on
+        print('adb timed out:', ' '.join(a)[:80], flush=True)
+        return b'' if binary else ''
     return r.stdout if binary else r.stdout.decode('utf-8', 'replace')
 
 

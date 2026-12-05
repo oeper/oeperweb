@@ -4,8 +4,12 @@ import torch
 from safetensors import safe_open
 from safetensors.torch import save_file
 
+import sys
+# usage: python merge_local.py [lora_dir] [base_dir] [out_dir]
 BASE, OUT = 'base', 'merged'
-LORA = r'G:\My Drive\epicai-training\out\lora'
+LORA = sys.argv[1] if len(sys.argv) > 1 else r'G:\My Drive\epicai-training\out\lora'
+if len(sys.argv) > 2: BASE = sys.argv[2]
+if len(sys.argv) > 3: OUT = sys.argv[3]
 cfg = json.load(open(os.path.join(LORA, 'adapter_config.json')))
 scale = cfg['lora_alpha'] / cfg['r']
 lora = {}

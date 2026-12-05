@@ -21,6 +21,15 @@ The prompt format is UI-Voyager's own (github.com/ui-voyager/UI-Voyager, MIT); t
 - Safe by construction: only the emulator, only allowed apps (no Chrome, Play Store or Google login apps), never types, skips delete/reset/call/send style buttons. Install extra login-free APKs (`adb install x.apk`) and pass them with `--apps pkg1,pkg2` for variety.
 - It teaches accurate tapping, not planning. Run it for hours (`--minutes 120`), then train in Colab as before.
 
+## Training on this PC's GPU instead of Colab (2026-12-06)
+`train_local.py` runs the same recipe on the GTX 1070 (8 GB, Pascal) with no Colab click needed: float32 compute (Pascal does fp16 at 1/64 speed),
+plain AdamW, the base re-saved into ~0.5 GB shards read without mmap (small page file), continues from Drive `out/lora`, mixes 200 synthetic
+rehearsal examples with every non-held-out explore zip, and drops any screen that looks like a held-out one (24x48 grey thumbnail, mean
+difference < 6/255; exact repeats score ~0.1-0.4), so `eval_taps.py` on the two October zips stays honest. Needs a venv with
+`torch==2.14.1` from the `cu126` index (the newest build that still ships Pascal kernels), `bitsandbytes`, `transformers`, `peft`, and
+`MarsXL/UI-Voyager` in `<work>/base`. `python train_local.py --work <dir>`; resumes from `<work>/ckpt` after a crash; log in
+`<work>/train-log.txt`. Then merge/convert/quantize as below with the new LoRA.
+
 ## Making the GGUF on this PC instead of Colab (2026-12-05)
 The Colab GGUF step kept dying, so it was done locally (the PC has 28 GB RAM now, but the Windows page file is only 4.4 GB, so anything that memory-maps a 5 GB file fails with "paging file is too small"):
 1. venv with Python 3.12: `torch` (CPU), `transformers>=4.57`, `peft`, `safetensors`, `huggingface_hub`, `pillow`; `snapshot_download('MarsXL/UI-Voyager', local_dir='base')` (8.9 GB).
