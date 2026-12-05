@@ -3,7 +3,7 @@
 // Whenever this file changes, bump the ?v=N on every import of it (grep for ai-markdown.js).
 import { codeBlockHtml } from './code-block.js?v=3';
 import { diagramPlaceholder, isDiagramKind } from './ai-diagrams.js?v=1';
-import { activityCard, activityBuilding, isActivityKind } from './ai-activity.js?v=1';
+import { activityCard, activityBuilding, isActivityKind } from './ai-activity.js?v=2';
 
 function escHtml(str) { return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 

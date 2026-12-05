@@ -52,7 +52,9 @@ function sandboxDoc(src) {
   // the policy has to be the first thing in <head> so nothing in the page runs before it
   // (the one thing the page may tell the chat: Escape was pressed inside it, so the overlay can close)
   const meta = `<meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="viewport" content="width=device-width,initial-scale=1">`
-    + `<script>addEventListener('keydown',function(e){if(e.key==='Escape')try{parent.postMessage({epicActivity:'close'},'*')}catch(_){}})</script>`;
+    + `<script>addEventListener('keydown',function(e){if(e.key==='Escape')try{parent.postMessage({epicActivity:'close'},'*')}catch(_){}})</script>`
+    // storage is blocked in the sandbox, so a page that saves a high score gets an in-memory stand-in instead of crashing
+    + `<script>(function(){function mem(){var d={};return{getItem:function(k){return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null},setItem:function(k,v){d[k]=String(v)},removeItem:function(k){delete d[k]},clear:function(){d={}},key:function(i){return Object.keys(d)[i]||null},get length(){return Object.keys(d).length}}}['localStorage','sessionStorage'].forEach(function(n){try{window[n].getItem('x')}catch(e){try{Object.defineProperty(window,n,{value:mem(),configurable:true})}catch(_){}}})})()</script>`;
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, m => m + meta);
   return html.replace(/<html[^>]*>/i, m => m + '<head>' + meta + '</head>');
 }
