@@ -10,6 +10,7 @@ import { handleSearver } from './searver.js';
 import { handleSearch } from './search.js';
 import { handleJeebot } from './jeebot.js';
 import { handleResearch } from './research.js';
+import { handleWeather } from './weather.js';
 import { GOOGLE_TOOLS, googleToolStatus, runGoogleTool, googleConfigured, googleStartUrl, googleCallback, googleStatus, googleDisconnect } from './google.js';
 export { Ledger };
 
@@ -1656,6 +1657,10 @@ export default {
 
     if (url.pathname === '/api/transcribe' && request.method === 'POST') return handleTranscribe(request, env);
     if (url.pathname === '/api/readpage' && request.method === 'POST') return handleReadPage(request, env);
+    if (url.pathname === '/api/weather' && request.method === 'GET') {
+      if (!checkRateLimit(request.headers.get('CF-Connecting-IP') || 'unknown')) return json({ error: 'Too many requests.' }, 429, request);
+      return handleWeather(request, env, url, json);
+    }
     if (url.pathname === '/api/research' && request.method === 'POST') return handleResearch(request, env, { userFromRequest, ownerUnlimited, ledgerOf, searchWeb, readWebpage, streamRound: streamOneRound, json, corsHeaders, limitMessage, pickModel, MODELS, DEFAULT_MODEL, regionOf, estimateInputTokens, CHARS_PER_TOKEN });
     if (url.pathname === '/api/discord/app' && request.method === 'POST') return handleDiscordCheck(request, env);
 

@@ -149,6 +149,15 @@ The Android app can operate the phone for you when you ask ("open settings and t
 - For the owner only, a separate small screen model (UI-Voyager, run on the owner's own PC) can aim the taps; other people's screens never go to that PC.
 - Optional: *Save screens to train the tap model* collects labeled examples on your phone only; you export them yourself.
 
+### Your day (Android)
+
+- **Home-screen widget**: an "Ask epic AI" bar, a mic that starts Live mode, a new-chat button and the latest answer. Long-pressing the app icon gives New chat, Talk, Research and Look at screen.
+- **Share sheet**: besides Summarize, Explain and the rest, anything shared in can be *researched* (deep research, oeper+) or *saved to a notebook* called "Saved" without using the AI.
+- **Calendar, contacts, reminders**: epic AI can read your calendar ("what's on tomorrow", "am I free Friday"), look up a contact's number or email, and set reminders. Reminders are kept on the phone and ring as notifications even with no internet. Calendar and contacts are read on the phone with Android's own permissions; only what you ask about goes into the chat.
+- **Morning brief**: one notification at a time you choose (Settings › Your day) or `/brief`: the weather where you are (from MET Norway through `/api/weather`; your rough location comes from your connection and is not stored), today's events, reminders, routines and new inbox items. It is put together on the phone and uses no tokens.
+- **Routines**: a name plus what to do in plain words ("silence my phone, set an alarm for 7, show tomorrow's calendar"), run with "run bedtime", `/routine bedtime` or Settings. With a time, a notification asks first and nothing happens until you tap Run. Steps go through the same phone actions as any request, so calls and messages are only opened ready, never sent.
+- **Offline**: with no internet a model already downloaded to the phone (Settings › Run a model yourself) answers instead and says so; reminders, the calendar, the brief (without weather), silent/vibrate, the flashlight and routines made of those still work; voice uses the phone's on-device speech recognition when it has one. Without a downloaded model chat says you're offline.
+
 ## 10. The browser extension and MCP
 
 - **Do mode** loops: read the page (numbered clickable elements plus visible text), ask epic AI for one JSON action, run it, repeat (30 steps max). It asks you before risky clicks, refuses secret fields, honors a "stay out of these sites" list and only opens http(s) pages.
