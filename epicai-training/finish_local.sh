@@ -8,9 +8,8 @@ PY="${PY:-$W/venv/Scripts/python.exe}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DEST="$HOME/.lmstudio/models/epicai/UI-Voyager-ft2"
 cd "$W"
+# merge_local.py copies the tokenizer/config files itself (never the base's index: it names the base's own shards)
 "$PY" "$HERE/merge_local.py" "$W/lora" "$W/base" "$W/merged" --consume
-cp "$W"/base/*.json "$W/merged/" 2>/dev/null || true
-cp "$W"/merged/../base/*.txt "$W/merged/" 2>/dev/null || true
 rm -rf "$W/base"
 "$PY" "$L/convert_hf_to_gguf.py" "$W/merged" --outfile "$W/ft2-q8_0.gguf" --outtype q8_0
 rm -rf "$W/merged"
