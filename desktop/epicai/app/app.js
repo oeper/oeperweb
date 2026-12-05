@@ -770,4 +770,24 @@ D.onQuick(async p => {
   if (settings.notify && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission();
   D.ready();
   $('input').focus();
+  setTimeout(checkForUpdate, 8000); setInterval(checkForUpdate, 6 * 3600e3);
 })();
+
+// ── a newer desktop build is out: one quiet banner (the CI workflow publishes /download/epic-ai-desktop.json with every build) ──
+const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+async function checkForUpdate() {
+  try {
+    if (!info.version || document.getElementById('update-bar')) return;
+    const r = await fetch('/download/epic-ai-desktop.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const j = await r.json();
+    if (!j || !newer(j.version, info.version) || localStorage.getItem('epic-update-skip') === j.version) return;
+    const url = info.platform === 'win32' ? 'https://oeper.dev/download/epic-ai-windows.exe' : 'https://oeper.dev/epicenter#app=dev.oeper.epicai';
+    const bar = document.createElement('div');
+    bar.id = 'update-bar'; bar.className = 'update-bar'; bar.setAttribute('role', 'status');
+    bar.innerHTML = `<span>epic AI ${escHtml(j.version)} is out.</span><button class="get">Download</button><button class="later" aria-label="Not now">Not now</button>`;
+    bar.querySelector('.get').onclick = () => { D.openExternal(url); bar.remove(); };
+    bar.querySelector('.later').onclick = () => { localStorage.setItem('epic-update-skip', j.version); bar.remove(); };
+    document.body.appendChild(bar);
+  } catch {}
+}

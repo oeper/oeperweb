@@ -275,3 +275,7 @@ select, .dialog input[type=text] { background: var(--surface-3); color: var(--te
 .fact-add { display: flex; gap: 8px; }
 .fact-add input, .fact-edit { flex: 1; min-width: 0; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--outline); background: var(--surface-2); color: var(--text); font: 13px var(--font); }
 .fact-edit { width: 100%; }
+
+.update-bar { position: fixed; right: 16px; bottom: 16px; z-index: 190; display: flex; align-items: center; gap: 10px; background: var(--surface-3); color: var(--text); padding: 8px 8px 8px 16px; border-radius: 14px; font-size: 14px; box-shadow: 0 8px 28px rgba(0,0,0,0.35); }
+.update-bar button { border: 0; border-radius: 10px; padding: 7px 12px; font: inherit; cursor: pointer; background: transparent; color: var(--text); }
+.update-bar .get { background: var(--text); color: var(--bg, #111318); font-weight: 600; }

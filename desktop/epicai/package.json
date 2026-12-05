@@ -1,6 +1,6 @@
 {
   "name": "epic-ai-desktop",
-  "version": "1.0.2",
+  "version": "1.2.0",
   "productName": "epic AI",
   "description": "epic AI for Windows and macOS",
   "author": "oeper <hello@oeper.dev>",
@@ -76,7 +76,9 @@
       "extendInfo": {
         "NSMicrophoneUsageDescription": "epic AI uses the microphone when you speak a message.",
         "NSAudioCaptureUsageDescription": "epic AI uses the microphone when you speak a message."
-      }
+      },
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
     },
     "afterPack": "tools/after-pack.js",
     "portable": {

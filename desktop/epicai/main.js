@@ -3,7 +3,7 @@
 // already accept that origin) while every other request goes out to the network untouched.
 // Native pieces: sign-in through the system browser (Google refuses embedded browsers), screen capture ("look at my screen"),
 // a quick-entry window on a global shortcut, microphone access for voice input, a tray / menu-bar icon and notifications.
-const { app, BrowserWindow, Tray, Menu, shell, ipcMain, globalShortcut, nativeImage, nativeTheme, session, desktopCapturer, screen, systemPreferences, net } = require('electron');
+const { app, BrowserWindow, Tray, Menu, shell, ipcMain, globalShortcut, nativeImage, nativeTheme, session, desktopCapturer, screen, systemPreferences, net, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -23,7 +23,24 @@ let pendingSignIn = null;     // { state, resolve, reject, timer }
 let rendererReady = false;    // the main window's UI has started and listens for quick-entry prompts
 let queuedQuick = null;
 
-if (!app.requestSingleInstanceLock()) { app.quit(); }
+// a second copy only hands its link / wish to show the window to the running one and leaves at once
+if (!app.requestSingleInstanceLock()) { app.exit(0); }
+
+// EPICAI_SMOKE=1: CI launches the built app on a real Mac / Windows runner; it must load its UI, open and close the quick-entry box,
+// then exits 0 (or 1 with the reason). Nothing else changes in that mode.
+const SMOKE = process.env.EPICAI_SMOKE === '1';
+function smoke(ok, why) { console.log(`EPICAI_SMOKE ${ok ? 'OK' : 'FAIL'} ${why || ''}`); app.exit(ok ? 0 : 1); }
+if (SMOKE) setTimeout(() => smoke(false, 'timed out waiting for the UI'), 60000);
+
+// started by "Start at login": stay in the tray / menu bar without opening the window
+function startedHidden() {
+  if (process.argv.includes('--hidden') || app.commandLine.hasSwitch('hidden')) return true;
+  if (isMac) { try { const s = app.getLoginItemSettings(); return !!(s.wasOpenedAtLogin || s.wasOpenedAsHidden); } catch {} }
+  return false;
+}
+function setLogin(on) {
+  app.setLoginItemSettings(isMac ? { openAtLogin: !!on, openAsHidden: true } : { openAtLogin: !!on, args: ['--hidden'] });
+}
 
 // epicai:// links (the browser hands the sign-in back this way)
 if (process.defaultApp && process.argv.length >= 2) app.setAsDefaultProtocolClient('epicai', process.execPath, [path.resolve(process.argv[1])]);
@@ -59,6 +76,7 @@ function installProtocol(ses) {
 function showWindow() {
   if (!win) return createWindow();
   if (win.isMinimized()) win.restore();
+  if (isMac) { try { app.focus({ steal: true }); } catch {} }
   win.show(); win.focus();
 }
 
@@ -81,7 +99,8 @@ function createWindow() {
   rendererReady = false;
   if (b.max) win.maximize();
   // shown once the first frame is ready; the fallback covers a page that is slow to paint
-  const reveal = () => { if (win && !win.isVisible() && !app.commandLine.hasSwitch('hidden')) win.show(); };
+  const hidden = startedHidden();
+  const reveal = () => { if (win && !win.isVisible() && !hidden) win.show(); };
   win.once('ready-to-show', reveal);
   win.webContents.once('did-finish-load', () => setTimeout(reveal, 400));
   win.loadURL(HOME);
@@ -105,13 +124,20 @@ function openQuick() {
   const disp = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   const w = 640, h = 132;
   quickWin = new BrowserWindow({
+    // macOS: a panel floats over full-screen apps and takes the keyboard without pulling the whole app forward, like Spotlight
+    ...(isMac ? { type: 'panel' } : {}),
     width: w, height: h, x: Math.round(disp.workArea.x + (disp.workArea.width - w) / 2), y: Math.round(disp.workArea.y + disp.workArea.height * 0.2),
     frame: false, transparent: true, resizable: false, minimizable: false, maximizable: false, skipTaskbar: true, alwaysOnTop: true, show: false, hasShadow: false,
     title: 'epic AI quick entry', webPreferences: webPrefs('quick-preload.js'),
   });
   quickWin.setAlwaysOnTop(true, 'screen-saver');
+  if (isMac) quickWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   quickWin.loadURL(QUICK);
-  quickWin.once('ready-to-show', () => { quickWin.show(); quickWin.focus(); });
+  quickWin.once('ready-to-show', () => {
+    if (isMac) { try { app.focus({ steal: true }); } catch {} }
+    quickWin.show(); quickWin.focus();
+    if (SMOKE) setTimeout(() => { closeQuick(); smoke(true, 'UI loaded, quick entry opened'); }, 800);
+  });
   quickWin.on('blur', () => { if (quickWin && !quickWin.isDestroyed() && !quickWin.webContents.isDevToolsOpened()) quickWin.close(); });
   quickWin.on('closed', () => { quickWin = null; });
   quickWin.webContents.on('will-navigate', e => e.preventDefault());
@@ -147,19 +173,22 @@ async function captureScreen({ hideWindow } = {}) {
 }
 
 function makeTray() {
-  let img = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray.png'));
-  if (isMac) img.setTemplateImage(false);
-  tray = new Tray(img.resize({ width: 18, height: 18 }));
+  // macOS: a black-and-clear template picture (trayTemplate.png + @2x), which the menu bar recolours for light/dark like its own icons
+  let img;
+  if (isMac) { img = nativeImage.createFromPath(path.join(__dirname, 'assets', 'trayTemplate.png')); img.setTemplateImage(true); }
+  if (!img || img.isEmpty()) img = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray.png')).resize({ width: 18, height: 18 });
+  tray = new Tray(img);
   tray.setToolTip('epic AI');
   const menu = () => Menu.buildFromTemplate([
     { label: 'Open epic AI', click: showWindow },
     { label: 'Quick entry', accelerator: SHORTCUT, click: openQuick },
-    { label: 'Start at login', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: i => app.setLoginItemSettings({ openAtLogin: i.checked }) },
+    { label: 'Start at login', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: i => setLogin(i.checked) },
     { type: 'separator' },
     { label: 'Quit epic AI', click: () => { quitting = true; app.quit(); } },
   ]);
   tray.setContextMenu(menu());
-  tray.on('click', () => { if (win && win.isVisible() && win.isFocused()) win.hide(); else showWindow(); });
+  // Windows: left click toggles the window (the menu is on right click). macOS shows the menu on click, like every menu-bar icon.
+  if (!isMac) tray.on('click', () => { if (win && win.isVisible() && win.isFocused()) win.hide(); else showWindow(); });
 }
 
 function sendToWin(channel) { showWindow(); if (win) win.webContents.send('epic:menu', channel); }
@@ -236,6 +265,7 @@ app.whenReady().then(() => {
     if (!fromApp(e)) return;
     rendererReady = true;
     if (queuedQuick) { win.webContents.send('epic:quick', queuedQuick); queuedQuick = null; }
+    if (SMOKE && !quickWin) openQuick();
   });
   ipcMain.handle('epic:capture', (e, opts) => fromApp(e) ? captureScreen(opts || {}) : { error: 'not allowed' });
   ipcMain.handle('epic:mic-access', async e => {
@@ -248,7 +278,7 @@ app.whenReady().then(() => {
     if (isMac) shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture');
   });
   ipcMain.handle('epic:get-login', e => fromApp(e) ? app.getLoginItemSettings().openAtLogin : false);
-  ipcMain.on('epic:set-login', (e, on) => { if (fromApp(e)) app.setLoginItemSettings({ openAtLogin: !!on }); });
+  ipcMain.on('epic:set-login', (e, on) => { if (fromApp(e)) setLogin(on); });
   ipcMain.on('epic:set-theme', (e, mode) => {
     if (!fromApp(e)) return;
     nativeTheme.themeSource = ['light', 'dark'].includes(mode) ? mode : 'system';
@@ -275,7 +305,10 @@ app.whenReady().then(() => {
 
   makeMenu(); makeTray(); createWindow();
   const first = process.argv.find(a => a.startsWith('epicai://')); if (first) handleDeepLink(first);
-  try { globalShortcut.register(SHORTCUT, () => { if (quickWin && !quickWin.isDestroyed()) closeQuick(); else openQuick(); }); } catch {}
+  let shortcutOk = false;
+  try { shortcutOk = globalShortcut.register(SHORTCUT, () => { if (quickWin && !quickWin.isDestroyed()) closeQuick(); else openQuick(); }); } catch {}
+  // another program owns the shortcut: say so once instead of the shortcut silently doing nothing
+  if (!shortcutOk && !SMOKE && Notification.isSupported()) new Notification({ title: 'epic AI', body: `${isMac ? '⌘⇧Space' : 'Ctrl+Shift+Space'} is taken by another app, so quick entry only opens from the ${isMac ? 'menu-bar' : 'tray'} icon.` }).show();
   app.on('activate', showWindow);   // mac: clicking the dock icon
 });
 

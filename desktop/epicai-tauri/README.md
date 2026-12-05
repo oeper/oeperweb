@@ -35,4 +35,4 @@ npx tauri build            # -> src-tauri/target/release/bundle/nsis/epic AI_<ve
 running app: set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9334` and open `http://127.0.0.1:9334/json`.
 Icons come from `../epicai/assets/icon.png` (`npm run icons`, then delete the android/ios/Square*/icns outputs).
 
-Not done: macOS build (the Electron app still covers the Mac), code signing, auto-update, CI workflow.
+Built + published by `.github/workflows/build-epicai-desktop.yml` (Windows job; launched on the runner with `EPICAI_SMOKE=1` before publishing). The installer removes an old Electron install first (`src-tauri/windows/hooks.nsh`). macOS stays on Electron: WKWebView cannot answer https:// requests, so the oeper.dev-origin trick only works on WebView2. Not done: code signing, auto-update (the UI shows a "new version is out" banner from `/download/epic-ai-desktop.json`).

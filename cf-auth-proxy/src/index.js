@@ -11,6 +11,8 @@ const FILES = {
   'epic-ai-windows-portable.exe': [DESKTOP + 'epic-AI-Portable.exe', 'epic-AI-Portable.exe', 'application/vnd.microsoft.portable-executable'],
   'epic-ai-mac-apple-silicon.dmg': [DESKTOP + 'epic-AI-mac-arm64.dmg', 'epic-AI-mac-apple-silicon.dmg', 'application/x-apple-diskimage'],
   'epic-ai-mac-intel.dmg': [DESKTOP + 'epic-AI-mac-x64.dmg', 'epic-AI-mac-intel.dmg', 'application/x-apple-diskimage'],
+  // {version} of the newest desktop build; the desktop apps read it to offer an update
+  'epic-ai-desktop.json': [DESKTOP + 'epic-ai-desktop.json', '', 'application/json'],
 };
 
 export default {
@@ -23,7 +25,7 @@ export default {
       if (!upstream.ok) return new Response('This download is not available right now.', { status: 502 });
       const h = new Headers();
       h.set('content-type', f[2]);
-      h.set('content-disposition', `attachment; filename="${f[1]}"`);
+      if (f[1]) h.set('content-disposition', `attachment; filename="${f[1]}"`);
       const len = upstream.headers.get('content-length'); if (len) h.set('content-length', len);
       h.set('cache-control', 'public, max-age=300');
       return new Response(request.method === 'HEAD' ? null : upstream.body, { status: 200, headers: h });

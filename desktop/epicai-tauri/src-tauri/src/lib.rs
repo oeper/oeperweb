@@ -318,7 +318,21 @@ fn ui_ready(app: AppHandle) {
     *st.ui_ready.lock().unwrap() = true;
     let queued = st.queued_quick.lock().unwrap().take();
     if let Some(p) = queued { send_quick(&app, &p); }
+    if smoke() {
+        // CI: the UI loaded; open the quick-entry box, check it exists, close it, leave
+        toggle_quick(&app);
+        let a = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(2500));
+            let ok = a.get_webview_window("quick").is_some();
+            println!("EPICAI_SMOKE {} {}", if ok { "OK" } else { "FAIL" }, if ok { "UI loaded, quick entry opened" } else { "quick entry did not open" });
+            a.exit(if ok { 0 } else { 1 });
+        });
+    }
 }
+
+/// EPICAI_SMOKE=1: CI launches the built program on a real Windows runner and expects it to load its UI and open the quick-entry box
+fn smoke() -> bool { std::env::var("EPICAI_SMOKE").map_or(false, |v| v == "1") }
 
 #[tauri::command]
 fn get_login(app: AppHandle) -> bool { app.autolaunch().is_enabled().unwrap_or(false) }
@@ -435,6 +449,9 @@ pub fn run() {
                 // another program (an older epic AI still running, say) may already own the shortcut: run without it then
                 use tauri_plugin_global_shortcut::GlobalShortcutExt;
                 if let Err(e) = app.global_shortcut().register(SHORTCUT) { eprintln!("quick entry shortcut unavailable: {e}"); }
+            }
+            if smoke() {
+                std::thread::spawn(|| { std::thread::sleep(Duration::from_secs(60)); println!("EPICAI_SMOKE FAIL timed out waiting for the UI"); std::process::exit(1); });
             }
             create_main(&handle)?;
             make_tray(&handle)?;
