@@ -9,7 +9,7 @@
       "name": "epic AI",
       "summary": "oeper's own AI assistant: chat, read your screen, control your phone, talk, draw and work with your documents.",
       "description": "epic AI answers questions, reads what is on your screen, can operate other apps for you, speaks and listens, draws pictures, remembers what you tell it and works with oneWord documents. On Android it can also be your phone's assistant. One account syncs your chats and memory across the website, the desktop apps and the phone app.",
-      "icon": "https://oeper.dev/epicai-icon.svg",
+      "icon": "https://oeper.dev/epicai.png",
       "categories": [
         "ai",
         "productivity"
