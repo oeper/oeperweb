@@ -165,6 +165,14 @@
   .mk-check input { width: 18px; height: 18px; margin-top: 1px; accent-color: var(--md-sys-color-primary); flex: none; }
   .mk-check small { display: block; font-size: 12px; color: var(--md-sys-color-on-surface-variant); margin-top: 1px; }
   .hint.warn { color: var(--md-sys-color-warning); }
+  .ai-box { background: var(--md-sys-color-surface); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+  .ai-box textarea, .ai-box .input { width: 100%; border-radius: 10px; padding: 8px 12px; font-size: 13px; background: var(--md-sys-color-surface-variant); border: none; color: var(--md-sys-color-on-surface); font-family: inherit; resize: vertical; }
+  .ai-box textarea { min-height: 64px; }
+  .ai-note { white-space: pre-wrap; font-size: 13px; line-height: 1.55; background: var(--md-sys-color-surface); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+  .ai-note .who { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--md-sys-color-primary); margin-bottom: 4px; }
+  .tok-card { display: flex; align-items: center; gap: 10px; font-size: 13px; margin-top: 8px; }
+  .tok-card img { width: 32px; height: 32px; border-radius: 50%; }
+  .ok-txt { color: var(--md-sys-color-primary); } .bad-txt { color: var(--md-sys-color-warning); }
   ol.steps { padding-left: 18px; margin: 0 0 10px; }
   ol.steps li { margin: 3px 0; }
   .invite a { color: var(--md-sys-color-primary); word-break: break-all; }
@@ -194,6 +202,7 @@ import { mountTopNav } from './shared/topnav.js?v=53';
 import { mountFooter } from './shared/footer.js?v=8';
 import { oeConfirm, oePrompt, oeAlert } from './shared/dialog.js?v=4';
 import { revealStatic } from './shared/motion.js?v=3';
+import { checkDiscordToken, buildMakerConfig, explainLogs, editFile } from './shared/bot-helper.js?v=1';
 mountTopNav();
 mountFooter();
 revealStatic(document.querySelector('.page'));
@@ -221,6 +230,7 @@ let state = 'loading'; // loading | signedout | forbidden | offline | ready
 let makerInfo = null;  // { presets, builtins, limits } from the server
 let mkNote = '';
 const mkSay = text => { mkNote = text; const el = document.getElementById('mkMsg'); if (el) { el.className = 'hint'; el.textContent = text; } }; // kept in mkNote too, so a redraw of the tab shows it
+let aiBusy = false, logHelp = null, mkAsk = '', tokenInfo = null; // epic AI help: a request in flight pauses the 5 s refresh; answers survive redraws
 let mk = null, mkId = null, mkDirty = false; // the open maker bot's config, edited live; kept across the 5 s refresh until saved
 
 async function api(path, { method = 'GET', body, headers, raw } = {}) {
@@ -500,11 +510,26 @@ function renderPanel() {
   else renderEnv();
 }
 
+const helpNote = text => `<div class="ai-note"><div class="who"><span class="material-symbols-rounded" style="font-size:16px">auto_awesome</span>epic AI</div>${esc(text)}</div>`;
+
 async function renderLogs() {
   const body = document.getElementById('tabBody');
-  body.innerHTML = `<div class="tools"><button class="btn small" id="clearLog"><span class="material-symbols-rounded">delete_sweep</span>clear</button></div><pre class="log" id="logBox">loading…</pre>`;
-  const box = document.getElementById('logBox');
   const id = openId;
+  body.innerHTML = `<div class="tools"><button class="btn small" id="clearLog"><span class="material-symbols-rounded">delete_sweep</span>clear</button>
+    <button class="btn small" id="askLog"><span class="material-symbols-rounded">auto_awesome</span>what's wrong? ask epic AI</button></div>
+    <div id="logHelp">${logHelp && logHelp.id === id ? helpNote(logHelp.text) : ''}</div><pre class="log" id="logBox">loading…</pre>`;
+  const box = document.getElementById('logBox');
+  document.getElementById('askLog').addEventListener('click', async e => {
+    const btn = e.currentTarget, out = document.getElementById('logHelp');
+    const text = box.textContent;
+    if (!text.trim() || text === 'no output yet.' || text === 'loading…') { out.innerHTML = helpNote('nothing in the log yet. start the bot first, then ask again.'); return; }
+    btn.disabled = true; out.innerHTML = '<p class="hint">epic AI is reading the log…</p>'; aiBusy = true;
+    const b = bots.find(x => x.id === id) || {};
+    try { logHelp = { id, text: await explainLogs(getCurrentUser(), { name: b.name, kind: b.kind, lines: text.split('\n') }) }; }
+    catch (err) { logHelp = { id, text: err.message }; }
+    finally { aiBusy = false; btn.disabled = false; }
+    const o = document.getElementById('logHelp'); if (o) o.innerHTML = helpNote(logHelp.text);
+  });
   const load = async () => {
     try {
       const { text } = await api(`/bots/${id}/logs`);
@@ -582,9 +607,30 @@ function renderEditor(body) {
     <div class="row"><span class="name">${esc(path)}</span></div>
     <div id="editorBox"><textarea class="editor" id="editorText" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea></div>
     <div class="tools"><button class="btn small primary" id="saveFile"><span class="material-symbols-rounded">save</span>save</button><button class="btn small" id="cancelFile">close</button></div>
+    <div class="ai-box">
+      <input class="input" id="aiEditAsk" maxlength="600" placeholder="ask epic AI to change this file, e.g. add a /hello command that greets the person" autocomplete="off">
+      <div class="tools" style="margin:0"><button class="btn small" id="aiEditGo"><span class="material-symbols-rounded">auto_awesome</span>change it</button><button class="btn small" id="aiEditUndo" hidden><span class="material-symbols-rounded">undo</span>undo</button></div>
+      <p class="hint" id="aiEditNote" style="margin:0"></p>
+    </div>
     <p class="hint">saved changes take effect the next time the bot starts — press restart.</p>`;
   const ta = document.getElementById('editorText');
   ta.value = content;
+  let before = null;
+  document.getElementById('aiEditGo').addEventListener('click', async e => {
+    const ask = document.getElementById('aiEditAsk'), note = document.getElementById('aiEditNote'), btn = e.currentTarget;
+    if (!ask.value.trim()) { ask.focus(); return; }
+    btn.disabled = true; note.textContent = 'epic AI is writing…'; aiBusy = true;
+    try {
+      let names = [];
+      try { names = (await api(`/bots/${id}/files`)).files.map(f => f.path); } catch {}
+      const out = await editFile(getCurrentUser(), { path, content: ta.value, request: ask.value.trim(), files: names });
+      before = ta.value; ta.value = out.text; ask.value = '';
+      document.getElementById('aiEditUndo').hidden = false;
+      note.textContent = (out.note ? out.note + ' ' : '') + 'not saved yet: read it over, then press save.';
+    } catch (err) { note.textContent = err.message; }
+    finally { aiBusy = false; btn.disabled = false; }
+  });
+  document.getElementById('aiEditUndo').addEventListener('click', e => { if (before != null) { ta.value = before; before = null; e.currentTarget.hidden = true; document.getElementById('aiEditNote').textContent = 'put back.'; } });
   document.getElementById('cancelFile').addEventListener('click', () => { editing = null; renderFiles(); });
   document.getElementById('saveFile').addEventListener('click', async () => {
     try {
@@ -649,8 +695,9 @@ function inviteUrl() {
 }
 function needsIntents() {
   const out = [];
-  if (mk.autoReplies.length) out.push('<b>Message Content Intent</b> (for auto-replies)');
-  if (mk.welcome.enabled || mk.welcome.leaveEnabled || mk.autoRole.enabled) out.push('<b>Server Members Intent</b> (for welcome, goodbye and auto-role)');
+  const on = k => tokenInfo && tokenInfo.id === mkId ? (tokenInfo.intents[k] ? ' <span class="ok-txt">· on ✓</span>' : ' <span class="bad-txt">· still off</span>') : '';
+  if (mk.autoReplies.length) out.push('<b>Message Content Intent</b> (for auto-replies)' + on('messageContent'));
+  if (mk.welcome.enabled || mk.welcome.leaveEnabled || mk.autoRole.enabled) out.push('<b>Server Members Intent</b> (for welcome, goodbye and auto-role)' + on('members'));
   return out;
 }
 function paintInvite() {
@@ -661,7 +708,7 @@ function paintInvite() {
   box.innerHTML = (url
     ? `<a href="${esc(url)}" target="_blank" rel="noopener">open the invite link to add the bot to your server</a> (it asks only for the permissions your features need)`
     : 'paste the application ID above to get the invite link.')
-    + (intents.length ? `<br>turn these on for the bot in the developer portal (Bot page, "Privileged Gateway Intents"): ${intents.join(' and ')}.` : '');
+    + (intents.length ? `<br>turn these on for the bot in the ${tokenInfo && tokenInfo.id === mkId ? `<a href="${esc(tokenInfo.portal)}" target="_blank" rel="noopener">developer portal</a>` : 'developer portal'} (Bot page, "Privileged Gateway Intents"): ${intents.join(' and ')}.` : '');
 }
 
 function cmdRow(c, i) {
@@ -684,6 +731,11 @@ function ruleRow(r, i) {
 }
 const check = (path, checked, title, sub) => `<label class="mk-check"><input type="checkbox" data-p="${path}" ${checked ? 'checked' : ''}><span>${title}${sub ? `<small>${sub}</small>` : ''}</span></label>`;
 
+function tokenCard(t) {
+  return `<div class="tok-card">${t.avatar ? `<img src="${esc(t.avatar)}" alt="">` : '<span class="material-symbols-rounded">smart_toy</span>'}
+    <span><b>${esc(t.botName)}</b> <span class="ok-txt">· token works ✓</span><br><span class="hint" style="margin:0">application ${esc(t.appId)} · <a href="${esc(t.portal)}" target="_blank" rel="noopener">open its Bot page</a></span></span></div>`;
+}
+
 async function renderMaker() {
   const body = document.getElementById('tabBody');
   const id = openId;
@@ -702,16 +754,23 @@ async function renderMaker() {
   const B = (makerInfo && makerInfo.builtins) || {};
   body.innerHTML = `
     ${data.problem ? `<p class="hint warn">${esc(data.problem)}</p>` : ''}
+    <details class="mk" ${mk.commands.length || mk.autoReplies.length ? '' : 'open'}><summary><span class="material-symbols-rounded" style="font-size:18px;vertical-align:-4px">auto_awesome</span> describe it, epic AI builds it</summary><div class="mk-body">
+      <div class="ai-box">
+        <textarea id="mkAsk" maxlength="1500" placeholder="e.g. a bot for my minecraft server: /ip with the server address play.example.com, /rules with 5 friendly rules, welcome new people, and answer &quot;how do i join&quot; automatically">${esc(mkAsk)}</textarea>
+        <div class="tools" style="margin:0"><button class="btn small primary" id="mkAskGo"><span class="material-symbols-rounded">auto_awesome</span>${mk.commands.length || mk.autoReplies.length ? 'change it' : 'build it'}</button></div>
+      </div>
+      <p class="hint" style="margin-top:0">epic AI fills in the sections below. nothing is saved until you press save, so you can read it over and change anything first. it uses your daily epic AI tokens.</p>
+    </div></details>
     <details class="mk" open><summary>1 · connect it to discord</summary><div class="mk-body">
       <ol class="hint steps">
         <li>open the <a href="https://discord.com/developers/applications" target="_blank" rel="noopener" style="color:var(--md-sys-color-primary)">discord developer portal</a> and press <b>New Application</b>.</li>
-        <li>copy the <b>Application ID</b> (General Information) into the box below.</li>
-        <li>on the <b>Bot</b> page press <b>Reset Token</b>, copy it and paste it below. it is saved write-only, like in the env tab.</li>
+        <li>on the <b>Bot</b> page press <b>Reset Token</b>, copy it and paste it below. we check it with Discord and fill in the application id for you. it is saved write-only, like in the env tab.</li>
         <li>open the invite link below to add the bot to your server, then press start.</li>
       </ol>
-      <div class="field"><label>application id</label><input class="input" data-p="applicationId" placeholder="123456789012345678" value="${esc(mk.applicationId)}" autocomplete="off" inputmode="numeric"></div>
+      <div class="field"><label>application id (filled in from the token)</label><input class="input" data-p="applicationId" placeholder="123456789012345678" value="${esc(mk.applicationId)}" autocomplete="off" inputmode="numeric"></div>
       <div class="field"><label>bot token ${data.hasToken ? '· saved ✓ (paste a new one to replace it)' : '· not saved yet'}</label>
-        <div class="env-add" style="margin:0"><input class="input" id="mkToken" type="password" placeholder="paste the bot token" autocomplete="new-password" style="flex:1 1 200px"><button class="btn small primary" id="mkTokenSave"><span class="material-symbols-rounded">key</span>save token</button></div></div>
+        <div class="env-add" style="margin:0"><input class="input" id="mkToken" type="password" placeholder="paste the bot token" autocomplete="new-password" style="flex:1 1 200px"><button class="btn small primary" id="mkTokenSave"><span class="material-symbols-rounded">key</span>check &amp; save</button></div>
+        <div id="mkTokenInfo">${tokenInfo && tokenInfo.id === id ? tokenCard(tokenInfo) : ''}</div></div>
       <p class="hint invite" id="mkInvite"></p>
     </div></details>
 
@@ -792,14 +851,37 @@ async function renderMaker() {
     ruleList.querySelector('.mk-card:last-child input').focus();
   });
   document.getElementById('mkTokenSave').addEventListener('click', async () => {
-    const input = document.getElementById('mkToken');
+    const input = document.getElementById('mkToken'), btn = document.getElementById('mkTokenSave'), infoBox = document.getElementById('mkTokenInfo');
     if (!input.value.trim()) { input.focus(); return; }
+    btn.disabled = true; infoBox.innerHTML = '<p class="hint">checking with Discord…</p>';
+    const info = await checkDiscordToken(input.value, getCurrentUser());
+    btn.disabled = false;
+    if (!info.ok) { infoBox.innerHTML = `<p class="hint warn">${esc(info.error)}</p>`; return; }
+    tokenInfo = { ...info, id };
+    if (mk.applicationId.trim() !== info.appId) { mk.applicationId = info.appId; mkDirty = true; const f = body.querySelector('[data-p="applicationId"]'); if (f) f.value = info.appId; }
+    infoBox.innerHTML = tokenCard(tokenInfo); paintInvite();
     try {
-      await api(`/bots/${id}/env`, { method: 'PUT', body: { set: { DISCORD_TOKEN: input.value.trim() } } });
+      await api(`/bots/${id}/env`, { method: 'PUT', body: { set: { DISCORD_TOKEN: input.value.trim().replace(/^Bot\s+/i, '') } } });
       input.value = '';
-      await refresh();
-      mkSay('token saved. restart the bot to use it.');
+      if (mkDirty) await save(false); else await refresh();
+      mkSay(`token saved for ${info.botName}.` + (bots.find(b => b.id === id)?.status === 'running' ? ' restart the bot to use it.' : ' add it to your server with the invite link, then press start.'));
     } catch (e) { oeAlert(e.message); }
+  });
+  document.getElementById('mkAsk').addEventListener('input', e => { mkAsk = e.target.value; });
+  document.getElementById('mkAskGo').addEventListener('click', async () => {
+    const want = mkAsk.trim();
+    if (!want) { document.getElementById('mkAsk').focus(); return; }
+    const btn = document.getElementById('mkAskGo');
+    btn.disabled = true; btn.innerHTML = '<span class="material-symbols-rounded">hourglass_top</span>building…';
+    aiBusy = true;
+    try {
+      const out = await buildMakerConfig(getCurrentUser(), want, mk);
+      if (openId !== id) return;
+      mk = out.config; mkDirty = true; mkAsk = '';
+      mkSay(out.summary + ' read it over below, then press save (or save & start).');
+      renderMaker();
+    } catch (e) { mkSay(''); oeAlert(e.message); btn.disabled = false; btn.innerHTML = '<span class="material-symbols-rounded">auto_awesome</span>try again'; }
+    finally { aiBusy = false; }
   });
   const save = async run => {
     const msg = document.getElementById('mkMsg');
@@ -926,7 +1008,7 @@ onAccountChange(user => {
   // Light refresh so status/uptime stay current; skipped while typing in an
   // editor or env field so nothing gets wiped mid-edit.
   pollTimer = setInterval(() => {
-    if (document.hidden || editing) return;
+    if (document.hidden || editing || aiBusy) return;
     const a = document.activeElement;
     if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT')) return;
     refresh();

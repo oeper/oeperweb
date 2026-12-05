@@ -1509,6 +1509,24 @@ async function moderateImage(env, dataUrl) {
 const transcribeHits = new Map(); // email -> timestamps
 // oneLang "Websites": the browser can't fetch other sites (CORS), so the Worker reads the page for a signed-in person.
 const readPageHits = new Map();
+// Bot hosting's token check (dbhosting.html): asks Discord which application a bot token belongs to. The page tries Discord
+// directly first; this is the fallback for browsers where that is blocked. The token is used for this one call and never kept.
+const discordCheckHits = new Map();
+async function handleDiscordCheck(request, env) {
+  const user = await userFromRequest(request, env);
+  if (!user) return json({ error: 'Sign in first.' }, 401, request);
+  const now = Date.now(), hits = (discordCheckHits.get(user.email) || []).filter(t => now - t < 3600000);
+  if (hits.length >= 30) return json({ error: 'Too many token checks this hour. Try again later.' }, 429, request);
+  hits.push(now); discordCheckHits.set(user.email, hits);
+  let body; try { body = await request.json(); } catch { return json({ error: 'Invalid request.' }, 400, request); }
+  const token = String((body && body.token) || '').trim();
+  if (!/^[\w-]{20,}\.[\w-]{4,}\.[\w-]{20,}$/.test(token)) return json({ status: 400 }, 200, request);
+  const res = await fetch('https://discord.com/api/v10/applications/@me', { headers: { Authorization: 'Bot ' + token, 'User-Agent': 'DiscordBot (https://oeper.dev, 1.0)' } });
+  if (!res.ok) return json({ status: res.status }, 200, request);
+  const a = await res.json();
+  return json({ status: 200, app: { id: a.id, name: a.name, flags: a.flags, bot: a.bot ? { id: a.bot.id, username: a.bot.username, avatar: a.bot.avatar } : null } }, 200, request);
+}
+
 async function handleReadPage(request, env) {
   const user = await userFromRequest(request, env);
   if (!user) return json({ error: 'Sign in to your oeper.dev account to translate websites.' }, 401, request);
@@ -1637,6 +1655,7 @@ export default {
 
     if (url.pathname === '/api/transcribe' && request.method === 'POST') return handleTranscribe(request, env);
     if (url.pathname === '/api/readpage' && request.method === 'POST') return handleReadPage(request, env);
+    if (url.pathname === '/api/discord/app' && request.method === 'POST') return handleDiscordCheck(request, env);
 
     if (url.pathname === '/api/chat' && request.method === 'POST') {
       return handleChat(request, env);
