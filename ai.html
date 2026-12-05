@@ -1396,11 +1396,20 @@ function openShareModal(chat, from, to) {
   const whole = from == null, key = whole ? chat.id : null;
   let id = key ? shelf.shares[key] || null : null;
   const ov = document.createElement('div'); ov.className = 'memory-overlay';
-  ov.innerHTML = '<div class="memory-box" style="width:min(460px,100%)"><div class="memory-box-header"><h3><span class="material-symbols-rounded">ios_share</span><span data-h></span></h3><button type="button" class="header-icon-btn" data-x title="close"><span class="material-symbols-rounded">close</span></button></div><div class="memory-box-hint" data-hint style="margin-top:0"></div><div data-body></div></div>';
+  ov.innerHTML = '<div class="memory-box" style="width:min(460px,100%)"><div class="memory-box-header"><h3><span class="material-symbols-rounded">ios_share</span><span data-h></span></h3><button type="button" class="header-icon-btn" data-x title="close"><span class="material-symbols-rounded">close</span></button></div><div class="memory-box-hint" data-hint style="margin-top:0"></div><label class="share-earlier" data-earlier style="display:none;align-items:center;gap:8px;margin:0 0 12px;cursor:pointer;font-size:14px"><input type="checkbox"> include previous messages</label><div data-body></div></div>';
   ov.querySelector('[data-h]').textContent = whole ? 'share conversation' : 'share this answer';
-  ov.querySelector('[data-hint]').textContent = whole
+  // one answer: optionally with everything said before it, so the reader sees what it is answering
+  let earlier = false;
+  const hint = () => { ov.querySelector('[data-hint]').textContent = whole
     ? 'anyone with the link can read this conversation as it is now (including pictures), but not change it. messages you send later stay private until you update the link.'
-    : 'anyone with the link can read this answer and the question before it, but not change it.';
+    : earlier ? 'anyone with the link can read the conversation up to and including this answer, but not change it.'
+    : 'anyone with the link can read this answer and the question before it, but not change it.'; };
+  hint();
+  const earlierBox = ov.querySelector('[data-earlier]');
+  if (!whole && from > 0) {
+    earlierBox.style.display = 'flex';
+    earlierBox.querySelector('input').addEventListener('change', e => { earlier = e.target.checked; hint(); make(!!id); });
+  }
   const body = ov.querySelector('[data-body]');
   const close = () => { ov.classList.remove('open'); setTimeout(() => ov.remove(), 200); };
   ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-x]')) close(); });
@@ -1417,11 +1426,11 @@ function openShareModal(chat, from, to) {
   async function make(update) {
     say(update ? 'updating the link…' : 'making the link…');
     try {
-      const msgs = await shareMessages(chat, whole ? 0 : from, whole ? undefined : to);
+      const msgs = await shareMessages(chat, whole || earlier ? 0 : from, whole ? undefined : to);
       const firstQ = (msgs.find(m => m.role === 'user') || {}).text || '';
       const r = await workerCall('POST', '/api/share', { id: update ? id : undefined, title: whole ? chat.title : (firstQ.slice(0, 80) || chat.title), messages: msgs, app: 'web' });
       id = r.id; if (key) { shelf.shares[key] = id; saveShelf(); }
-      paintLink(update ? 'the link now shows the conversation as it is.' : 'copy it and send it to anyone.');
+      paintLink(update && whole ? 'the link now shows the conversation as it is.' : update ? 'the link is updated.' : 'copy it and send it to anyone.');
     } catch (e) { say(e.message || 'could not make the link.', true); body.insertAdjacentHTML('beforeend', '<div class="memory-file-bar" style="margin-top:12px;justify-content:center"><button type="button" class="memory-btn primary" data-act="make">try again</button></div>'); }
   }
   body.addEventListener('click', async e => {

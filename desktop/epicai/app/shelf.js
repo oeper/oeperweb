@@ -143,10 +143,19 @@ export function openShare(chat, from, to) {
   if (!chat.messages.length) { host.toast('Send a message first, then there is something to share.'); return; }
   const whole = from == null, key = whole ? chat.id : null;
   let id = key ? shelf.shares[key] || null : null;
-  const d = host.dialog(`<h2>${whole ? 'Share conversation' : 'Share this answer'}</h2><div class="sub">${whole
-    ? 'Anyone with the link can read this conversation as it is now (including pictures), but not change it. Messages you send later stay private until you update the link.'
-    : 'Anyone with the link can read this answer and the question before it, but not change it.'}</div><div id="shBody"></div><div class="actions"><button class="btn ghost" data-close>Close</button></div>`);
+  const d = host.dialog(`<h2>${whole ? 'Share conversation' : 'Share this answer'}</h2><div class="sub" id="shHint"></div><label id="shEarlier" style="display:none;align-items:center;gap:8px;margin:0 0 12px;cursor:pointer"><input type="checkbox"> Include previous messages</label><div id="shBody"></div><div class="actions"><button class="btn ghost" data-close>Close</button></div>`);
   const body = d.root.querySelector('#shBody');
+  // one answer: optionally with everything said before it, so the reader sees what it is answering
+  let earlier = false;
+  const hint = () => { d.root.querySelector('#shHint').textContent = whole
+    ? 'Anyone with the link can read this conversation as it is now (including pictures), but not change it. Messages you send later stay private until you update the link.'
+    : earlier ? 'Anyone with the link can read the conversation up to and including this answer, but not change it.'
+    : 'Anyone with the link can read this answer and the question before it, but not change it.'; };
+  hint();
+  if (!whole && from > 0) {
+    const box = d.root.querySelector('#shEarlier'); box.style.display = 'flex';
+    box.querySelector('input').addEventListener('change', e => { earlier = e.target.checked; hint(); make(!!id); });
+  }
   const say = (t, err) => { body.innerHTML = '<div class="sub"></div>'; const x = body.firstChild; x.textContent = t; if (err) x.style.color = 'var(--error)'; };
   const paintNone = () => { body.innerHTML = '<div class="sub">This is not shared right now.</div><div class="actions" style="margin-top:0"><button class="btn" data-act="make">Create link</button></div>'; };
   const paintLink = note => {
@@ -157,11 +166,11 @@ export function openShare(chat, from, to) {
   async function make(update) {
     say(update ? 'Updating the link…' : 'Making the link…');
     try {
-      const msgs = await shareMessages(chat, whole ? 0 : from, whole ? undefined : to);
+      const msgs = await shareMessages(chat, whole || earlier ? 0 : from, whole ? undefined : to);
       const firstQ = (msgs.find(m => m.role === 'user') || {}).text || '';
       const r = await api.workerCall('POST', '/api/share', { id: update ? id : undefined, title: whole ? chat.title : (firstQ.slice(0, 80) || chat.title), messages: msgs, app: 'desktop' });
       id = r.id; if (key) { shelf.shares[key] = id; saveShelf(); }
-      paintLink(update ? 'The link now shows the conversation as it is.' : 'Copy it and send it to anyone.');
+      paintLink(update && whole ? 'The link now shows the conversation as it is.' : update ? 'The link is updated.' : 'Copy it and send it to anyone.');
     } catch (e) { say(e.message || 'Could not make the link.', true); body.insertAdjacentHTML('beforeend', '<div class="actions" style="margin-top:0"><button class="btn" data-act="make">Try again</button></div>'); }
   }
   body.addEventListener('click', async e => {
