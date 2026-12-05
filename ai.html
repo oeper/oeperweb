@@ -661,7 +661,8 @@
 import { db, SERVER_ENDPOINT, getCurrentUser, onAccountChange, ensureProfileLoaded, getProfile, handleOf, sendNotification, signIn } from './shared/account.js?v=43';
 import { showStorageNotice } from './shared/topnav.js?v=53';
 import { createDropdown } from './shared/dropdown.js?v=3';
-import { slashExpand, slashSuggest } from './shared/ai-slash.js?v=3';
+import { slashExpand, slashSuggest } from './shared/ai-slash.js?v=4';
+import { runResearch } from './shared/ai-research.js?v=1';
 import { mountInbox } from './shared/ai-inbox.js?v=1';
 import { applySection, profilePrompt, PROFILE_MAX, GET_TO_KNOW, factKey, factTimeline, factAge } from './shared/ai-memory.js?v=2';
 import { recallPrompt } from './shared/ai-recall.js?v=1';
@@ -2171,7 +2172,8 @@ let controller = null;
 async function sendMessage() {
   let text = inputEl.value.trim();
   if ((!text && !pendingImageFile && !pendingDoc) || controller) return;
-  { const sl = slashExpand(text); if (sl && sl.kind === 'local') { inputEl.value = ''; autoGrow(); oeAlert(sl.message); return; } if (sl && sl.kind === 'send') text = sl.text; }
+  let researchTopic = null;   // /research <topic>: deep research instead of a normal answer
+  { const sl = slashExpand(text); if (sl && sl.kind === 'local') { inputEl.value = ''; autoGrow(); oeAlert(sl.message); return; } if (sl && sl.kind === 'send') text = sl.text; if (sl && sl.kind === 'research') { researchTopic = sl.topic; text = '/research ' + sl.topic; } }
   const attachedDoc = pendingDoc;
   pendingDoc = null;
   docChip.style.display = 'none';
@@ -2231,7 +2233,7 @@ async function sendMessage() {
     saveChats();
 
     const lenBeforeReply = chat.messages.length;
-    await sendToModel(chat);
+    if (researchTopic) await sendResearch(chat, researchTopic); else await sendToModel(chat);
     // Normalizes the live-streamed bubbles into indexed re-renders so this
     // exchange's messages get edit/regenerate controls too, not just ones
     // loaded from history. Safe here specifically because it's after the
@@ -2244,6 +2246,40 @@ async function sendMessage() {
     if (chat.messages.length > lenBeforeReply) renderChatFromHistory();
   } finally {
     setSending(false);
+  }
+}
+
+// Deep research (oeper+ / owners): plan, read many pages, write a cited report. The steps run in shared/ai-research.js; this shows the progress and saves the report as a normal reply.
+async function sendResearch(chat, topic) {
+  const bubble = addMessageEl('assistant', '');
+  bubble.classList.add('thinking');
+  controller = new AbortController();
+  const show = md => { bubble.classList.remove('thinking'); renderAssistantContent(bubble, '', md, false); scheduleScroll(); };
+  let plan = null, report = '';
+  const prior = chat.messages.slice(-3, -1).map(m => (m.role === 'user' ? 'Person: ' : 'epic AI: ') + String(m.content || '').slice(0, 500)).join('\n');
+  try {
+    const me = getCurrentUser();
+    if (!me) { bubble.classList.remove('thinking'); bubble.textContent = 'Deep research is part of oeper+. Sign in with an oeper+ account to use it.'; bubble.classList.add('error'); return; }
+    const out = await runResearch({
+      base: AI_ENDPOINT, token: await me.getIdToken(), question: topic, context: prior, model: modelDropdown.getValue() || undefined, signal: controller.signal,
+      onPlan: p => { plan = p; show(`**Researching: ${p.title}**\n\n` + p.steps.map(s => '- ' + s.question).join('\n') + '\n\n*Searching…*'); },
+      onProgress: p => {
+        if (!plan) return;
+        const line = p.phase === 'write' ? `*Read ${p.sources} sources. Writing the report…*` : p.phase === 'refine' ? '*Checking for gaps…*' : `*Searching and reading: ${Math.min(p.done + 1, p.total)} of ${p.total} searches, ${p.sources} pages so far…*`;
+        if (!report) show(`**Researching: ${plan.title}**\n\n` + plan.steps.map(s => '- ' + s.question).join('\n') + '\n\n' + line);
+      },
+      onReport: t => { report = t; const gap = Math.min(600, 100 + Math.floor(t.length / 150)); const now = Date.now(); if (now - (sendResearch.last || 0) >= gap) { sendResearch.last = now; show(t); } },
+    });
+    renderAssistantContent(bubble, '', out.report, true); scheduleScroll();
+    chat.messages.push({ role: 'assistant', content: out.report });
+    chat.updatedAt = Date.now();
+    saveChats(); renderChatsList();
+  } catch (err) {
+    bubble.classList.remove('thinking');
+    if (err.name === 'AbortError') { if (!report) bubble.textContent = '(stopped)'; else { renderAssistantContent(bubble, '', report, true); } }
+    else { bubble.textContent = err.plus ? 'Deep research is part of oeper+.' : (err.message || 'Deep research failed.'); bubble.classList.add('error'); }
+  } finally {
+    controller = null;
   }
 }
 

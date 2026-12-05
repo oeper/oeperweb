@@ -362,6 +362,8 @@ export class Ledger extends DurableObject {
     if (dead.length) await this.ctx.storage.delete(dead.slice(0, 120));
     const oldImg = [...(await this.ctx.storage.list({ prefix: 'img:' })).keys()].filter(k => !k.startsWith('img:' + day + ':'));
     if (oldImg.length) await this.ctx.storage.delete(oldImg.slice(0, 120));
+    const oldRes = [...(await this.ctx.storage.list({ prefix: 'res:' })).keys()].filter(k => !k.startsWith('res:' + day + ':'));
+    if (oldRes.length) await this.ctx.storage.delete(oldRes.slice(0, 120));
     if (prev) await this.ctx.storage.delete(['pool:' + prev, 'imgpool:' + prev, 'imgprem:' + prev]);
     await this.ctx.storage.put('meta:day', day);
   }
@@ -419,6 +421,17 @@ export class Ledger extends DurableObject {
     stat[who] = (stat[who] || 0) + 1;
     stat.tokensIn = (stat.tokensIn || 0) + inTokens; stat.tokensOut = (stat.tokensOut || 0) + outTokens; stat.neurons = (stat.neurons || 0) + neurons;
     await this.ctx.storage.put('stat:' + day, stat);
+  }
+
+  /** Deep research: counts one run for today (the plan step) unless the person has used all `max` of them. */
+  async researchRun(who, max) {
+    const now = Date.now(), day = dayOf(now);
+    await this.#rollDay(day);
+    const key = 'res:' + day + ':' + String(who || '').toLowerCase();
+    const n = (await this.ctx.storage.get(key)) || 0;
+    if (max > 0 && n >= max) return { ok: false, used: n, limit: max, resetsAt: nextMidnight(now) };
+    await this.ctx.storage.put(key, n + 1);
+    return { ok: true, used: n + 1, limit: max, resetsAt: nextMidnight(now) };
   }
 
   // ── pictures ──

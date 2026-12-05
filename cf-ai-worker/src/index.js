@@ -9,6 +9,7 @@ import { cleanApp, cleanUrl, fetchManifest, applyManifests } from './epicenter.j
 import { handleSearver } from './searver.js';
 import { handleSearch } from './search.js';
 import { handleJeebot } from './jeebot.js';
+import { handleResearch } from './research.js';
 import { GOOGLE_TOOLS, googleToolStatus, runGoogleTool, googleConfigured, googleStartUrl, googleCallback, googleStatus, googleDisconnect } from './google.js';
 export { Ledger };
 
@@ -1655,6 +1656,7 @@ export default {
 
     if (url.pathname === '/api/transcribe' && request.method === 'POST') return handleTranscribe(request, env);
     if (url.pathname === '/api/readpage' && request.method === 'POST') return handleReadPage(request, env);
+    if (url.pathname === '/api/research' && request.method === 'POST') return handleResearch(request, env, { userFromRequest, ownerUnlimited, ledgerOf, searchWeb, readWebpage, streamRound: streamOneRound, json, corsHeaders, limitMessage, pickModel, MODELS, DEFAULT_MODEL, regionOf, estimateInputTokens, CHARS_PER_TOKEN });
     if (url.pathname === '/api/discord/app' && request.method === 'POST') return handleDiscordCheck(request, env);
 
     if (url.pathname === '/api/chat' && request.method === 'POST') {
