@@ -33,11 +33,11 @@ export async function googleStatus() {
 export const googleConnectUrl = async () => (await googleCall('/api/google/connect', 'POST')).url;
 export async function googleDisconnect() { await googleCall('/api/google/disconnect', 'POST'); try { localStorage.setItem('epic-google', '0'); } catch {} }
 
-export async function streamChat({ messages, signal, quiet, model, mode, onDelta, onEvent, onActivity }) {
+export async function streamChat({ messages, signal, quiet, model, mode, clientTools, onDelta, onEvent, onActivity }) {
   const res = await fetch(AI + '/api/chat', {
     method: 'POST', signal,
     headers: await authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ app: 'epicai', messages, quiet: quiet ? true : undefined, model: quiet ? undefined : (model || undefined), mode: quiet ? undefined : (mode || undefined), imageTools: quiet ? undefined : true, googleTools: !quiet && googleOn() ? true : undefined }),
+    body: JSON.stringify({ app: 'epicai', messages, quiet: quiet ? true : undefined, model: quiet ? undefined : (model || undefined), mode: quiet ? undefined : (mode || undefined), imageTools: quiet ? undefined : true, googleTools: !quiet && googleOn() ? true : undefined, clientTools: !quiet && clientTools && clientTools.length ? clientTools : undefined }),
   });
   if (!res.ok || !res.body) {
     let msg = `Server error (${res.status})`;
@@ -59,7 +59,7 @@ export async function streamChat({ messages, signal, quiet, model, mode, onDelta
       if (!payload || payload === '[DONE]') continue;
       let j; try { j = JSON.parse(payload); } catch { continue; }
       if (j.meta) { meta = j.meta; continue; }
-      if (j.remember || j.updateMemory || j.forget || j.setFollow || j.image || j.profile || j.model) { if (onEvent) onEvent(j); continue; }
+      if (j.remember || j.updateMemory || j.forget || j.setFollow || j.image || j.profile || j.model || j.clientCalls || j.status) { if (onEvent) onEvent(j); continue; }
       const d = (j.choices && j.choices[0] && j.choices[0].delta) || {};
       if (d.reasoning_content) reasoning += d.reasoning_content;
       if (d.content) content += d.content;

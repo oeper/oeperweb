@@ -55,6 +55,8 @@ export async function toWireMessages(msgs, { summary, selfContext, memoryFacts, 
     if (!url && m.imageUrl) { try { url = await urlToDataUrl(m.imageUrl); } catch { url = m.imageUrl; } }
     if (url) return { role: m.role, content: [{ type: 'text', text: shortenForWire(m.content || '') }, { type: 'image_url', image_url: { url } }] };
     if (m.images && m.images.length) return { role: m.role, content: shortenForWire((m.content || '') + '\n[you drew ' + m.images.length + ' picture' + (m.images.length > 1 ? 's' : '') + ' here: ' + m.images.map(p => '"' + String(p.prompt || '').slice(0, 200) + '"').join(' ; ') + ']') };
+    // a reply that used tools on this computer: a short note of what it did, so later turns know
+    if (m.steps && m.steps.length) { const did = m.steps.filter(x => x.t === 'tool' && x.card).map(x => x.card.label + (x.card.detail ? ' (' + x.card.detail + ')' : '')).join('; ').slice(0, 700); return { role: m.role, content: shortenForWire((m.content || '') + (did ? '\n[what you did with tools: ' + did + ']' : '')) }; }
     return { role: m.role, content: shortenForWire(m.content) };
   }));
   let system = SYSTEM_PROMPT + '\n\n' + DIAGRAM_PROMPT + '\n\n' + ACTIVITY_PROMPT;
@@ -67,6 +69,7 @@ export async function toWireMessages(msgs, { summary, selfContext, memoryFacts, 
   if (selfContext) system += profilePrompt(memoryProfile, memoryLearn !== false);   // only signed-in people have selfContext
   // other chats on this computer that match what was just asked (same "let epic AI learn about me" switch)
   if (chats && memoryLearn !== false) { const ask = [...msgs].reverse().find(m => m.role === 'user'); try { system += recallPrompt(chats, curId, String((ask && ask.content) || '').slice(0, 600)); } catch {} }
-  if (extra) system += `\n\n${extra}`;
+  // the worker takes a system message of up to 16000 characters: the extra (session, tools, project) wins over the long tail of memory
+  if (extra) { const room = 15800 - extra.length - 2; if (system.length > room) system = system.slice(0, Math.max(4000, room - 12)) + '\n[…]'; system += `\n\n${extra}`; }
   return [{ role: 'system', content: system }, ...wire];
 }

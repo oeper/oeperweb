@@ -11,6 +11,17 @@ import { applySection, PROFILE_MAX, GET_TO_KNOW, factTimeline, factAge } from '.
 import * as sh from './shelf.js';
 import { slashExpand, slashSuggest } from './ai-slash.js';
 import { mountInbox } from './ai-inbox.js';
+// the Claude-style parts (desktop only): side panes, projects, tools on this computer, plugins, pages
+import * as desk from './desk.js';
+import * as layout from './layout.js';
+import './pane-tasks.js';
+import './pane-terminal.js';
+import './pane-changes.js';
+import './pane-browser.js';
+import './pane-files.js';
+import * as agent from './agent.js';
+import * as plugins from './plugins.js';
+import { showPage, closePage, pageOpen, openSearch } from './pages.js';
 
 const D = window.epicDesktop;
 const $ = id => document.getElementById(id);
@@ -54,16 +65,24 @@ sh.init({
   dialog: html => dialog(html), toast, user: () => user, picGet: id => PicStore.get(id), copy: copyToClipboard,
   openExternal: url => D.openExternal(url), onChange: () => renderList(),
 });
+Object.assign(desk.host, {
+  cur, chats: () => chats, save, toast, dialog: html => dialog(html), user: () => user, call: api.call,
+  openChat: id => openChatById(id), newChat: pid => newChat(pid), renderList: () => renderList(), attachProject: pid => attachProject(pid),
+  insertText: t => { const i = $('input'); i.value = (i.value && !/\s$/.test(i.value) ? i.value + ' ' : i.value) + t; autoGrow(); i.focus(); },
+  // a card needs the person's OK while they are in another window
+  attention: () => { if (!document.hasFocus()) { try { const n = new Notification('epic AI needs your OK', { body: 'It wants to change a file or run a command.' }); n.onclick = () => D.focus(); } catch {} } },
+});
 
 // ── theme and window chrome ──
 function applyTheme() {
   const dark = settings.theme === 'dark' || (settings.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   D.setTheme(settings.theme);
-  requestAnimationFrame(() => { const cs = getComputedStyle(document.documentElement); D.chromeColors(cs.getPropertyValue('--bg').trim(), cs.getPropertyValue('--text').trim()); });
+  requestAnimationFrame(() => { const cs = getComputedStyle(document.documentElement); D.chromeColors(cs.getPropertyValue('--bg').trim(), cs.getPropertyValue('--text').trim()); desk.emit('theme'); });
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => settings.theme === 'system' && applyTheme());
 document.body.classList.add(D.platform === 'darwin' ? 'mac' : D.platform === 'win32' ? 'win' : 'other');
+if (!desk.native) document.body.classList.add('no-desk');
 if (innerWidth < 760) document.body.classList.add('side-closed');
 
 // ── markdown rendering of an answer into a bubble ──
@@ -162,7 +181,15 @@ async function fillPic(slot, p) {
 function assistantEl(m, i, last) {
   const wrap = el('div', 'msg assistant', `<div class="mark">${MARK}</div><div class="col"><div class="bubble"></div></div>`);
   const bubble = wrap.querySelector('.bubble');
-  if (m.error) { bubble.classList.add('error'); bubble.textContent = m.content; } else if (m.content) renderAnswer(bubble, '', m.content || '', true); else bubble.remove();
+  if (m.steps && m.steps.length && !m.error) {
+    // a reply that used tools: its text and its tool steps in the order they happened
+    bubble.remove();
+    const col = wrap.querySelector('.col');
+    for (const st of m.steps) {
+      if (st.t === 'text') { const b = el('div', 'bubble'); renderAnswer(b, '', st.text || '', true); col.appendChild(b); }
+      else if (st.card) col.appendChild(agent.cardEl(st.card));
+    }
+  } else if (m.error) { bubble.classList.add('error'); bubble.textContent = m.content; } else if (m.content) renderAnswer(bubble, '', m.content || '', true); else bubble.remove();
   for (const p of (m.images || [])) { const slot = el('div'); wrap.querySelector('.col').appendChild(slot); fillPic(slot, p); }
   const btns = [['content_copy', 'Copy', () => copyToClipboard(m.content || '').then(() => toast('Copied'))]];
   if (!m.error && m.content) {
@@ -195,11 +222,14 @@ function rate(m, v) {
   if (m.rating === 1) api.sendRating(info.version);
 }
 
+let shownChat = null;
 function renderChat(keepScroll) {
   const was = scroller.scrollTop;
   const box = $('messages'); box.innerHTML = '';
   const c = cur();
-  $('title').textContent = c && c.messages.length ? c.title : 'New chat';
+  if (!pageOpen()) $('title').textContent = c && c.messages.length ? c.title : 'New chat';
+  renderChips();
+  if (curId !== shownChat) { shownChat = curId; desk.emit('chat'); }
   if (!c || !c.messages.length) {
     const w = el('div', 'hello-wrap', '<div class="hello">Hello</div><div class="hello-sub">How can I help you today?</div><div class="chips"></div>');
     const chips = w.querySelector('.chips');
@@ -239,14 +269,23 @@ async function send(opts = {}) {
   const input = $('input');
   let text = input.value.trim();
   if (!text && !pending.image && !pending.doc && !pending.shot) return;
+  // a plugin's slash command: what it says goes along as an attached document, the bubble shows what was typed
+  let pluginCmd = false;
+  if (desk.native && text.startsWith('/') && !pending.doc) {
+    try {
+      const pr = desk.chatProject(cur()); const pc = await plugins.expandCommand(text, pr && pr.folder);
+      if (pc) { pluginCmd = true; pending.doc = { title: text.split(/\s/)[0] + ' command', text: pc.slice(0, 36000) }; }
+    } catch (err) { toast('That command could not be read: ' + err.message); return; }
+  }
   // slash commands (/summarize, /quiz, your own ...): expand into a prompt, or answer right here for /cmd
-  const sl = slashExpand(text);
+  const sl = pluginCmd ? null : slashExpand(text);
   if (sl && sl.kind === 'local') { input.value = ''; autoGrow(); hideSlash(); const d = dialog(`<h2>Commands</h2><div class="slash-help"></div><div class="actions"><button class="btn" data-close>OK</button></div>`); d.root.querySelector('.slash-help').textContent = sl.message; return; }
   let researchTopic = null;   // /research <topic>: deep research (oeper+) instead of a normal answer
   if (sl && sl.kind === 'research') { researchTopic = sl.topic; text = '/research ' + sl.topic; } else if (sl) text = sl.text;
   hideSlash();
   const doc = pending.doc, image = pending.image, shot = pending.shot;
   if (doc) text = (text || 'Summarize this document.') + `\n\n<<one:${doc.title.replace(/[<>\n]/g, ' ')}>>\n${doc.text}\n<</one>>`;
+  closePage();
   if (shot && !text) text = 'What is on my screen?';
   pending.image = pending.doc = pending.shot = null; renderAttachments();
   input.value = ''; autoGrow();
@@ -302,13 +341,15 @@ const sessionNote = () => `[Session: you are the epic AI desktop app on the pers
 
 async function sendToModel(c, { retried = false } = {}) {
   controller = new AbortController(); setSending(true); following = true;
+  const signal = controller.signal;
   const lastUser = [...c.messages].reverse().find(m => m.role === 'user');
   const canLook = settings.screen !== 'off' && !retried && lastUser && !shots.has(lastUser) && !lastUser.imageUrl;
   const box = $('messages');
   const wrap = el('div', 'msg assistant', `<div class="mark">${MARK}</div><div class="col"><div class="status"></div><div class="bubble thinking"></div></div>`);
-  const bubble = wrap.querySelector('.bubble'), statusEl = wrap.querySelector('.status');
+  const col = wrap.querySelector('.col'), statusEl = wrap.querySelector('.status');
+  let bubble = wrap.querySelector('.bubble');
   box.appendChild(wrap); follow();
-  let reasoning = '', content = '', timedOut = false, lastActivity = Date.now(), lastPaint = 0, paintTimer = null, sawText = false;
+  let reasoning = '', content = '', timedOut = false, lastActivity = Date.now(), lastPaint = 0, paintTimer = null, sawText = false, busyWithTools = false;
   const asksScreen = t => canLook && t.trim() && ('<<screen>>'.startsWith(t.trim()) || t.trim().startsWith('<<screen>>'));
   const paint = () => {
     paintTimer = null; lastPaint = Date.now();
@@ -316,46 +357,85 @@ async function sendToModel(c, { retried = false } = {}) {
     statusEl.textContent = '';
     renderAnswer(bubble, reasoning, content); follow();
   };
-  const watchdog = setInterval(() => { if (Date.now() - lastActivity > 45000) { timedOut = true; controller.abort(); } }, 5000);
-  let answer = '', failed = false, answeredBy = null;
-  const pics = [];
+  // a stalled connection gives up after 45 s; waiting for the person's OK or for a command is not a stall
+  const watchdog = setInterval(() => { if (busyWithTools) lastActivity = Date.now(); else if (Date.now() - lastActivity > 45000) { timedOut = true; controller.abort(); } }, 5000);
+  let answer = '', failed = false, answeredBy = null, rounds = 0;
+  const pics = [], steps = [];   // steps: { t: 'text', text } | { t: 'tool', card } in the order they happened
+  // epic AI's tools on this computer (files of the chat's project, commands, the Browser pane, plugins); the worker hands calls back to us
+  const tools = desk.native ? agent.toolsFor(c) : [];
+  const turn = [];             // this turn's tool calls and results, sent along on every continuation
   try {
     const compact = await compactChat(c, () => save());
-    const extra = sessionNote() + (canLook ? ' ' + SCREEN_HINT : '');
+    const extra = sessionNote() + (canLook ? ' ' + SCREEN_HINT : '') + (tools.length ? '\n\n' + agent.agentPrompt(c) : '');
     const wire = await toWireMessages(compact.msgs, { summary: compact.summary, selfContext, memoryFacts: memory, memoryProfile: memProfile, memoryLearn: memLearn, extra, shots, chats, curId });
-    await api.streamChat({
-      messages: wire, signal: controller.signal, model: settings.model, mode: settings.mode,
-      onActivity: () => { lastActivity = Date.now(); },
-      onEvent: j => {
-        if (j.model) { answeredBy = j.model; }
-        else if (j.profile) { if (memLearn) { const next = applySection(memProfile, j.profile.section, j.profile.text); if (next !== memProfile) { memProfile = next; acct.saveProfile(next).catch(() => {}); if (memoryListener) memoryListener(); } } }
-        else if (j.remember) { if (memLearn) acct.rememberFact(j.remember); }
-        else if (j.updateMemory) { if (memLearn) acct.updateFact(j.updateMemory.old, j.updateMemory.new); }
-        else if (j.forget) acct.forgetFact(j.forget);
-        else if (j.setFollow) acct.setFollow(j.setFollow.handle, j.setFollow.follow);
-        else if (j.image) {
-          const im = j.image, id = 'pic_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-          const note = { id, w: im.w || 0, h: im.h || 0, best: !!im.best, prompt: String(im.prompt || '').slice(0, 400) };
-          pics.push(note);
-          PicStore.put({ id, mime: im.mime, data: im.data, w: note.w, h: note.h, best: note.best, prompt: note.prompt });
-          bubble.classList.remove('thinking'); sawText = true;
-          wrap.querySelector('.col').appendChild(picNode(note, { mime: im.mime, data: im.data })); follow();
-        }
-      },
-      onDelta: (cn, rs) => {
-        content = cn; reasoning = rs;
-        if (!sawText) { sawText = true; bubble.classList.remove('thinking'); }
-        const gap = Math.min(600, 100 + Math.floor((rs.length + cn.length) / 150));
-        const wait = gap - (Date.now() - lastPaint);
-        if (wait <= 0) paint(); else if (!paintTimer) paintTimer = setTimeout(paint, wait);
-      },
-    });
-    if (paintTimer) { clearTimeout(paintTimer); paintTimer = null; }
-    bubble.classList.remove('thinking');
-    answer = splitThinking(reasoning, content, true).answer;
-    if (!(canLook && answer.trim().startsWith('<<screen>>'))) { statusEl.textContent = ''; if (content || reasoning) renderAnswer(bubble, reasoning, content, true); }
+    for (;;) {
+      let handoff = null;
+      content = ''; reasoning = ''; sawText = false;
+      await api.streamChat({
+        messages: [...wire, ...turn], signal, model: settings.model, mode: settings.mode, clientTools: tools,
+        onActivity: () => { lastActivity = Date.now(); },
+        onEvent: j => {
+          if (j.clientCalls) { handoff = j.clientCalls; return; }
+          if (j.status) { if (!sawText) statusEl.textContent = j.status; return; }
+          if (j.model) { answeredBy = j.model; }
+          else if (j.profile) { if (memLearn) { const next = applySection(memProfile, j.profile.section, j.profile.text); if (next !== memProfile) { memProfile = next; acct.saveProfile(next).catch(() => {}); if (memoryListener) memoryListener(); } } }
+          else if (j.remember) { if (memLearn) acct.rememberFact(j.remember); }
+          else if (j.updateMemory) { if (memLearn) acct.updateFact(j.updateMemory.old, j.updateMemory.new); }
+          else if (j.forget) acct.forgetFact(j.forget);
+          else if (j.setFollow) acct.setFollow(j.setFollow.handle, j.setFollow.follow);
+          else if (j.image) {
+            const im = j.image, id = 'pic_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+            const note = { id, w: im.w || 0, h: im.h || 0, best: !!im.best, prompt: String(im.prompt || '').slice(0, 400) };
+            pics.push(note);
+            PicStore.put({ id, mime: im.mime, data: im.data, w: note.w, h: note.h, best: note.best, prompt: note.prompt });
+            bubble.classList.remove('thinking'); sawText = true;
+            col.appendChild(picNode(note, { mime: im.mime, data: im.data })); follow();
+          }
+        },
+        onDelta: (cn, rs) => {
+          content = cn; reasoning = rs;
+          if (!sawText) { sawText = true; bubble.classList.remove('thinking'); statusEl.textContent = ''; }
+          const gap = Math.min(600, 100 + Math.floor((rs.length + cn.length) / 150));
+          const wait = gap - (Date.now() - lastPaint);
+          if (wait <= 0) paint(); else if (!paintTimer) paintTimer = setTimeout(paint, wait);
+        },
+      });
+      if (paintTimer) { clearTimeout(paintTimer); paintTimer = null; }
+      bubble.classList.remove('thinking');
+      answer = splitThinking(reasoning, content, true).answer;
+      const askedForScreen = canLook && !rounds && !handoff && answer.trim().startsWith('<<screen>>');
+      if (!askedForScreen) {
+        statusEl.textContent = '';
+        if (content || reasoning) renderAnswer(bubble, reasoning, content, true);
+        if (answer.trim()) steps.push({ t: 'text', text: answer });
+        else if (!reasoning) bubble.remove();
+      }
+      if (!handoff || !Array.isArray(handoff.calls) || !handoff.calls.length) break;
+      // run the calls meant for this app (asking first where needed), then go on with every result
+      if (++rounds > 40) { steps.push({ t: 'text', text: '*I stopped here: that was a lot of steps for one message. Say "go on" to let me continue.*' }); col.appendChild(el('div', 'bubble', '<p><em>Stopped after many steps. Say "go on" to continue.</em></p>')); break; }
+      busyWithTools = true;
+      const results = [];
+      for (const call of handoff.calls) {
+        if (signal.aborted) break;
+        const pendingEl = el('div', 'tool-step running', `<span class="ms spin">progress_activity</span><span class="lbl"></span>`);
+        pendingEl.querySelector('.lbl').textContent = agent.pendingLabel(call);
+        col.appendChild(pendingEl); follow();
+        const r = await agent.run(call, c, { place: node => { pendingEl.before(node); follow(); } }, signal);
+        pendingEl.replaceWith(agent.cardEl(r.card)); follow();
+        steps.push({ t: 'tool', card: agent.storedCard(r.card) });
+        results.push({ role: 'tool', tool_call_id: call.id, name: call.name, content: String(r.content).slice(0, 23800) });
+      }
+      busyWithTools = false; lastActivity = Date.now();
+      if (signal.aborted) { const e = new Error('stopped'); e.name = 'AbortError'; throw e; }
+      const asst = { role: 'assistant', content: String(handoff.assistant.content || '').slice(0, 3900), tool_calls: handoff.assistant.tool_calls };
+      turn.push(asst, ...(handoff.results || []).map(m => ({ ...m, content: String(m.content || '').slice(0, 23800) })), ...results);
+      // the worker takes up to 160 messages: the oldest tool rounds of this turn go first
+      while (wire.length + turn.length > 150) { const next = turn.findIndex((m, k) => k > 0 && m.role === 'assistant'); if (next < 0) break; turn.splice(0, next); }
+      bubble = el('div', 'bubble thinking'); col.appendChild(bubble); follow();
+    }
   } catch (err) {
     failed = true;
+    busyWithTools = false;
     if (paintTimer) { clearTimeout(paintTimer); paintTimer = null; }
     bubble.classList.remove('thinking'); statusEl.textContent = '';
     if (timedOut) { bubble.textContent = content || 'The connection stalled and never responded. Try again.'; bubble.classList.add('error'); }
@@ -365,9 +445,8 @@ async function sendToModel(c, { retried = false } = {}) {
     clearInterval(watchdog); controller = null; setSending(false);
   }
   // it could not tell what the message refers to: look at the screen (asking first unless allowed) and ask again, once
-  if (!failed && canLook && answer.trim().startsWith('<<screen>>')) {
+  if (!failed && canLook && !rounds && answer.trim().startsWith('<<screen>>')) {
     statusEl.textContent = ''; bubble.remove();
-    const col = wrap.querySelector('.col');
     const go = async () => {
       card.remove(); col.appendChild(el('div', 'status', 'Looking at your screen…'));
       const r = await D.captureScreen({ hideWindow: true });
@@ -384,14 +463,18 @@ async function sendToModel(c, { retried = false } = {}) {
     card.append(yes, no); col.appendChild(card); follow();
     return;
   }
-  const { answer: finalAnswer } = splitThinking(reasoning, content, true);
-  if ((finalAnswer || pics.length) && !failed) {
+  const usedTools = steps.some(s => s.t === 'tool');
+  // a stopped or failed reply that already changed things is kept, so the chat shows what happened
+  if (failed && usedTools && content) steps.push({ t: 'text', text: splitThinking(reasoning, content, true).answer });
+  const finalAnswer = steps.filter(s => s.t === 'text').map(s => s.text).join('\n\n').trim();
+  if ((finalAnswer || pics.length || usedTools) && (!failed || usedTools)) {
     const reply = { role: 'assistant', content: finalAnswer || '' }; if (pics.length) reply.images = pics;
+    if (usedTools) reply.steps = steps;
     // only worth showing when it isn't the everyday model: a pick of yours, or a fallback when your pick failed
     if (answeredBy && (answeredBy.fellBack || (modelList.def && answeredBy.key !== modelList.def))) reply.model = { label: String(answeredBy.label || answeredBy.key || '').slice(0, 40), fellBack: !!answeredBy.fellBack };
     c.messages.push(reply); c.updatedAt = Date.now(); save();
-    renderChat(true);
-    if (settings.notify && !document.hasFocus() && finalAnswer) {
+    if (!failed) renderChat(true);
+    if (settings.notify && !document.hasFocus() && finalAnswer && !failed) {
       try { const n = new Notification('epic AI replied', { body: finalAnswer.replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 140) }); n.onclick = () => D.focus(); } catch {}
     }
   } else if (!failed && !finalAnswer && (content || reasoning)) { wrap.remove(); }
@@ -489,11 +572,50 @@ $('sideToggle').addEventListener('click', () => document.body.classList.toggle('
 $('settingsBtn').addEventListener('click', openSettings);
 $('acct').addEventListener('click', openAccount);
 
-function newChat() {
+function newChat(projectId) {
   if (controller) controller.abort();
+  closePage();
   const c = chats[0];
   if (c && !c.messages.length) curId = c.id; else { const n = makeChat(); chats.unshift(n); curId = n.id; }
+  const pid = typeof projectId === 'string' && desk.projects.get(projectId) ? projectId : undefined;
+  if (pid) cur().projectId = pid; else delete cur().projectId;
   save(); renderChat(); renderList(); $('input').focus();
+}
+function openChatById(id) {
+  if (!chats.some(c => c.id === id)) return;
+  if (controller && id !== curId) controller.abort();
+  closePage(); curId = id; save(); renderChat(); renderList();
+}
+/** puts the open chat in a project (its folder becomes epic AI's working folder); null takes it out */
+function attachProject(pid) {
+  const c = ensureChat();
+  if (pid) c.projectId = pid; else delete c.projectId;
+  save(); renderChips(); renderList(); desk.emit('chat');
+}
+function renderChips() {
+  if (!desk.native) return;
+  const pr = desk.chatProject(cur());
+  const fc = $('folderChip');
+  fc.querySelector('.lbl').textContent = pr ? pr.name : 'Open a folder';
+  fc.classList.toggle('set', !!pr); fc.title = pr ? pr.folder : 'Give epic AI a folder to work in for this chat';
+  const mc = $('modeChip');
+  mc.hidden = !pr;
+  if (pr) { const m = pr.mode || 'ask'; mc.querySelector('.lbl').textContent = m === 'all' ? 'Allow everything' : m === 'edits' ? 'Accept edits' : 'Ask first'; mc.classList.toggle('warn', m === 'all'); }
+}
+if (desk.native) {
+  $('folderChip').addEventListener('click', e => {
+    const pr = desk.chatProject(cur());
+    sh.showMenu(e.currentTarget, 'Folder for this chat', [
+      ...desk.projects.list.slice(0, 8).map(p => ({ icon: p.id === (pr && pr.id) ? 'check' : 'folder', label: p.name, fn: () => attachProject(p.id) })),
+      { icon: 'create_new_folder', label: 'Open a folder…', fn: async () => { const p = await desk.pickProjectFolder(); if (p) attachProject(p.id); } },
+      ...(pr ? [{ icon: 'folder_off', label: 'No folder', fn: () => attachProject(null) }, { icon: 'tune', label: 'Project settings', fn: () => showPage('projects', pr.id) }] : []),
+    ]);
+  });
+  $('modeChip').addEventListener('click', e => {
+    const pr = desk.chatProject(cur()); if (!pr) return;
+    sh.showMenu(e.currentTarget, 'What epic AI may do without asking', Object.entries(desk.MODES).map(([k, v]) => ({ icon: (pr.mode || 'ask') === k ? 'check' : k === 'all' ? 'warning' : 'shield', label: v, fn: () => { desk.projects.update(pr.id, { mode: k }); renderChips(); } })));
+  });
+  desk.on('projects', () => { renderChips(); renderList(); });
 }
 
 // ── chat list ──
@@ -524,7 +646,7 @@ function openChatMenu(c, anchor) {
 function renderList() {
   renderNotebooks();
   const nb = sh.shelf.notebooks.find(n => n.id === activeNotebook); if (!nb) activeNotebook = null;
-  const box = $('chatList'), q = $('search').value.trim().toLowerCase();
+  const box = $('chatList'), q = '';
   box.innerHTML = '';
   if (nb) {
     const bar = el('div', 'nb-filter', `<span class="ms">menu_book</span><span class="name">In ${escHtml(nb.name)}</span><button class="act" title="Show all chats"><span class="ms">close</span></button>`);
@@ -537,19 +659,39 @@ function renderList() {
   if (!list.length) { box.appendChild(el('div', 'empty-list', q ? 'No chats match.' : nb ? "Open a chat's menu and choose Add to notebook." : 'Your chats show up here.')); return; }
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const day = 86400000; let group = '';
-  for (const c of list) {
-    const t = c.updatedAt || 0;
-    const g = isPinned(c) ? 'Pinned' : t >= today.getTime() ? 'Today' : t >= today.getTime() - day ? 'Yesterday' : t >= today.getTime() - 7 * day ? 'Previous 7 days' : 'Older';
-    if (g !== group) { group = g; box.appendChild(el('div', 'chat-group', g)); }
-    const it = el('button', 'chat-item' + (c.id === curId ? ' active' : ''), `<span class="name">${escHtml(c.title || 'new chat')}</span>${isPinned(c) ? '<span class="ms pin-ind" title="Pinned">push_pin</span>' : ''}<span class="del" title="More"><span class="ms">more_vert</span></span>`);
+  const item = (c, extra) => {
+    const it = el('button', 'chat-item' + (c.id === curId ? ' active' : '') + (extra || ''), `<span class="name">${escHtml(c.title || 'new chat')}</span>${isPinned(c) ? '<span class="ms pin-ind" title="Pinned">push_pin</span>' : ''}<span class="del" title="More"><span class="ms">more_vert</span></span>`);
     it.addEventListener('click', e => {
       if (e.target.closest('.del')) { openChatMenu(c, e.target.closest('.del')); return; }
-      if (controller) controller.abort();
-      curId = c.id; save(); renderChat(); renderList();
+      openChatById(c.id);
       if (innerWidth < 760) document.body.classList.add('side-closed');
     });
     it.addEventListener('contextmenu', e => { e.preventDefault(); openChatMenu(c, { x: e.clientX, y: e.clientY }); });
-    box.appendChild(it);
+    return it;
+  };
+  // like the Claude app: pinned first, then each project with its latest chats, then everything else by day
+  const pinned = list.filter(isPinned);
+  if (pinned.length) { box.appendChild(el('div', 'chat-group', 'Pinned')); pinned.forEach(c => box.appendChild(item(c))); }
+  const rest = list.filter(c => !isPinned(c));
+  if (!nb && desk.native) {
+    let titled = false;
+    for (const p of desk.projects.list) {
+      const mine = rest.filter(c => c.projectId === p.id);
+      if (!mine.length) continue;
+      if (!titled) { titled = true; box.appendChild(el('div', 'chat-group', 'Projects')); }
+      const head = el('div', 'proj-group', `<span class="ms">folder</span><span class="name">${escHtml(p.name)}</span><button class="act" title="New chat in ${escHtml(p.name)}"><span class="ms">add</span></button>`);
+      head.addEventListener('click', e => { if (e.target.closest('.act')) newChat(p.id); else showPage('projects', p.id); });
+      box.appendChild(head);
+      mine.slice(0, 5).forEach(c => box.appendChild(item(c, ' in-proj')));
+      if (mine.length > 5) { const more = el('button', 'chat-item in-proj more', `<span class="name">${mine.length - 5} more…</span>`); more.onclick = () => showPage('projects', p.id); box.appendChild(more); }
+    }
+  }
+  const loose = !nb && desk.native ? rest.filter(c => !c.projectId || !desk.projects.get(c.projectId)) : rest;
+  for (const c of loose) {
+    const t = c.updatedAt || 0;
+    const g = t >= today.getTime() ? 'Today' : t >= today.getTime() - day ? 'Yesterday' : t >= today.getTime() - 7 * day ? 'Previous 7 days' : 'Older';
+    if (g !== group) { group = g; box.appendChild(el('div', 'chat-group', g)); }
+    box.appendChild(item(c));
   }
 }
 function deleteChat(id) {
@@ -559,7 +701,10 @@ function deleteChat(id) {
   save(); renderChat(); renderList();
 }
 $('newNotebook').addEventListener('click', () => sh.newNotebook(null));
-$('search').addEventListener('input', renderList);
+$('navSearch').addEventListener('click', () => openSearch());
+document.querySelectorAll('.nav-item[data-page]').forEach(b => b.addEventListener('click', () => { if (pageOpen() === b.dataset.page) { closePage(); renderChat(true); } else showPage(b.dataset.page); }));
+// Ctrl+` opens or closes the terminal, Ctrl+K searches (the native shortcuts handler sends 'search')
+addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === '`' && desk.native) { e.preventDefault(); layout.toggle('terminal'); } });
 
 // ── dialogs ──
 function dialog(html) {
@@ -706,6 +851,7 @@ const accountListeners = [];
 acct.onUser(async u => {
   user = u; profile = null; selfContext = '';
   accountListeners.forEach(f => { try { f(); } catch {} });
+  desk.emit('account');
   loadModels();
   if (unsubChats) { unsubChats(); unsubChats = null; } if (unsubMemory) { unsubMemory(); unsubMemory = null; }
   memory = []; memProfile = ''; memLearn = true;
@@ -756,7 +902,8 @@ fillModes();
 // ── "/" in the composer offers the slash commands ──
 function hideSlash() { const p = $('slashPop'); p.classList.remove('open'); p.innerHTML = ''; }
 function showSlash() {
-  const list = slashSuggest($('input').value), p = $('slashPop');
+  const v = $('input').value, m = v.match(/^\/([\w.:-]*)$/);
+  const list = [...(desk.native && m ? plugins.commandList().filter(c => c.name.startsWith(m[1].toLowerCase())).slice(0, 6) : []), ...slashSuggest(v)].slice(0, 10), p = $('slashPop');
   if (!list.length) { hideSlash(); return; }
   p.innerHTML = list.map((c, k) => `<button data-name="${escHtml(c.name)}"${k === 0 ? ' class="on"' : ''}><b>/${escHtml(c.name)}</b><span>${escHtml(c.desc)}</span></button>`).join('');
   p.classList.add('open');
@@ -781,7 +928,7 @@ D.onMenu(name => {
   if (name === 'new-chat') newChat();
   else if (name === 'settings') openSettings();
   else if (name === 'sidebar') document.body.classList.toggle('side-closed');
-  else if (name === 'search') { document.body.classList.remove('side-closed'); $('search').focus(); }
+  else if (name === 'search') openSearch();
 });
 D.onQuick(async p => {
   if (controller) controller.abort();
@@ -800,6 +947,7 @@ D.onQuick(async p => {
   if (!chats.length) { const c = makeChat(); chats.push(c); }
   if (!cur()) curId = chats[0].id;
   // the chat that was open last stays open; an empty one is reused for the next conversation
+  if (desk.native) { layout.mount(); plugins.startServers(); }
   renderChat(); renderList(); refreshUsage();
   if (settings.notify && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission();
   D.ready();

@@ -9,10 +9,20 @@
   const quiet = (cmd, args) => { call(cmd, args).catch(() => {}); };
   const platform = /Mac/i.test(navigator.platform) ? 'darwin' : 'win32';
   let quickCb = null, menuCb = null, queuedQuick = [];
+  // listeners for what the native side pushes (terminal output, plugin servers, the browser pane)
+  const subs = { term: new Set(), termExit: new Set(), mcp: new Set(), mcpLog: new Set(), mcpExit: new Set(), browser: new Set() };
+  const emit = (kind, ...a) => subs[kind].forEach(f => { try { f(...a); } catch (e) { console.error(e); } });
+  const on = kind => f => { subs[kind].add(f); return () => subs[kind].delete(f); };
   // the native side calls these through webview.eval (no event permission needed)
   Object.defineProperty(window, '__epicNative', { value: Object.freeze({
     quick: p => { if (quickCb) quickCb(p); else queuedQuick.push(p); },
     menu: name => { if (menuCb) menuCb(name); },
+    term: (id, b64) => emit('term', id, b64),
+    termExit: (id, code) => emit('termExit', id, code),
+    mcp: (id, line) => emit('mcp', id, line),
+    mcpLog: (id, line) => emit('mcpLog', id, line),
+    mcpExit: (id, code) => emit('mcpExit', id, code),
+    browser: info => emit('browser', info),
   }) });
 
   window.epicDesktop = Object.freeze({
@@ -31,6 +41,48 @@
     ready: () => quiet('ui_ready'),
     onQuick: cb => { quickCb = cb; const q = queuedQuick; queuedQuick = []; q.forEach(p => cb(p)); },
     onMenu: cb => { menuCb = cb; },
+    // folders the user picked (the only places epic AI may read or write), plus the plugins folder
+    fs: Object.freeze({
+      pickFolder: () => call('pick_folder'),
+      folders: () => call('folders'),
+      forget: path => call('forget_folder', { path }),
+      list: path => call('fs_list', { path }),
+      read: (path, max) => call('fs_read', { path, max: max || null }),
+      readData: path => call('fs_read_data', { path }),
+      write: (path, text) => call('fs_write', { path, text: String(text) }),
+      mkdir: path => call('fs_mkdir', { path }),
+      remove: path => call('fs_remove', { path }),
+      rename: (from, to) => call('fs_rename', { from, to }),
+      removePlugin: name => call('plugin_remove', { name }),
+      search: (path, query, max) => call('fs_search', { path, query, max: max || null }),
+      find: (path, pattern, max) => call('fs_find', { path, pattern, max: max || null }),
+    }),
+    run: (cwd, command, timeoutMs) => call('run_command', { cwd, command, timeoutMs: timeoutMs || null }),
+    term: Object.freeze({
+      open: (cwd, cols, rows) => call('term_open', { cwd: cwd || null, cols, rows }),
+      write: (id, data) => call('term_write', { id, data }),
+      resize: (id, cols, rows) => quiet('term_resize', { id, cols, rows }),
+      close: id => quiet('term_close', { id }),
+      onData: on('term'),
+      onExit: on('termExit'),
+    }),
+    mcp: Object.freeze({
+      start: (id, command, args, env, cwd) => call('mcp_start', { id, command, args: args || [], env: env || null, cwd: cwd || null }),
+      send: (id, line) => call('mcp_send', { id, line }),
+      stop: id => quiet('mcp_stop', { id }),
+      onLine: on('mcp'),
+      onLog: on('mcpLog'),
+      onExit: on('mcpExit'),
+    }),
+    browser: Object.freeze({
+      open: (url, r) => call('browser_open', { url, x: r.x, y: r.y, w: r.w, h: r.h }),
+      bounds: (r, visible) => quiet('browser_bounds', { x: r.x, y: r.y, w: r.w, h: r.h, visible: !!visible }),
+      go: action => quiet('browser_go', { action }),
+      close: () => quiet('browser_close'),
+      url: () => call('browser_url'),
+      act: async (name, args) => { const t = await call('browser_act', { call: name, args: JSON.stringify(args || []) }); try { return JSON.parse(t); } catch { return t; } },
+      onChange: on('browser'),
+    }),
   });
   window.epicQuick = Object.freeze({
     platform,

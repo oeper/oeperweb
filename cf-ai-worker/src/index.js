@@ -72,6 +72,12 @@ const HEALTH = { at: 0, model: 'skipped', ms: 0 };   // /api/health's last model
 const ALLOWED_ORIGINS = ['https://oeper.dev', 'http://localhost:8765', 'http://localhost:8080', 'epic://app'];
 
 const MAX_MESSAGES = 40;
+// Client tools (the desktop app's files, terminal, browser and plugins): the app sends their definitions, the model's calls to them are
+// handed back as an SSE `clientCalls` event, the app runs them on the computer and continues the chat with `role:'tool'` results.
+// A run like that needs more messages and bigger results than a chat.
+const MAX_AGENT_MESSAGES = 160;
+const MAX_TOOL_RESULT_CHARS = 24000;
+const MAX_CLIENT_TOOLS = 80;
 const MAX_MESSAGE_CHARS = 4000;
 // A user message carrying a one document attached from ai.html (marked <<one:Title>>...<</one>>)
 // may be much longer than something a person typed.
@@ -158,6 +164,25 @@ function toolStatus(name, args) {
     case 'cancel_task': return 'Cancelling a task';
     default: return 'Working on it';
   }
+}
+
+// The desktop app's own tools: names must not clash with the worker's, schemas stay small, 80 at most.
+function cleanClientTools(list, taken) {
+  if (!Array.isArray(list)) return [];
+  const out = []; let size = 0;
+  for (const t of list.slice(0, MAX_CLIENT_TOOLS)) {
+    if (!t || typeof t.name !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(t.name) || taken.has(t.name)) continue;
+    const parameters = t.parameters && typeof t.parameters === 'object' && !Array.isArray(t.parameters) ? t.parameters : { type: 'object', properties: {} };
+    const tool = { name: t.name, description: String(t.description || '').slice(0, 1500), parameters };
+    const n = JSON.stringify(tool).length;
+    if (n > 8000 || size + n > 90000) continue;
+    size += n; taken.add(t.name); out.push(tool);
+  }
+  return out;
+}
+function validToolCalls(calls) {
+  return Array.isArray(calls) && calls.length > 0 && calls.length <= 12 && calls.every(c => c && typeof c.id === 'string' && c.id.length <= 80 && c.function
+    && typeof c.function.name === 'string' && c.function.name.length <= 64 && typeof (c.function.arguments ?? '') === 'string' && String(c.function.arguments || '').length <= MAX_TOOL_RESULT_CHARS);
 }
 
 // Splits a string of back-to-back JSON objects ('{"a":1}{"b":2}') into the
@@ -397,7 +422,7 @@ function withPolicies(messages, search, region, mode) {
   return out;
 }
 
-function streamToolLoop(env, initialMessages, tools, quiet, meter, thinkForce, who, region, chosen) {
+function streamToolLoop(env, initialMessages, tools, quiet, meter, thinkForce, who, region, chosen, clientNames) {
   const encoder = new TextEncoder();
   return new ReadableStream({
     async start(controller) {
@@ -452,8 +477,12 @@ function streamToolLoop(env, initialMessages, tools, quiet, meter, thinkForce, w
           }
           if (!finishedWithToolCalls || round === MAX_TOOL_ROUNDS) break;
 
+          toolCalls.forEach((c, k) => { if (!c.id) c.id = 'call_' + Date.now().toString(36) + '_' + k; if (!c.type) c.type = 'function'; });
           workingMessages = [...workingMessages, { role: 'assistant', content: assistantContent, tool_calls: toolCalls }];
+          const resultsFrom = workingMessages.length;
+          const clientCalls = clientNames ? toolCalls.filter(c => clientNames.has(c.function.name)) : [];
           for (const call of toolCalls) {
+            if (clientCalls.includes(call)) continue;   // the app runs these (handed over below)
             const fn = TOOL_FUNCTIONS[call.function.name];
             let toolResult;
             let args = {};
@@ -522,6 +551,15 @@ function streamToolLoop(env, initialMessages, tools, quiet, meter, thinkForce, w
               try { toolResult = await fn(args, env, { country: region && region.cc }); } catch (err) { toolResult = JSON.stringify({ error: err.message }); }
             }
             workingMessages.push({ role: 'tool', tool_call_id: call.id, name: call.function.name, content: toolResult });
+          }
+          if (clientCalls.length) {
+            // the app runs its own tools on the computer and continues the chat with every result (the worker's ones are included here)
+            send({ clientCalls: {
+              assistant: { content: assistantContent || '', tool_calls: toolCalls.map(c => ({ id: c.id, type: 'function', function: { name: c.function.name, arguments: c.function.arguments || '{}' } })) },
+              results: workingMessages.slice(resultsFrom).map(m => ({ role: 'tool', tool_call_id: m.tool_call_id, name: m.name, content: m.content })),
+              calls: clientCalls.map(c => ({ id: c.id, name: c.function.name, arguments: c.function.arguments || '{}' })),
+            } });
+            break;
           }
         }
       } catch (err) {
@@ -892,12 +930,22 @@ async function handleChat(request, env) {
   if (!Array.isArray(messages) || messages.length === 0) {
     return json({ error: 'messages must be a non-empty array' }, 400, request);
   }
-  if (messages.length > MAX_MESSAGES) {
-    return json({ error: `Too many messages (max ${MAX_MESSAGES})` }, 400, request);
+  const agent = body.app === 'epicai' && body.quiet !== true && Array.isArray(body.clientTools) && body.clientTools.length > 0;
+  const maxMessages = agent ? MAX_AGENT_MESSAGES : MAX_MESSAGES;
+  if (messages.length > maxMessages) {
+    return json({ error: `Too many messages (max ${maxMessages})` }, 400, request);
   }
   for (const m of messages) {
-    if (!m || !['user', 'assistant', 'system'].includes(m.role)) {
+    if (!m || !['user', 'assistant', 'system', ...(agent ? ['tool'] : [])].includes(m.role)) {
       return json({ error: 'Invalid message shape' }, 400, request);
+    }
+    if (m.role === 'tool') {
+      if (typeof m.content !== 'string' || m.content.length > MAX_TOOL_RESULT_CHARS || typeof m.tool_call_id !== 'string') return json({ error: 'Invalid tool result' }, 400, request);
+      continue;
+    }
+    if (m.tool_calls !== undefined) {
+      if (!agent || m.role !== 'assistant' || !validToolCalls(m.tool_calls)) return json({ error: 'Invalid tool call' }, 400, request);
+      if (m.content == null) m.content = '';
     }
     if (typeof m.content === 'string') {
       const limit = m.role === 'system' ? MAX_SYSTEM_MESSAGE_CHARS
@@ -931,7 +979,9 @@ async function handleChat(request, env) {
       if (unlimited) canPlus = true;
       // the site's owners have no limit at all (and are not counted), unless they chose to be counted like a member (usage page)
       if (!unlimited) {
-        const r = await ledgerOf(env).check(user ? user.email : null, ip, body.quiet !== true);
+        // an app continuing its own tool run (the last message is a tool result) is the same message, not a new one: tokens still count
+        const continuing = agent && messages[messages.length - 1].role === 'tool';
+        const r = await ledgerOf(env).check(user ? user.email : null, ip, body.quiet !== true && !continuing);
         if (!r.ok) return json({ error: limitMessage(r), limit: r }, 429, request);
         meter = { email: user ? user.email : null, ip };
         if (r.plan === 'plus') canPlus = true;
@@ -946,7 +996,10 @@ async function handleChat(request, env) {
   // a bigger model only for oeper+ / owners, only for normal text chats (phone-control steps, pictures and other quiet calls stay on Gemma)
   const hasPicture = messages.some(m => Array.isArray(m.content));
   const chosen = body.quiet !== true && !hasPicture ? pickModel(body.model, canPlus) : pickModel(null, false);
-  const stream = streamToolLoop(env, body.quiet !== true ? withPolicies(messages, !!env.BRAVE_API_KEY, region, body.mode) : messages, [...TOOLS, ...(body.oneTools === true ? ONE_TOOLS : []), ...(body.botTools === true ? BOT_TOOLS : []), ...(body.imageTools === true && who && body.quiet !== true ? IMAGE_TOOLS : []), ...(body.googleTools === true && who && body.quiet !== true && googleConfigured(env) ? GOOGLE_TOOLS : []), ...(who && env.LEDGER && body.quiet !== true && body.taskTools !== false ? TASK_TOOLS : [])], body.quiet === true, meter, body.think === true ? true : body.think === false ? false : undefined, who, region, chosen);
+  const serverTools = [...TOOLS, ...(body.oneTools === true ? ONE_TOOLS : []), ...(body.botTools === true ? BOT_TOOLS : []), ...(body.imageTools === true && who && body.quiet !== true ? IMAGE_TOOLS : []), ...(body.googleTools === true && who && body.quiet !== true && googleConfigured(env) ? GOOGLE_TOOLS : []), ...(who && env.LEDGER && body.quiet !== true && body.taskTools !== false ? TASK_TOOLS : [])];
+  const clientTools = agent ? cleanClientTools(body.clientTools, new Set(serverTools.map(t => t.name))) : [];
+  const clientNames = clientTools.length ? new Set(clientTools.map(t => t.name)) : null;
+  const stream = streamToolLoop(env, body.quiet !== true ? withPolicies(messages, !!env.BRAVE_API_KEY, region, body.mode) : messages, [...serverTools, ...clientTools], body.quiet === true, meter, body.think === true ? true : body.think === false ? false : undefined, who, region, chosen, clientNames);
 
   return new Response(stream, {
     status: 200,

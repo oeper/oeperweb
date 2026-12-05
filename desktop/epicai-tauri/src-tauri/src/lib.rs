@@ -24,6 +24,9 @@ use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_global_shortcut::ShortcutState;
 use tauri_plugin_opener::OpenerExt;
 
+mod browser;
+mod native;
+
 const SITE: &str = "https://oeper.dev";
 const PREFIX: &str = "https://oeper.dev/__epic/";
 const HOME: &str = "https://oeper.dev/__epic/index.html";
@@ -113,7 +116,7 @@ fn install_webview_hooks(_win: &WebviewWindow) {}
 
 /// Windows 11: paint the title bar in the app's own colours (the Electron build drew its own title area instead).
 #[cfg(windows)]
-fn set_caption_colors(win: &WebviewWindow, bg: &str, fg: &str) {
+fn set_caption_colors(win: &tauri::Window, bg: &str, fg: &str) {
     use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR};
     fn colorref(hex: &str) -> Option<u32> {
         let h = hex.trim().trim_start_matches('#');
@@ -130,9 +133,12 @@ fn set_caption_colors(win: &WebviewWindow, bg: &str, fg: &str) {
     }
 }
 #[cfg(not(windows))]
-fn set_caption_colors(_win: &WebviewWindow, _bg: &str, _fg: &str) {}
+fn set_caption_colors(_win: &tauri::Window, _bg: &str, _fg: &str) {}
 
-fn main_window(app: &AppHandle) -> Option<WebviewWindow> { app.get_webview_window("main") }
+// Once the Browser pane adds a second view to the main window, Tauri stops treating "main" as a webview-window and
+// get_webview_window("main") returns None. So: the plain window for show/hide/focus, the webview for eval.
+fn main_window(app: &AppHandle) -> Option<tauri::Window> { app.get_window("main") }
+pub fn main_view(app: &AppHandle) -> Option<tauri::Webview> { app.get_webview("main") }
 
 fn show_main(app: &AppHandle) {
     if let Some(w) = main_window(app) {
@@ -242,7 +248,7 @@ fn toggle_quick_now(app: &AppHandle) {
 
 /// hands a prompt from the quick-entry box to the main window's UI (bridge.js `__epicNative.quick`)
 fn send_quick(app: &AppHandle, payload: &Value) {
-    if let Some(w) = main_window(app) { let _ = w.eval(format!("window.__epicNative && window.__epicNative.quick({payload})")); }
+    if let Some(w) = main_view(app) { let _ = w.eval(format!("window.__epicNative && window.__epicNative.quick({payload})")); }
 }
 
 fn to_main(app: &AppHandle, payload: Value) {
@@ -376,10 +382,10 @@ fn screen_settings(app: AppHandle) {
 
 /// macOS: the title bar is hidden behind the page, so bridge.js asks for a window drag / zoom from the top strips
 #[tauri::command]
-fn drag_window(window: tauri::WebviewWindow) { let _ = window.start_dragging(); }
+fn drag_window(window: tauri::Window) { let _ = window.start_dragging(); }
 
 #[tauri::command]
-fn toggle_zoom(window: tauri::WebviewWindow) {
+fn toggle_zoom(window: tauri::Window) {
     if window.is_maximized().unwrap_or(false) { let _ = window.unmaximize(); } else { let _ = window.maximize(); }
 }
 
@@ -417,7 +423,7 @@ fn set_login(app: AppHandle, on: bool) { let a = app.autolaunch(); let _ = if on
 #[tauri::command]
 fn set_theme(app: AppHandle, mode: String) {
     let t = match mode.as_str() { "light" => Some(tauri::Theme::Light), "dark" => Some(tauri::Theme::Dark), _ => None };
-    for (_, w) in app.webview_windows() { let _ = w.set_theme(t); }
+    for (_, w) in app.windows() { let _ = w.set_theme(t); }
 }
 
 #[tauri::command]
@@ -498,6 +504,7 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
         // size/position/maximized are remembered; visibility is not (closing only hides the window, and --hidden starts in the tray)
         .plugin(
@@ -512,9 +519,14 @@ pub fn run() {
                 .build(),
         )
         .manage(State::default())
+        .manage(native::Native::default())
         .invoke_handler(tauri::generate_handler![
             sign_in, capture, info, focus_main, ui_ready, get_login, set_login, set_theme, chrome_colors, open_link, notify, quick_submit, quick_close,
-            screen_settings, drag_window, toggle_zoom
+            screen_settings, drag_window, toggle_zoom,
+            native::pick_folder, native::folders, native::forget_folder, native::fs_list, native::fs_read, native::fs_read_data, native::fs_write,
+            native::fs_mkdir, native::fs_remove, native::fs_rename, native::plugin_remove, native::fs_search, native::fs_find, native::run_command,
+            native::term_open, native::term_write, native::term_resize, native::term_close, native::mcp_start, native::mcp_send, native::mcp_stop,
+            browser::browser_open, browser::browser_bounds, browser::browser_go, browser::browser_close, browser::browser_act, browser::browser_url
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -543,6 +555,8 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while starting epic AI")
         .run(|_app, _event| {
+            // terminals and plugin servers end with the app
+            if let tauri::RunEvent::Exit = _event { native::shutdown(_app); }
             // macOS: clicking the Dock icon brings the (hidden) window back
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = _event { show_main(_app); }

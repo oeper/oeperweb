@@ -47,6 +47,29 @@ Screen Recording check (`CGPreflightScreenCaptureAccess`, "permission" error -> 
 for xcap, `Info.plist` adds the microphone text. Ad-hoc signed (`signingIdentity "-"`), not notarized: people use Privacy & Security ›
 Open Anyway once per version (the owner is fine with that). Never run on a real Mac yet: only the CI launch check.
 
+## Claude-app style workspace (1.2.3)
+
+Side panel with tabs like the Claude app (`app/layout.js`: toolbar Tasks / Terminal / Changes / Browser / Files + More; drag the left
+edge to resize, double-click resets, maximize, close; state in localStorage `epic-panes`), sidebar Search (Ctrl+K) / Projects / Plugins /
+Artifacts, pinned chats, chats grouped by project. Native parts (`src/native.rs`, `src/browser.rs`, exposed by `bridge.js` as
+`epicDesktop.fs/run/term/mcp/browser`; native pushes go through `window.__epicNative.*`):
+- **Projects** = a folder (native picker, remembered in `roots.json`; every fs call is checked against the granted folders) + instructions +
+  permission mode (ask / edits / all). The model gets client tools (`app/agent.js`: list/read/write/edit/search/find files, run_command,
+  browser_*, update_tasks, use_skill, MCP tools); the worker hands calls back (`clientCalls` SSE) and the app re-posts results. Edits and
+  commands show approval cards (Allow / Always / Deny). Changes pane = per-chat diffs + undo (`app/desk.js` `changes`).
+- **Terminal** = `portable-pty` shells + xterm.js 5.5 (jsDelivr, SRI). **Browser** = a child webview laid over the pane (Tauri `unstable`
+  `add_child`, no IPC); `src/page.js` is injected to read/click/type for the model. It hides whenever a menu/dialog is open.
+- **Plugins** = Claude's format (`app/plugins.js`): marketplaces (`.claude-plugin/marketplace.json`, default anthropics/claude-plugins-official),
+  install from GitHub into app data `plugins/`, commands (`$ARGUMENTS`, ``!`cmd` ``), skills (`use_skill`), stdio MCP servers (`.mcp.json`).
+  Not run: hooks, LSP, remote HTTP MCP servers.
+- **Gotcha:** once the browser view is added, Tauri no longer treats "main" as a webview-window: `get_webview_window("main")` is None.
+  Use `main_window()` (plain `Window`) for show/hide/focus and `main_view()` (`Webview`) for eval. This silently broke terminal/MCP output.
+- Without the native APIs (e.g. the Mac 1.2.2 shell, which loads this UI live) `desk.native` is false and all of it stays hidden.
+
+Tested on Windows (isolated identifier `dev.oeper.epicai.uitest` over CDP, against a local worker): agent edited + ran a file with approvals,
+undo, terminal, browser pane + browser tools, plugins commit-commands / frontend-design / playwright (MCP call through the model), search,
+artifacts, project page. Not run on a Mac.
+
 ## Icons
 
 `python tools/make-icons.py` (Pillow) draws them from `../epicai/assets/icon.png`: Windows = rounded square (radius 20%, 2% clear edge),

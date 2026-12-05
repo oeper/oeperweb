@@ -17,7 +17,12 @@
       <div class="brand"><svg class="epic-mark" viewBox="0 0 381 486" aria-hidden="true"><g fill="currentColor"><rect x="2" width="80" height="300" rx="40"/><rect x="297" width="80" height="300" rx="40"/></g><path d="M40 421C140 454.333 240 454.333 340 421" fill="none" stroke="currentColor" stroke-width="80" stroke-linecap="round"/></svg><span>epic AI</span></div>
     </div>
     <button id="newChat" class="new-chat"><span class="ms">edit_square</span>New chat</button>
-    <label class="search"><span class="ms">search</span><input id="search" type="search" placeholder="Search chats" autocomplete="off" spellcheck="false"></label>
+    <nav class="side-nav">
+      <button class="nav-item" id="navSearch" title="Search (Ctrl+K)"><span class="ms">search</span><span>Search</span><kbd>Ctrl K</kbd></button>
+      <button class="nav-item desk-only" data-page="projects"><span class="ms">folder_special</span><span>Projects</span></button>
+      <button class="nav-item desk-only" data-page="plugins"><span class="ms">extension</span><span>Plugins</span></button>
+      <button class="nav-item" data-page="artifacts"><span class="ms">auto_awesome</span><span>Artifacts</span></button>
+    </nav>
     <div class="side-heading"><span>Notebooks</span><button id="newNotebook" class="icon-btn" title="New notebook"><span class="ms">add</span></button></div>
     <div id="notebookList" class="notebook-list"></div>
     <div id="chatList" class="chat-list"></div>
@@ -39,7 +44,9 @@
       <select id="modePick" class="pick" title="How epic AI talks"></select>
       <select id="modelPick" class="pick" title="Model"></select>
       <button id="screenBtn" class="pill-btn" title="Show epic AI your screen"><span class="ms">screenshot_monitor</span><span class="label">Look at my screen</span></button>
+      <div id="paneBar" class="pane-bar desk-only"></div>
     </header>
+    <div id="page" class="page" hidden></div>
 
     <div id="scroll"><div id="messages" class="messages"></div></div>
 
@@ -52,10 +59,16 @@
         <button id="micBtn" class="icon-btn" title="Speak"><span class="ms">mic</span></button>
         <button id="sendBtn" class="send-btn" title="Send"><span class="ms">arrow_upward</span></button>
       </div>
+      <div class="dock-row desk-only"><button id="folderChip" class="chip-btn" title="The folder epic AI works in for this chat"><span class="ms">folder</span><span class="lbl">Open a folder</span></button><button id="modeChip" class="chip-btn" hidden title="What epic AI may do without asking"><span class="ms">shield</span><span class="lbl"></span></button></div>
       <div class="hint" id="hint"></div>
     </div>
     <div id="dropZone" class="drop-zone"><span class="ms">upload_file</span>Drop to attach</div>
   </main>
+  <div id="paneGrip" class="pane-grip" hidden title="Drag to resize, double-click to reset"></div>
+  <section id="panes" class="panes" hidden>
+    <div class="pane-head"><div id="paneTabs" class="pane-tabs"></div><button id="paneMax" class="icon-btn sm" title="Maximize"><span class="ms">open_in_full</span></button><button id="paneClose" class="icon-btn sm" title="Close this pane"><span class="ms">close</span></button></div>
+    <div id="paneBody" class="pane-body"></div>
+  </section>
 </div>
 
 <input type="file" id="fileInput" hidden accept="image/*,application/pdf,.pdf,.txt,.md,.csv,.tsv,.json,.log">
