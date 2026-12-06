@@ -470,7 +470,7 @@ el('div', { class:'list' },
   { id:'options', label:'Options', icon:'settings', render:b => {
     const s = W.settings; b.append(el('h1', { text:'Options' }));
     const nm = ONE.input({ value:s.author }); nm.oninput = () => { s.author = nm.value.trim() || 'You'; W.saveSettings(); if (!(ONE.accountHost() && ONE.accountHost().account())) ONE.setLocalName(s.author === 'You' ? '' : s.author); };
-    b.append(el('h3', { text:'Personalize' }), el('div', { style:{ maxWidth:'380px' } }, ONE.field('Your name (used for comments and tracked changes)', nm)), el('div', { class:'bs-row', style:{ marginTop:'12px' } }, el('button', { class:'btn outlined', html:`${icon('palette')}App color`, onclick:e => ONE.seedMenu(e.currentTarget) })));
+    b.append(el('h3', { text:'Personalize' }), el('div', { style:{ maxWidth:'380px' } }, ONE.field('Your name (used for comments and tracked changes)', nm)), el('div', { class:'bs-row', style:{ marginTop:'12px' } }, el('button', { class:'btn outlined', html:`${icon('palette')}App color`, onclick:e => ONE.seedMenu(e.currentTarget) })), el('div', { style:{ maxWidth:'380px', marginTop:'12px' } }, ONE.field('Toolbar style', ONE.ribbon.picker())));
     b.append(el('h3', { text:'AutoCorrect & AutoFormat' }));
     [['smartQuotes', 'Replace straight quotes with smart quotes, and (c) → ©, ... → …'], ['autoDashes', 'Replace -- with an em dash (—)'], ['autoLists', 'Automatic bulleted and numbered lists (type “* ” or “1. ”)'], ['miniToolbar', 'Show the Mini Toolbar on selection']].forEach(([k, l]) => { const c = ONE.check(l, s[k]); c.input.onchange = () => { s[k] = c.input.checked; W.saveSettings(); }; b.append(c.wrap); });
   } },

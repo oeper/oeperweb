@@ -404,6 +404,9 @@ R.narrow = () => matchMedia('(max-width:760px)').matches;
 matchMedia('(max-width:760px)').addEventListener('change', () => R.mergeChrome((R.mode === 'line' || R.mode === 'hidden') && !R.narrow()));
 // Old name, still used by the apps' "collapse ribbon" button.
 R.setScale = (k, collapsed) => R.setMode(collapsed ? 'hidden' : R.lastOpen);
+// A labelled choice for an app's Options page: the four ribbon sizes (same as dragging the handle under the ribbon).
+R.LABELS = { full:'Full ribbon', compact:'Compact ribbon (two rows)', line:'One-line toolbar', hidden:'Hidden (tabs only)' };
+R.picker = () => { const s = ONE.select(R.MODES.map(m => [m, R.LABELS[m]]), R.mode, { 'aria-label':'Toolbar style' }); s.onchange = () => R.setMode(s.value); return s; };
 R.initGrip = () => {
   const wrap = R.ribbonEl && R.ribbonEl.parentElement; if (!wrap || wrap.querySelector('.rgrip')) return;
   const grip = ONE.el('div', { class:'rgrip', role:'slider', 'aria-label':'Ribbon size', 'aria-valuemin':0, 'aria-valuemax':3, tabindex:0, title:'Drag to resize the ribbon · double-click to hide or show it' });
@@ -411,6 +414,7 @@ R.initGrip = () => {
   const saved = ONE.store.get((ONE.appKey || 'one') + '-ribbon');
   if (saved && saved.mode) R.setMode(saved.mode, false);
   else if (R.narrow()) R.setMode('line', false); // phones start with the one-line ribbon
+  else if (innerHeight < 760) R.setMode('compact', false); // short windows start with the two-row ribbon (the full one eats ~40% of an 800x600 screen)
   const idx = () => R.MODES.indexOf(R.mode), aria = () => { grip.setAttribute('aria-valuenow', idx()); grip.setAttribute('aria-valuetext', R.mode); };
   let d = null;
   grip.addEventListener('pointerdown', e => { e.preventDefault(); grip.setPointerCapture(e.pointerId); d = { y:e.clientY, start:idx() }; document.body.classList.add('rgrip-drag'); });
