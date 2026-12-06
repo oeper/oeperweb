@@ -49,6 +49,52 @@
       ]
     },
     {
+      "id": "com.epico.searver",
+      "package": "com.epico.searver",
+      "name": "Searver",
+      "summary": "Host your own Minecraft server (Java and Bedrock) and control it from anywhere, on a phone, tablet or computer.",
+      "description": "Searver turns a spare Android phone or tablet, or a Windows or Linux computer, into a game server host. It runs Minecraft (Paper for Java, with a Geyser bridge so Bedrock players can join too), a Cloudflare tunnel so friends can reach it without opening ports, plugins from Modrinth, backups and a file manager. Control it from another phone or the web remote, see who is online, and update itself from this page. Your own web server code is optional.",
+      "icon": "https://oeper.dev/searver.png",
+      "categories": [
+        "tools",
+        "developer"
+      ],
+      "homepage": "https://github.com/oeper/releases/releases/tag/searver-latest",
+      "author": "oeper",
+      "license": "MIT",
+      "assets": [
+        {
+          "platform": "android",
+          "format": "apk",
+          "url": "https://github.com/oeper/releases/releases/download/searver-latest/Searver.apk",
+          "manifest": "https://github.com/oeper/releases/releases/download/searver-latest/update.json",
+          "minSdk": 34,
+          "arch": "universal"
+        },
+        {
+          "platform": "windows",
+          "format": "exe",
+          "label": "Installer",
+          "arch": "x64",
+          "url": "https://github.com/oeper/releases/releases/download/searver-desktop-latest/Searver-Setup.exe"
+        },
+        {
+          "platform": "windows",
+          "format": "portable",
+          "label": "Portable",
+          "arch": "x64",
+          "url": "https://github.com/oeper/releases/releases/download/searver-desktop-latest/Searver-Portable.exe"
+        },
+        {
+          "platform": "linux",
+          "format": "tar.gz",
+          "label": "Linux x64",
+          "arch": "x64",
+          "url": "https://github.com/oeper/releases/releases/download/searver-desktop-latest/Searver-linux-x64.tar.gz"
+        }
+      ]
+    },
+    {
       "id": "dev.oeper.epicenter",
       "package": "dev.oeper.epicenter",
       "name": "Epicenter",
