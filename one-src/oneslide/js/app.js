@@ -55,7 +55,8 @@ const SPEC = [
   { id:'review', label:'Review', groups:[
     { label:'Proofing', items:[['L','spellcheck','Spelling','spell',{ state:'spell' }]] },
     { label:'Accessibility', items:[['L','accessibility_new','Check Accessibility','a11y']] },
-    { label:'Notes', items:[['L','sticky_note_2','Notes','notes',{ state:'notes' }]] }
+    { label:'Notes', items:[['L','sticky_note_2','Notes','notes',{ state:'notes' }]] },
+    { label:'Comments', items:[['L','mode_comment','Comments','comments',{ state:'comments' }]] }
   ] },
   { id:'view', label:'View', groups:[
     { label:'Presentation Views', items:[['L','view_sidebar','Normal','normal'], ['L','format_list_bulleted','Outline View','outline'], ['L','grid_view','Slide Sorter','sorter']] },
@@ -85,7 +86,7 @@ const SPEC = [
 const cs = () => S.curStyle();
 const STATES = { bold:() => !!cs().bold, italic:() => !!cs().italic, underline:() => !!cs().underline, strike:() => !!cs().strike, tshadow:() => !!cs().tshadow,
   alignL:() => (cs().align || 'left') === 'left' && !!S.selEls().length, alignC:() => cs().align === 'center', alignR:() => cs().align === 'right', alignJ:() => cs().align === 'justify',
-  hidden:() => !!(S.slide() && S.slide().hidden), presenter:() => !!S.presenterDefault, loop:() => !!S.deck.loop, animPane:() => !$('#animPane').hidden, notes:() => !$('#notesWrap').hidden, guides:() => $('#stage').classList.contains('gridon'), spell:() => !document.body.classList.contains('nospell') };
+  hidden:() => !!(S.slide() && S.slide().hidden), presenter:() => !!S.presenterDefault, loop:() => !!S.deck.loop, animPane:() => !$('#animPane').hidden, comments:() => !!S.cmtOpen, notes:() => !$('#notesWrap').hidden, guides:() => $('#stage').classList.contains('gridon'), spell:() => !document.body.classList.contains('nospell') };
 
 /* extra pops & actions */
 P.paste = a => ONE.menuAt(a, [{ label:'Paste', icon:'content_paste', kbd:'Ctrl+V', on:() => { if (!S.pasteEls()) ONE.toast('Press Ctrl+V to paste from other apps.'); } }, { label:'Paste text or pictures from other apps', sub:'Press Ctrl+V', icon:'keyboard', disabled:true }]);

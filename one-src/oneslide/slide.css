@@ -195,3 +195,22 @@
 .idea span{padding:0 6px 4px}
 .pen-layer{position:absolute;inset:0;width:100%;height:100%;z-index:50;pointer-events:none;touch-action:none}
 .pen-layer.on{pointer-events:auto;cursor:crosshair}
+
+
+/* comments pane */
+.cmt-new{padding:0 12px 10px;display:flex;flex-direction:column;gap:8px}
+.cmt-new textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:54px;border-radius:12px;border:1px solid var(--outline-variant);background:var(--surface);color:var(--on-surface);padding:8px 10px;font:inherit}
+.cmt-new .btn{align-self:flex-end;height:36px}
+.cmtlist{flex:1;overflow:auto;padding:0 12px 12px;display:flex;flex-direction:column;gap:8px}
+.cslide{display:flex;align-items:center;gap:6px;margin-top:6px;padding:4px 8px;border-radius:8px;color:var(--on-surface-variant);font-weight:500;text-align:left}
+.cslide .ms{font-size:18px}.cslide.on{color:var(--primary);background:var(--secondary-container)}
+.ccard2{background:var(--surface-high);border-radius:14px;padding:10px 12px}
+.ccard2.resolved{opacity:.6}
+.ccard2 .chead{display:flex;align-items:center;gap:6px}.ccard2 .chead .grow{flex:1}.ccard2 small{color:var(--on-surface-variant)}
+.ccard2 .icon-btn{width:30px;height:30px}.ccard2 .icon-btn .ms{font-size:18px}
+.ccard2 p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.ccard2 .creply{margin-top:6px;padding-left:10px;border-left:2px solid var(--outline-variant)}
+.crinput{width:100%;box-sizing:border-box;margin-top:6px;border-radius:10px;border:1px solid var(--outline-variant);background:var(--surface);color:var(--on-surface);padding:6px 10px;font:inherit}
+.sthumb{position:relative}
+.cbadge{position:absolute;right:4px;bottom:4px;display:inline-flex;align-items:center;gap:2px;background:var(--primary);color:var(--on-primary);border-radius:10px;padding:1px 6px;font-size:11px;font-weight:600}
+.cbadge .ms{font-size:12px}
