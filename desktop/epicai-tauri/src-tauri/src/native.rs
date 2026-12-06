@@ -311,14 +311,153 @@ fn shell(command: &str) -> Command {
     }
 }
 
+fn home() -> PathBuf {
+    PathBuf::from(std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap_or_else(|_| ".".into()))
+}
+
+/// cwd "" = the home folder: a chat without a project (fixing something on the PC). The page asks the person before every command.
 #[tauri::command]
 pub async fn run_command(app: AppHandle, cwd: String, command: String, timeout_ms: Option<u64>) -> Result<Value, String> {
-    let dir = allowed(&app, &cwd)?;
+    let dir = if cwd.trim().is_empty() { home() } else { allowed(&app, &cwd)? };
     if !dir.is_dir() { return Err("that folder doesn't exist".into()); }
     let timeout = Duration::from_millis(timeout_ms.unwrap_or(120_000).clamp(1_000, 600_000));
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut cmd = shell(&command);
-        cmd.current_dir(&dir).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let cmd = shell(&command);
+    tauri::async_runtime::spawn_blocking(move || capture(cmd, &dir, timeout)).await.map_err(|e| e.to_string())?
+}
+
+/// Read-only health check of this computer: a fixed script built into the app (the model only picks the topic), so it needs no approval.
+#[tauri::command]
+pub async fn pc_check(topic: String) -> Result<Value, String> {
+    const TOPICS: [&str; 9] = ["overview", "memory", "cpu", "disk", "startup", "events", "network", "system", "all"];
+    let t = topic.trim().to_lowercase();
+    let t = if TOPICS.contains(&t.as_str()) { t } else { "overview".into() };
+    #[cfg(windows)]
+    let cmd = {
+        let script = PC_CHECK_WIN.replace("__TOPIC__", &t);
+        let utf16: Vec<u8> = script.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+        let mut c = Command::new("powershell.exe");
+        c.args(["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &base64::engine::general_purpose::STANDARD.encode(utf16)]);
+        c
+    };
+    #[cfg(not(windows))]
+    let cmd = { let mut c = Command::new("/bin/zsh"); c.args(["-c", &PC_CHECK_MAC.replace("__TOPIC__", &t)]); c };
+    let dir = std::env::temp_dir();
+    tauri::async_runtime::spawn_blocking(move || capture(cmd, &dir, Duration::from_secs(90))).await.map_err(|e| e.to_string())?
+}
+
+#[cfg(windows)]
+const PC_CHECK_WIN: &str = r#"
+$ErrorActionPreference = 'SilentlyContinue'; $ProgressPreference = 'SilentlyContinue'
+$topic = '__TOPIC__'; $all = $topic -eq 'all'
+function Write-Section($t) { "`n== $t ==" }
+function GB($b) { [math]::Round($b / 1GB, 1) }
+function MB($b) { [math]::Round($b / 1MB) }
+function On($names) { $all -or ($names -contains $topic) }
+if (On @('overview','system')) {
+  Write-Section 'System'
+  $os = Get-CimInstance Win32_OperatingSystem; $cs = Get-CimInstance Win32_ComputerSystem
+  "{0} {1}, build {2}" -f $os.Caption, $os.OSArchitecture, $os.BuildNumber
+  "Computer: {0} {1}" -f $cs.Manufacturer, $cs.Model
+  "CPU: {0} ({1} threads)" -f (Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim(), [Environment]::ProcessorCount
+  "Running for {0:N1} days since the last restart" -f ((Get-Date) - $os.LastBootUpTime).TotalDays
+  Get-CimInstance Win32_VideoController | ForEach-Object { "GPU: {0} (driver {1}, {2})" -f $_.Name, $_.DriverVersion, $_.Status }
+  $b = Get-CimInstance Win32_Battery | Select-Object -First 1
+  if ($b) { "Battery: {0}% (status {1})" -f $b.EstimatedChargeRemaining, $b.BatteryStatus }
+}
+if (On @('overview','memory')) {
+  Write-Section 'Memory'
+  $os = Get-CimInstance Win32_OperatingSystem
+  $m = Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory
+  $inst = (Get-CimInstance Win32_PhysicalMemory | Measure-Object Capacity -Sum).Sum
+  $vis = [double]$os.TotalVisibleMemorySize * 1KB
+  $avail = [double]$m.AvailableBytes
+  $standby = [double]$m.StandbyCacheCoreBytes + [double]$m.StandbyCacheNormalPriorityBytes + [double]$m.StandbyCacheReserveBytes
+  "Installed: {0} GB. Windows can use: {1} GB. Hardware reserved (never usable): {2} GB" -f (GB $inst), (GB $vis), (GB ($inst - $vis))
+  "In use: {0} GB of {1} GB ({2}%) - this is Task Manager's memory percentage" -f (GB ($vis - $avail)), (GB $vis), [math]::Round(100 * ($vis - $avail) / $vis)
+  "Available: {0} GB, of which {1} GB is standby cache (old file data kept in case it's needed again; handed out instantly, so it isn't 'used')" -f (GB $avail), (GB $standby)
+  "Committed (promised to programs, RAM + page file): {0} GB of a {1} GB limit" -f (GB $m.CommittedBytes), (GB $m.CommitLimit)
+  "Windows kernel pools: {0} GB non-paged + {1} GB paged (drivers; over ~2 GB together can mean a driver leak)" -f (GB $m.PoolNonpagedBytes), (GB $m.PoolPagedResidentBytes)
+  "Modified, waiting to be written: {0} GB" -f (GB $m.ModifiedPageListBytes)
+  $mc = Get-Process -Name 'Memory Compression'
+  if ($mc) { "Memory Compression: {0} MB" -f (MB $mc.WorkingSet64) }
+  Get-CimInstance Win32_PageFileUsage | ForEach-Object { "Page file {0}: {1} GB, peak use {2} GB" -f $_.Name, [math]::Round($_.AllocatedBaseSize / 1024, 1), [math]::Round($_.PeakUsage / 1024, 1) }
+  "RAM sticks:"
+  Get-CimInstance Win32_PhysicalMemory | ForEach-Object {
+    $rated = if ($_.PartNumber -match '(?<!\d)(1[6-9]\d\d|[2-8]\d\d\d)(?!\d)') { [int]$matches[1] } else { 0 }
+    $cfg = if ($_.ConfiguredClockSpeed) { $_.ConfiguredClockSpeed } else { $_.Speed }
+    $note = if ($rated -gt 0 -and $cfg -gt 0 -and $cfg -lt ($rated - 100)) { " <- runs at ${cfg} but its part number says ${rated} - XMP/EXPO/DOCP is probably off in the BIOS" } else { '' }
+    "  {0} {1}: {2} GB {3} {4}, running at {5} MT/s{6}" -f $_.BankLabel, $_.DeviceLocator, (GB $_.Capacity), $_.Manufacturer, $_.PartNumber.Trim(), $cfg, $note
+  }
+  $igpu = Get-CimInstance Win32_VideoController | Where-Object { $_.Name -match 'Radeon\(TM\) Graphics|Radeon Graphics|Vega|Intel.*(UHD|Iris|HD) Graphics' }
+  if ($igpu -and ($inst - $vis) -gt 1GB) { "Note: the integrated GPU ({0}) is on and {1} GB is reserved: that's most likely its BIOS frame buffer (UMA). If a separate graphics card drives the screens, setting UMA Frame Buffer Size to Auto/512M (or turning the iGPU off) in the BIOS gives that RAM back." -f $igpu[0].Name, (GB ($inst - $vis)) }
+  $ps = Get-Process
+  "Programs: {0} processes, private memory together {1} GB (Task Manager's Processes tab hides most background ones)" -f $ps.Count, (GB (($ps | Measure-Object PrivateMemorySize64 -Sum).Sum))
+  "Biggest programs (all their processes added up, private memory):"
+  $n = if ($topic -eq 'overview') { 12 } else { 25 }
+  $ps | Group-Object Name | ForEach-Object { [pscustomobject]@{ N = $_.Name; C = $_.Count; P = ($_.Group | Measure-Object PrivateMemorySize64 -Sum).Sum } } | Sort-Object P -Descending | Select-Object -First $n | ForEach-Object { "  {0,-32} {1,6} MB  ({2} processes)" -f $_.N, (MB $_.P), $_.C }
+}
+if (On @('overview','cpu')) {
+  Write-Section 'CPU'
+  $a = @{}; Get-Process | ForEach-Object { $a[$_.Id] = $_.CPU }
+  Start-Sleep -Milliseconds 1500
+  $cores = [Environment]::ProcessorCount; $use = @{}
+  Get-Process | ForEach-Object { if ($a.ContainsKey($_.Id) -and $_.CPU -ne $null) { $d = ($_.CPU - $a[$_.Id]) / 1.5 / $cores * 100; if ($d -gt 0) { $use[$_.Name] = $use[$_.Name] + $d } } }
+  "Total CPU load now: {0}%" -f (Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average
+  "Busiest programs over 1.5 s (% of the whole CPU):"
+  $use.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 10 | ForEach-Object { "  {0,-32} {1,5:N1}%" -f $_.Key, $_.Value }
+  $t = Get-CimInstance -Namespace root/wmi MSAcpi_ThermalZoneTemperature | Select-Object -First 1
+  if ($t) { "ACPI temperature: {0:N0} C (rough; not every PC reports it)" -f ($t.CurrentTemperature / 10 - 273.15) }
+}
+if (On @('overview','disk')) {
+  Write-Section 'Disks'
+  Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { "{0}{1} {2} GB free of {3} GB ({4}% free)" -f $_.DeviceID, $(if ($_.VolumeName) { " ($($_.VolumeName))" } else { '' }), (GB $_.FreeSpace), (GB $_.Size), [math]::Round(100 * $_.FreeSpace / $_.Size) }
+  Get-PhysicalDisk | ForEach-Object { "Drive: {0} ({1}, {2}), health {3}" -f $_.FriendlyName, $_.MediaType, $_.BusType, $_.HealthStatus }
+}
+if (On @('startup')) {
+  Write-Section 'Programs that start with Windows'
+  Get-CimInstance Win32_StartupCommand | Sort-Object Name | ForEach-Object { "  {0}  [{1}]" -f $_.Name, ($_.Location -replace 'HKU\\S-1-5-21[-\d]+', 'HKCU' -replace '\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\', ' ') }
+  Write-Section 'Running services not made by Microsoft'
+  Get-CimInstance Win32_Service -Filter "State='Running'" | Where-Object { $_.PathName -and $_.PathName -notmatch '\\Windows\\' } | Sort-Object DisplayName | ForEach-Object { "  {0}" -f $_.DisplayName }
+}
+if (On @('events')) {
+  Write-Section 'Errors in the Windows logs, last 3 days'
+  foreach ($log in 'System', 'Application') {
+    $ev = Get-WinEvent -FilterHashtable @{ LogName = $log; Level = 1, 2; StartTime = (Get-Date).AddDays(-3) } -MaxEvents 400
+    "{0} log: {1} errors" -f $log, @($ev).Count
+    $ev | Group-Object ProviderName | Sort-Object Count -Descending | Select-Object -First 8 | ForEach-Object {
+      $msg = ($_.Group[0].Message -split "`n")[0].Trim(); if ($msg.Length -gt 160) { $msg = $msg.Substring(0, 160) + '...' }
+      "  {0} x{1}, latest {2:g}: {3}" -f $_.Name, $_.Count, $_.Group[0].TimeCreated, $msg
+    }
+  }
+  $crash = Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 41, 1001, 6008; StartTime = (Get-Date).AddDays(-14) } -MaxEvents 20
+  if ($crash) { "Unexpected shutdowns / blue screens in the last 14 days: {0} (latest {1:g})" -f @($crash).Count, $crash[0].TimeCreated }
+}
+if (On @('network')) {
+  Write-Section 'Network'
+  Get-NetAdapter | Where-Object Status -eq 'Up' | ForEach-Object { "Adapter: {0} ({1}), {2}" -f $_.Name, $_.InterfaceDescription, $_.LinkSpeed }
+  Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | ForEach-Object { "IP {0}, gateway {1}, DNS {2}" -f $_.IPv4Address.IPAddress, $_.IPv4DefaultGateway.NextHop, ($_.DNSServer.ServerAddresses -join ', ') }
+  $p = Test-Connection 1.1.1.1 -Count 3
+  if ($p) { "Ping to the internet (1.1.1.1): {0:N0} ms average" -f ($p | Measure-Object ResponseTime -Average).Average } else { 'Ping to the internet (1.1.1.1): no answer' }
+  if (Resolve-DnsName example.com -QuickTimeout) { 'DNS: working' } else { 'DNS: names are not resolving' }
+}
+"#;
+
+#[cfg(not(windows))]
+const PC_CHECK_MAC: &str = r#"
+topic='__TOPIC__'
+on() { [ "$topic" = all ] && return 0; for n in "$@"; do [ "$topic" = "$n" ] && return 0; done; return 1; }
+if on overview system; then echo "== System =="; sw_vers; sysctl -n machdep.cpu.brand_string; uptime; system_profiler SPDisplaysDataType 2>/dev/null | grep -E 'Chipset|Metal' ; pmset -g batt 2>/dev/null | tail -1; fi
+if on overview memory; then echo; echo "== Memory =="; echo "Installed: $(( $(sysctl -n hw.memsize) / 1073741824 )) GB"; memory_pressure 2>/dev/null | tail -1; vm_stat | head -12; sysctl vm.swapusage; echo "Biggest programs (MB):"; ps -axo rss=,comm= | awk '{n=$2; for(i=3;i<=NF;i++) n=n" "$i; sub(".*/","",n); m[n]+=$1} END {for(k in m) printf "%8.0f  %s\n", m[k]/1024, k}' | sort -rn | head -20; fi
+if on overview cpu; then echo; echo "== CPU =="; top -l 2 -n 10 -o cpu -stats command,cpu | tail -12; fi
+if on overview disk; then echo; echo "== Disks =="; df -h / /System/Volumes/Data 2>/dev/null; fi
+if on startup; then echo; echo "== Login items and agents =="; osascript -e 'tell application "System Events" to get the name of every login item' 2>/dev/null; ls ~/Library/LaunchAgents /Library/LaunchAgents /Library/LaunchDaemons 2>/dev/null; fi
+if on events; then echo; echo "== Recent crashes =="; ls -t ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports 2>/dev/null | head -20; fi
+if on network; then echo; echo "== Network =="; ifconfig | grep -E '^[a-z]|inet ' | grep -B1 'inet ' ; scutil --dns | grep nameserver | sort -u | head -4; ping -c 3 1.1.1.1 | tail -1; fi
+"#;
+
+fn capture(mut cmd: Command, dir: &Path, timeout: Duration) -> Result<Value, String> {
+    {
+        cmd.current_dir(dir).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = quiet(&mut cmd).spawn().map_err(|e| e.to_string())?;
         let out = Arc::new(Mutex::new(Vec::<u8>::new()));
         let mut readers = Vec::new();
@@ -346,7 +485,7 @@ pub async fn run_command(app: AppHandle, cwd: String, command: String, timeout_m
         let chars: Vec<char> = text.chars().collect();
         let (output, cut) = if chars.len() > 20_000 { (chars[chars.len() - 20_000..].iter().collect::<String>(), chars.len() - 20_000) } else { (text, 0) };
         Ok(json!({ "code": code, "output": output, "cutChars": cut, "timedOut": timed_out, "ms": start.elapsed().as_millis() as u64 }))
-    }).await.map_err(|e| e.to_string())?
+    }
 }
 
 // ── terminal pane ──

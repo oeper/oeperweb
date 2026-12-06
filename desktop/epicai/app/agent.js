@@ -30,12 +30,15 @@ const BROWSER_TOOLS = [
   { name: 'browser_back', description: 'Go back one page in the Browser pane.', parameters: obj({}) },
 ];
 const TASK_TOOL = { name: 'update_tasks', description: "Keep your to-do list for a multi-step job (shown in the person's Tasks pane). Send the whole list each time with each item's status; mark items done as you finish them. Use it for work with 3 or more steps.", parameters: obj({ tasks: { type: 'array', items: obj({ text: str('the step'), status: { type: 'string', enum: ['pending', 'in_progress', 'done'] } }, ['text', 'status']) } }, ['tasks']) };
+const PC_TOOL = { name: 'pc_check', description: "Check this computer's health and find out why it is slow, full or misbehaving: memory (what really uses RAM, standby cache, hardware-reserved RAM, RAM speed vs what the sticks are rated for), CPU (busiest programs), disks, programs that start with the computer, errors and crashes in the system logs, network. Read-only and safe: no approval needed. Start with overview, then the topic that matters.", parameters: obj({ topic: { type: 'string', enum: ['overview', 'memory', 'cpu', 'disk', 'startup', 'events', 'network', 'system', 'all'] } }) };
 const SKILL_TOOL = { name: 'use_skill', description: "Load one of the person's plugin skills (instructions, sometimes with scripts) by name.", parameters: obj({ name: str('the skill name') }, ['name']) };
 
 /** the tools to offer this turn */
 export function toolsFor(chat) {
   const pr = chat && chat.projectId ? projects.get(chat.projectId) : null;
-  const list = [...(pr && pr.folder ? FILE_TOOLS : []), ...BROWSER_TOOLS, TASK_TOOL];
+  // without a project folder run_command still works (in the home folder, always asked first): fixing things on the computer
+  const list = [...(pr && pr.folder ? FILE_TOOLS : D && D.pcCheck ? FILE_TOOLS.filter(t => t.name === 'run_command') : []), ...BROWSER_TOOLS, TASK_TOOL];
+  if (D && D.pcCheck) list.push(PC_TOOL);
   if (plugins.skillList().length) list.push(SKILL_TOOL);
   return [...list, ...plugins.mcpTools()].slice(0, 80);
 }
@@ -49,6 +52,7 @@ export function agentPrompt(chat) {
     if (pr.instructions) s += `\nProject instructions from the person (follow them):\n${String(pr.instructions).slice(0, 2500)}`;
   } else s += ' No folder is open in this chat, so you can\'t read or change files; if the person wants that, tell them to open a folder (the folder button under the message box, or the Files pane).';
   s += ' The Browser pane (browser_* tools) is a real browser beside the chat that the person can see: use it when they ask you to do something on a website or check a page interactively (for plain facts, search_web and read_webpage are quicker). Never enter passwords, payment details or personal data into web pages, and never buy, post or send anything without the person saying so in this chat.';
+  if (D && D.pcCheck) s += ` You can also look after this computer itself (${D.platform === 'darwin' ? 'macOS' : 'Windows'}): when the person asks why it is slow, why memory/CPU/disk is high, why something crashes or the internet is bad, run pc_check (read-only, no approval; overview first, then the topic) and explain in plain words what you found, with numbers, what is normal (standby/cached memory counts as available; Task Manager's Processes tab hides most background processes) and what is worth changing, ordered by how much it helps. Name the programs. For a fix you can do with a command (closing or uninstalling a program, a startup entry, clearing temp files, resetting the network) explain it, then use run_command, which asks the person first; never delete their files or change security settings. For BIOS settings (XMP/EXPO, iGPU frame buffer), hardware or anything you can't do, give short step-by-step instructions instead.`;
   s += ' For a job with several steps keep a to-do list with update_tasks.]';
   const sk = plugins.skillsPrompt(); if (sk) s += '\n' + sk;
   return s;
@@ -152,16 +156,22 @@ export async function run(call, chat, ui, signal) {
         needRoot(); const r = await D.fs.find(root, String(args.pattern || ''), 300);
         return { content: (r.files.join('\n') || 'No files match.') + (r.more ? '\n…(more; narrow the pattern)' : ''), card: { icon: 'manage_search', label: `Found files "${String(args.pattern).slice(0, 40)}"`, detail: `${r.files.length}${r.more ? '+' : ''}`, ok: true } };
       }
+      case 'pc_check': {
+        const topic = String(args.topic || 'overview');
+        const r = await D.pcCheck(topic);
+        return { content: cut((r.output || '(no output)').trim()), card: { icon: 'monitor_heart', label: 'Checked this computer' + (topic === 'overview' ? '' : ': ' + topic), ok: !r.timedOut, output: r.output } };
+      }
       case 'run_command': {
-        needRoot(); const cmd = String(args.command || '').trim();
+        if (!root && !(D && D.pcCheck)) needRoot();
+        const cmd = String(args.command || '').trim();
         if (!cmd) return { content: 'Error: empty command.', card: { icon: 'terminal', label: 'Command', ok: false } };
         const rec = addRun({ chatId: chat.id, command: cmd, status: 'pending', at: Date.now(), output: '' });
-        if (!(await approve(ui, chat, 'run', 'Run a command', `<pre class="ap-cmd">${esc(cmd)}</pre><div class="muted">in ${esc(root)}</div>`, signal))) {
+        if (!(await approve(ui, chat, 'run', 'Run a command', `<pre class="ap-cmd">${esc(cmd)}</pre><div class="muted">in ${esc(root || 'your home folder')}</div>`, signal))) {
           rec.status = 'denied'; emit('runs');
           return { content: 'The person declined to run this command. Do not retry it; ask what they would like instead.', card: { icon: 'block', label: 'Declined: ' + cmd.slice(0, 60), ok: false } };
         }
         rec.status = 'running'; emit('runs');
-        const r = await D.run(root, cmd, Math.min(600, Math.max(1, args.timeout_seconds | 0 || 120)) * 1000);
+        const r = await D.run(root || '', cmd, Math.min(600, Math.max(1, args.timeout_seconds | 0 || 120)) * 1000);
         rec.status = r.code === 0 ? 'ok' : 'failed'; rec.code = r.code; rec.output = r.output; rec.at = Date.now(); emit('runs');
         const head = r.timedOut ? `Timed out after ${Math.round(r.ms / 1000)} s (killed).` : `Exit code ${r.code ?? '?'} (${(r.ms / 1000).toFixed(1)} s).`;
         return { content: cut(head + (r.cutChars ? ` The first ${r.cutChars} characters of output were cut.` : '') + '\n' + (r.output || '(no output)')), card: { icon: 'terminal', label: cmd.length > 70 ? cmd.slice(0, 70) + '…' : cmd, detail: r.timedOut ? 'timed out' : 'exit ' + (r.code ?? '?'), ok: r.code === 0, output: r.output, open: { pane: 'tasks' } } };
@@ -244,6 +254,7 @@ export function pendingLabel(call) {
     case 'search_files': return `Searching for "${f(a.query)}"`;
     case 'find_files': return `Finding "${f(a.pattern)}"`;
     case 'run_command': return 'Running ' + f(a.command);
+    case 'pc_check': return 'Checking this computer' + (a.topic && a.topic !== 'overview' ? ': ' + f(a.topic) : '');
     case 'browser_open': return 'Opening ' + f(a.url);
     case 'update_tasks': return 'Updating the to-do list';
     case 'use_skill': return 'Loading the skill ' + f(a.name);

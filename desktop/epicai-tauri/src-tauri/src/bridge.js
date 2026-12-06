@@ -58,6 +58,7 @@
       find: (path, pattern, max) => call('fs_find', { path, pattern, max: max || null }),
     }),
     run: (cwd, command, timeoutMs) => call('run_command', { cwd, command, timeoutMs: timeoutMs || null }),
+    pcCheck: topic => call('pc_check', { topic: topic || 'overview' }),
     term: Object.freeze({
       open: (cwd, cols, rows) => call('term_open', { cwd: cwd || null, cols, rows }),
       write: (id, data) => call('term_write', { id, data }),

@@ -8,6 +8,6 @@
     "allow-sign-in", "allow-capture", "allow-info", "allow-focus-main", "allow-ui-ready", "allow-get-login", "allow-set-login",
     "allow-set-theme", "allow-chrome-colors", "allow-open-link", "allow-notify", "allow-quick-submit", "allow-quick-close",
     "allow-screen-settings", "allow-drag-window", "allow-toggle-zoom",
-    "allow-pick-folder", "allow-folders", "allow-forget-folder", "allow-fs-list", "allow-fs-read", "allow-fs-read-data", "allow-fs-write", "allow-fs-mkdir", "allow-fs-remove", "allow-fs-rename", "allow-plugin-remove", "allow-fs-search", "allow-fs-find", "allow-run-command", "allow-term-open", "allow-term-write", "allow-term-resize", "allow-term-close", "allow-mcp-start", "allow-mcp-send", "allow-mcp-stop", "allow-browser-open", "allow-browser-bounds", "allow-browser-go", "allow-browser-close", "allow-browser-act", "allow-browser-url"
+    "allow-pick-folder", "allow-folders", "allow-forget-folder", "allow-fs-list", "allow-fs-read", "allow-fs-read-data", "allow-fs-write", "allow-fs-mkdir", "allow-fs-remove", "allow-fs-rename", "allow-plugin-remove", "allow-fs-search", "allow-fs-find", "allow-run-command", "allow-pc-check", "allow-pc-check", "allow-term-open", "allow-term-write", "allow-term-resize", "allow-term-close", "allow-mcp-start", "allow-mcp-send", "allow-mcp-stop", "allow-browser-open", "allow-browser-bounds", "allow-browser-go", "allow-browser-close", "allow-browser-act", "allow-browser-url"
   ]
 }

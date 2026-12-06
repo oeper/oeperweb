@@ -62,6 +62,12 @@ Artifacts, pinned chats, chats grouped by project. Native parts (`src/native.rs`
 - **Plugins** = Claude's format (`app/plugins.js`): marketplaces (`.claude-plugin/marketplace.json`, default anthropics/claude-plugins-official),
   install from GitHub into app data `plugins/`, commands (`$ARGUMENTS`, ``!`cmd` ``), skills (`use_skill`), stdio MCP servers (`.mcp.json`).
   Not run: hooks, LSP, remote HTTP MCP servers.
+- **PC troubleshooting** (after 1.2.3): `pc_check(topic)` (overview / memory / cpu / disk / startup / events / network / system / all)
+  runs a FIXED read-only script built into `native.rs` (`PC_CHECK_WIN` via `-EncodedCommand`, `PC_CHECK_MAC`; the model only picks a
+  whitelisted topic), so it needs no approval. Memory explains standby cache, hardware-reserved RAM (iGPU UMA note), RAM speed vs the part
+  number's rating (XMP off), apps grouped by name. `run_command` with cwd "" runs in the home folder (still asks first), so chats without a
+  project can apply fixes. PowerShell gotcha: a helper function named `H` is shadowed by the built-in alias (Get-History); `"$x:"` is a
+  parse error (use `${x}`).
 - **Gotcha:** once the browser view is added, Tauri no longer treats "main" as a webview-window: `get_webview_window("main")` is None.
   Use `main_window()` (plain `Window`) for show/hide/focus and `main_view()` (`Webview`) for eval. This silently broke terminal/MCP output.
 - Without the native APIs (e.g. the Mac 1.2.2 shell, which loads this UI live) `desk.native` is false and all of it stays hidden.

@@ -524,7 +524,7 @@ pub fn run() {
             sign_in, capture, info, focus_main, ui_ready, get_login, set_login, set_theme, chrome_colors, open_link, notify, quick_submit, quick_close,
             screen_settings, drag_window, toggle_zoom,
             native::pick_folder, native::folders, native::forget_folder, native::fs_list, native::fs_read, native::fs_read_data, native::fs_write,
-            native::fs_mkdir, native::fs_remove, native::fs_rename, native::plugin_remove, native::fs_search, native::fs_find, native::run_command,
+            native::fs_mkdir, native::fs_remove, native::fs_rename, native::plugin_remove, native::fs_search, native::fs_find, native::run_command, native::pc_check,
             native::term_open, native::term_write, native::term_resize, native::term_close, native::mcp_start, native::mcp_send, native::mcp_stop,
             browser::browser_open, browser::browser_bounds, browser::browser_go, browser::browser_close, browser::browser_act, browser::browser_url
         ])
