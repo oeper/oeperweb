@@ -43,3 +43,5 @@ def build(py_name, nb_name, gpu):
 
 build('UI_Voyager_finetune.py', 'UI_Voyager_finetune.ipynb', True)
 build('make_gguf.py', 'UI_Voyager_make_gguf.ipynb', False)
+if os.path.exists(os.path.join(here, 'UI_Voyager_finetune_v5.py')):
+    build('UI_Voyager_finetune_v5.py', 'UI_Voyager_finetune_v5.ipynb', True)
