@@ -516,7 +516,13 @@ main{max-width:1120px;margin:0 auto;padding:12px 20px 60px}
 .file .grow{flex:1;min-width:0}
 .file .grow b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .file .grow small{color:var(--on-surface-variant)}
-.file time{color:var(--on-surface-variant);font-size:13px;white-space:nowrap}
+.starbtn{display:inline-grid;width:34px;height:34px;border-radius:50%;place-items:center;color:var(--on-surface-variant);cursor:pointer;flex-shrink:0;opacity:.55;transition:opacity .2s,background-color .2s}
+.starbtn .ms{font-size:20px}
+.file:hover .starbtn,.starbtn:focus-visible,.starbtn.on{opacity:1}
+.starbtn.on{color:#f9ab00}.starbtn.on .ms{font-variation-settings:"FILL" 1}
+.starbtn:hover,.starbtn:focus-visible{background:var(--surface-highest);outline:none}
+.fchip .ms{font-size:16px}
+.file time{;font-size:13px;white-space:nowrap}
 .empty{padding:36px;text-align:center;color:var(--on-surface-variant);background:var(--surface-low);border-radius:24px}
 .note{margin-top:28px;color:var(--on-surface-variant);font-size:13px;display:flex;gap:8px;align-items:flex-start}
 .note .ms{font-size:18px}
@@ -563,7 +569,7 @@ main{max-width:1120px;margin:0 auto;padding:12px 20px 60px}
       <label class="home-search"><span class="ms" aria-hidden="true">search</span><input id="q" placeholder="Search all your files" aria-label="Search all your files"></label>
     </div>
     <section class="apps" id="apps" aria-label="Apps"></section>
-    <div class="files-head"><h2>Your files</h2><button class="btn tonal" id="importBtn" type="button" title="Open files from this device (or drop them anywhere on this page)"><span class="ms" aria-hidden="true">upload_file</span>Import</button></div>
+    <div class="files-head"><h2>Your files</h2><button class="btn tonal" id="sortBtn" type="button" title="Sort files"><span class="ms" aria-hidden="true">sort</span><span>Last modified</span></button><button class="btn tonal" id="importBtn" type="button" title="Open files from this device (or drop them anywhere on this page)"><span class="ms" aria-hidden="true">upload_file</span>Import</button></div>
     <input type="file" id="importInput" multiple hidden accept=".docx,.html,.htm,.md,.markdown,.txt,.oneword,.xlsx,.xls,.xlsm,.ods,.csv,.tsv,.onesheet,.pptx,.oneslide,.oneidea,.pdf,.onesite,.onedraw,.json">
     <div class="chips" id="chips"></div>
     <div class="files" id="files"></div>
@@ -1258,7 +1264,9 @@ const APPS = ONE.APPS, byId = Object.fromEntries(APPS.map(a => [a.id, a]));
 const LIBS = { word:['ow-lib', 'description'], sheet:['os-lib', 'table_chart'], slide:['op-lib', 'slideshow'], idea:['oi-lib', 'book_2'], site:['ob-lib', 'web'], draw:['od-lib', 'draw'] };
 const NEW_LABEL = { word:'Blank document', sheet:'Blank workbook', slide:'New presentation', idea:'New notebook', site:'New website', draw:'New whiteboard', pdf:'Open a PDF', lang:'Open oneLang' };
 const logo = a => a.icon ? icon(a.icon) : esc(a.letter);
-let filter = 'all', files = [];
+let filter = 'all', files = [], sortBy = store.get('one-home-sort', 'recent');
+const starred = store.get('one-starred', {}), starKey = f => f.app + ':' + f.id;
+const SORTS = { recent:'Last modified', name:'Name', app:'App' };
 
 /* ---------- files from every app ---------- */
 const meta = (id, m) => id === 'word' ? `${(m.words || 0).toLocaleString()} words` : id === 'sheet' ? `${m.sheets || 1} sheet${m.sheets > 1 ? 's' : ''}` : id === 'slide' ? `${m.slides || 0} slide${m.slides === 1 ? '' : 's'}` : id === 'idea' ? `${m.sections || 0} sections · ${m.pages || 0} pages` : id === 'site' ? `${m.pages || 1} page${m.pages > 1 ? 's' : ''}` : id === 'draw' ? `${m.pages || 1} page${m.pages > 1 ? 's' : ''}` : '';
@@ -1289,6 +1297,11 @@ function collabBtn(target, label){
   const go = e => { e.stopPropagation(); e.preventDefault(); if (window.ONE_CLOUD) window.ONE_CLOUD.collaborate(target()); };
   return el('span', { class:'sharebtn', role:'button', tabindex:0, title:label, 'aria-label':label, html:icon('group_add'), onclick:go, onkeydown:e => { if (e.key === 'Enter' || e.key === ' ') go(e); } });
 }
+function starBtn(f){
+  const on = !!starred[starKey(f)];
+  const go = e => { e.stopPropagation(); e.preventDefault(); if (starred[starKey(f)]) delete starred[starKey(f)]; else starred[starKey(f)] = 1; store.set('one-starred', starred); renderFiles(); };
+  return el('span', { class:'starbtn' + (on ? ' on' : ''), role:'button', tabindex:0, title:on ? 'Remove star' : 'Add star', 'aria-label':(on ? 'Remove star from ' : 'Star ') + f.title, 'aria-pressed':String(on), html:icon('star'), onclick:go, onkeydown:e => { if (e.key === 'Enter' || e.key === ' ') go(e); } });
+}
 function renderApps(){
   const box = $('#apps'); box.innerHTML = '';
   APPS.forEach((a, i) => {
@@ -1304,15 +1317,18 @@ function renderApps(){
 function renderFiles(){
   const q = $('#q').value.trim().toLowerCase();
   const chips = $('#chips'); chips.innerHTML = '';
-  [['all', 'All', null], ...APPS.filter(a => a.id !== 'lang').map(a => [a.id, a.what, a.color])].forEach(([k, t, c]) => { const n = k === 'all' ? files.length : files.filter(f => f.app === k).length; chips.append(el('button', { class:'fchip' + (filter === k ? ' on' : ''), style:c ? { '--c':c } : null, html:`${c ? '<i></i>' : ''}${esc(t)} <small>${n}</small>`, onclick:() => { filter = k; renderFiles(); } })); });
-  const list = files.filter(f => (filter === 'all' || f.app === filter) && (!q || f.title.toLowerCase().includes(q)));
+  [['all', 'All', null], ['star', 'Starred', null], ...APPS.filter(a => a.id !== 'lang').map(a => [a.id, a.what, a.color])].forEach(([k, t, c]) => { const n = k === 'all' ? files.length : k === 'star' ? files.filter(f => starred[starKey(f)]).length : files.filter(f => f.app === k).length; chips.append(el('button', { class:'fchip' + (filter === k ? ' on' : ''), style:c ? { '--c':c } : null, html:`${c ? '<i></i>' : k === 'star' ? icon('star') : ''}${esc(t)} <small>${n}</small>`, onclick:() => { filter = k; renderFiles(); } })); });
+  const list = files.filter(f => (filter === 'all' || (filter === 'star' ? starred[starKey(f)] : f.app === filter)) && (!q || f.title.toLowerCase().includes(q)));
+  list.sort((a, b) => sortBy === 'name' ? a.title.localeCompare(b.title, undefined, { sensitivity:'base' }) : sortBy === 'app' ? (byId[a.app].name.localeCompare(byId[b.app].name) || b.updated - a.updated) : b.updated - a.updated);
+  $('#sortBtn').firstChild.nextSibling.textContent = SORTS[sortBy];
   const box = $('#files'); box.innerHTML = '';
-  if (!list.length) box.append(el('div', { class:'empty', text:q ? 'No files match that search.' : files.length ? 'Nothing here yet.' : 'No files yet. Start one from an app above.' }));
+  if (!list.length) box.append(el('div', { class:'empty', text:q ? 'No files match that search.' : filter === 'star' ? 'Nothing starred yet. Tap the star on a file to keep it here.' : files.length ? 'Nothing here yet.' : 'No files yet. Start one from an app above.' }));
   list.slice(0, 300).forEach((f, i) => { const a = byId[f.app];
     const collab = window.ONE_CLOUD && window.ONE_CLOUD.isCollab(f.app, f.id);
-    box.append(el('button', { class:'file', style:{ '--c':a.color, animationDelay:Math.min(i, 20) * 20 + 'ms' }, onclick:() => openApp(f.app, { type:'open', id:f.id }) }, el('span', { class:'fi', html:logo(a) }), el('span', { class:'grow', html:`<b>${esc(f.title)}</b><small>${esc(a.name)}${f.meta ? ' · ' + esc(f.meta) : ''}${collab ? '<span class="ms synced collab" title="Shared — edits sync between collaborators">group</span>' : ''}${window.ONE_CLOUD && window.ONE_CLOUD.enabled() && window.ONE_CLOUD.isSynced(f.app, f.id) ? '<span class="ms synced" title="Saved to your oeper.dev account">cloud_done</span>' : ''}</small>` }), f.app !== 'pdf' ? collabBtn(() => ({ app:f.app, id:f.id, title:f.title }), `Collaborate on ${f.title}`) : null, shareBtn(() => ({ kind:'file', app:f.app, id:f.id, title:f.title }), `Share ${f.title}`), el('time', { text:when(f.updated) }))); });
+    box.append(el('button', { class:'file', style:{ '--c':a.color, animationDelay:Math.min(i, 20) * 20 + 'ms' }, onclick:() => openApp(f.app, { type:'open', id:f.id }) }, el('span', { class:'fi', html:logo(a) }), el('span', { class:'grow', html:`<b>${esc(f.title)}</b><small>${esc(a.name)}${f.meta ? ' · ' + esc(f.meta) : ''}${collab ? '<span class="ms synced collab" title="Shared — edits sync between collaborators">group</span>' : ''}${window.ONE_CLOUD && window.ONE_CLOUD.enabled() && window.ONE_CLOUD.isSynced(f.app, f.id) ? '<span class="ms synced" title="Saved to your oeper.dev account">cloud_done</span>' : ''}</small>` }), f.app !== 'pdf' ? collabBtn(() => ({ app:f.app, id:f.id, title:f.title }), `Collaborate on ${f.title}`) : null, shareBtn(() => ({ kind:'file', app:f.app, id:f.id, title:f.title }), `Share ${f.title}`), starBtn(f), el('time', { text:when(f.updated) }))); });
 }
 $('#q').addEventListener('input', renderFiles);
+$('#sortBtn').onclick = e => ONE.menuAt(e.currentTarget, Object.entries(SORTS).map(([k, t]) => ({ label:t, checked:sortBy === k, on:() => { sortBy = k; store.set('one-home-sort', k); renderFiles(); } })));
 $('#seedBtn').onclick = e => ONE.seedMenu(e.currentTarget);
 /* ---------- Install as an app (only in the oeper.dev build, which carries the web app manifest) ---------- */
 const installBtn = $('#installBtn');
