@@ -114,3 +114,92 @@ export async function makeImage(env, ledger, who, args, guard) {
   }
   return { ok: true, mime: made.mime, data: made.data, w: shape.w, h: shape.h, best: !!r.best, wantedBest: !!(args && args.best), plan: r.plan, used: r.used, limit: r.limit, bestUsed: r.bestUsed, bestLimit: r.bestLimit, prompt };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+// Editing a picture (the edit_image tool). Same model and the same daily picture count as drawing: FLUX.2 klein takes the picture as input_image_0 next to the
+// prompt. Measured 2026-12-06 on a 771x1024 photo: a 1024 px input gives the cleanest result; a 3 MP input left a rectangular seam and a 512 px one a ghost
+// shadow where the object had been, so the apps send pictures at 1024 px (see resizeImage) and the output is made at the nearest shape to the input.
+
+/** {mime, bytes} from a data: URL, or null. Only data URLs are read (the worker never fetches a link the model or the page names). */
+export function readDataUrl(url) {
+  if (typeof url !== 'string' || !url.startsWith('data:image/')) return null;
+  const at = url.indexOf(';base64,');
+  if (at < 0) return null;
+  const mime = url.slice(5, at);
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(mime)) return null;
+  let bin;
+  try { bin = atob(url.slice(at + 8)); } catch { return null; }
+  if (bin.length < 100 || bin.length > MAX_BYTES) return null;
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return { mime, bytes, url };
+}
+
+/** Width and height of a JPEG or PNG (null for anything else; the edit is then made square). */
+export function imageSize(bytes, mime) {
+  try {
+    if (mime === 'image/png') return { w: ((bytes[16] << 24) | (bytes[17] << 16) | (bytes[18] << 8) | bytes[19]) >>> 0, h: ((bytes[20] << 24) | (bytes[21] << 16) | (bytes[22] << 8) | bytes[23]) >>> 0 };
+    if (mime === 'image/jpeg') {
+      let i = 2;
+      while (i + 9 < bytes.length) {
+        if (bytes[i] !== 0xff) { i++; continue; }
+        const m = bytes[i + 1];
+        if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { h: (bytes[i + 5] << 8) | bytes[i + 6], w: (bytes[i + 7] << 8) | bytes[i + 8] };
+        i += 2 + ((bytes[i + 2] << 8) | bytes[i + 3]);
+      }
+    }
+  } catch {}
+  return null;
+}
+
+function shapeNear(size) {
+  if (!size || !size.w || !size.h) return SHAPES.square;
+  const r = size.w / size.h;
+  let best = SHAPES.square, gap = Infinity;
+  for (const s of Object.values(SHAPES)) { const g = Math.abs(Math.log(s.w / s.h / r)); if (g < gap) { gap = g; best = s; } }
+  return best;
+}
+
+async function runEdit(env, prompt, shape, src) {
+  const form = new FormData();
+  form.append('prompt', prompt);
+  form.append('width', String(shape.w));
+  form.append('height', String(shape.h));
+  form.append('input_image_0', new Blob([src.bytes], { type: src.mime }), 'input.' + (src.mime === 'image/png' ? 'png' : src.mime === 'image/webp' ? 'webp' : 'jpg'));
+  const packed = new Response(form);
+  const out = await withTimeout(env.AI.run(STANDARD, { multipart: { body: packed.body, contentType: packed.headers.get('content-type') } }), 100000, 'the picture model');
+  const b64 = out && (out.image || (out.result && out.result.image));
+  if (typeof b64 !== 'string' || b64.length < 100) throw new Error('the picture model returned nothing');
+  return { data: b64, mime: mimeOf(b64) };
+}
+
+/**
+ * Edits [src] ({mime, bytes, url} from readDataUrl) as the prompt says. guard(text) and imageGuard(dataUrl) are the safety checks (each returns {flagged}).
+ * Counts as one picture of the person's daily allowance; the same result shape as makeImage.
+ */
+export async function makeImageEdit(env, ledger, who, args, src, guard, imageGuard) {
+  const prompt = String((args && args.instruction) || (args && args.prompt) || '').replace(/\s+/g, ' ').trim().slice(0, 900);
+  if (prompt.length < 3) return { ok: false, reason: 'prompt', error: 'Say what to change in the picture first.' };
+  if (!who || !who.email) return { ok: false, reason: 'signin', error: imageLimitMessage({ reason: 'signin' }) };
+  if (!src) return { ok: false, reason: 'nosource', error: 'There is no picture to edit. Ask the person to attach one (or draw one first).' };
+  try {
+    const g = guard ? await guard(prompt) : null;
+    if (g && g.flagged) return { ok: false, reason: 'refused', error: "That isn't an edit I can make." };
+  } catch (err) { console.log('edit prompt check failed, continuing:', err && err.message); }
+  try {
+    const g = imageGuard ? await imageGuard(src.url) : null;
+    if (g && g.flagged) return { ok: false, reason: 'refused', error: "I can't edit that picture." };
+  } catch (err) { console.log('edit picture check failed, continuing:', err && err.message); }
+  const shape = shapeNear(imageSize(src.bytes, src.mime));
+  const r = await ledger.imageReserve(who.email, false, !!who.owner, STANDARD_NEURONS);
+  if (!r.ok) return { ...r, error: imageLimitMessage(r) };
+  let made;
+  try { made = await runEdit(env, prompt, shape, src); }
+  catch (err) {
+    console.log('picture edit failed:', err && err.message);
+    await ledger.imageRelease(who.email, r);
+    const blocked = /3030|moderat|rejected/i.test(String(err && err.message));
+    return { ok: false, reason: 'failed', error: blocked ? "The picture model refused that edit. Try describing it differently." : 'The picture could not be edited right now. Nothing was counted, try again in a moment.' };
+  }
+  return { ok: true, mime: made.mime, data: made.data, w: shape.w, h: shape.h, best: false, wantedBest: false, plan: r.plan, used: r.used, limit: r.limit, bestUsed: r.bestUsed, bestLimit: r.bestLimit, prompt, edited: true };
+}

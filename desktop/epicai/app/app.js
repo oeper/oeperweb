@@ -368,11 +368,19 @@ async function sendToModel(c, { retried = false } = {}) {
     const compact = await compactChat(c, () => save());
     const extra = sessionNote() + (canLook ? ' ' + SCREEN_HINT : '') + (tools.length ? '\n\n' + agent.agentPrompt(c) : '');
     const wire = await toWireMessages(compact.msgs, { summary: compact.summary, selfContext, memoryFacts: memory, memoryProfile: memProfile, memoryLearn: memLearn, extra, shots, chats, curId });
+    // the picture epic AI drew (or edited) in its previous reply, so "make it darker" / "remove the cat from it" can edit it: the worker only gets it when edit_image needs it
+    let lastPicture;
+    try {
+      const prev = [...compact.msgs].reverse().find(m => m.role === 'assistant');
+      const note = prev && prev.images && prev.images[prev.images.length - 1];
+      const rec = note && await PicStore.get(note.id);
+      if (rec && rec.data && rec.data.length < 1500000) lastPicture = 'data:' + (rec.mime || 'image/jpeg') + ';base64,' + rec.data;
+    } catch {}
     for (;;) {
       let handoff = null;
       content = ''; reasoning = ''; sawText = false;
       await api.streamChat({
-        messages: [...wire, ...turn], signal, model: settings.model, mode: settings.mode, clientTools: tools,
+        messages: [...wire, ...turn], signal, model: settings.model, mode: settings.mode, clientTools: tools, lastPicture,
         onActivity: () => { lastActivity = Date.now(); },
         onEvent: j => {
           if (j.clientCalls) { handoff = j.clientCalls; return; }

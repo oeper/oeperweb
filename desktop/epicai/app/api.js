@@ -33,11 +33,11 @@ export async function googleStatus() {
 export const googleConnectUrl = async () => (await googleCall('/api/google/connect', 'POST')).url;
 export async function googleDisconnect() { await googleCall('/api/google/disconnect', 'POST'); try { localStorage.setItem('epic-google', '0'); } catch {} }
 
-export async function streamChat({ messages, signal, quiet, model, mode, clientTools, onDelta, onEvent, onActivity }) {
+export async function streamChat({ messages, signal, quiet, model, mode, clientTools, lastPicture, onDelta, onEvent, onActivity }) {
   const res = await fetch(AI + '/api/chat', {
     method: 'POST', signal,
     headers: await authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ app: 'epicai', messages, quiet: quiet ? true : undefined, model: quiet ? undefined : (model || undefined), mode: quiet ? undefined : (mode || undefined), imageTools: quiet ? undefined : true, googleTools: !quiet && googleOn() ? true : undefined, clientTools: !quiet && clientTools && clientTools.length ? clientTools : undefined }),
+    body: JSON.stringify({ app: 'epicai', messages, quiet: quiet ? true : undefined, model: quiet ? undefined : (model || undefined), mode: quiet ? undefined : (mode || undefined), imageTools: quiet ? undefined : true, googleTools: !quiet && googleOn() ? true : undefined, clientTools: !quiet && clientTools && clientTools.length ? clientTools : undefined, lastPicture: !quiet && lastPicture ? lastPicture : undefined }),
   });
   if (!res.ok || !res.body) {
     let msg = `Server error (${res.status})`;

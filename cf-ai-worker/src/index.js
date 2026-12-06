@@ -3,7 +3,7 @@ import { MODELS, DEFAULT_MODEL, pickModel, modelList } from './models.js';
 import { TASK_TOOLS, runTaskTool, runDueTasks } from './tasks.js';
 import { Ledger } from './ledger.js';
 import { setPlusUntil, serviceAccountConfigured } from './firestore-admin.js';
-import { makeImage } from './images.js';
+import { makeImage, makeImageEdit, readDataUrl } from './images.js';
 import { readWebpage } from './webpage.js';
 import { cleanApp, cleanUrl, fetchManifest, applyManifests } from './epicenter.js';
 import { handleSearver } from './searver.js';
@@ -155,6 +155,7 @@ function toolStatus(name, args) {
     case 'read_webpage': { let host = ''; try { host = new URL(String(args && args.url)).hostname.replace(/^www\./, ''); } catch {} return host ? `Reading ${clip(host)}` : 'Reading a web page'; }
     case 'lookup_oeper_user': return args && args.handle ? `Looking up @${clip(String(args.handle).replace(/^@/, ''))}` : 'Looking up a profile';
     case 'generate_image': return 'Drawing a picture';
+    case 'edit_image': return 'Editing the picture';
     case 'create_document': return 'Writing a document';
     case 'create_discord_bot': return args && args.name ? `Coding the Discord bot "${clip(args.name)}"` : 'Coding a Discord bot';
     case 'remember_fact': case 'update_memory': case 'forget_fact': case 'update_profile': return 'Updating memory';
@@ -422,7 +423,7 @@ function withPolicies(messages, search, region, mode) {
   return out;
 }
 
-function streamToolLoop(env, initialMessages, tools, quiet, meter, thinkForce, who, region, chosen, clientNames) {
+function streamToolLoop(env, initialMessages, tools, quiet, meter, thinkForce, who, region, chosen, clientNames, lastPicture) {
   const encoder = new TextEncoder();
   return new ReadableStream({
     async start(controller) {
@@ -518,6 +519,21 @@ function streamToolLoop(env, initialMessages, tools, quiet, meter, thinkForce, w
               if (spec) send({ createBot: spec });
             } else if (call.function.name === 'set_follow' && args.handle && typeof args.follow === 'boolean') {
               send({ setFollow: { handle: String(args.handle).replace(/^@/, '').trim().slice(0, 50), follow: args.follow } });
+            }
+            if (call.function.name === 'edit_image') {
+              // same as drawing: the new picture goes to the page as its own event, the model only hears how it went
+              let r;
+              const keepAlive = setInterval(() => { try { controller.enqueue(encoder.encode(': editing\n\n')); } catch {} }, 8000);
+              try { r = await makeImageEdit(env, ledgerOf(env), who, args, pickEditSource(workingMessages, lastPicture), text => moderateText(env, text), url => moderateImage(env, url)); } catch (err) { r = { ok: false, error: 'The picture could not be edited right now.' }; }
+              finally { clearInterval(keepAlive); }
+              if (r.ok) {
+                send({ image: { mime: r.mime, data: r.data, w: r.w, h: r.h, best: false, prompt: r.prompt, used: r.used, limit: r.limit, edited: true } });
+                toolResult = JSON.stringify({ ok: true, shown: true, note: `The edited picture is now shown to the user under your message (the original is unchanged). Say in one short sentence what you changed; never paste a link or code for it. They have made ${r.used} of ${r.limit} pictures today.` });
+              } else {
+                toolResult = JSON.stringify({ ok: false, error: r.error || 'The picture could not be edited.', note: 'Tell the user this in your own words, kindly and briefly. Do not try again.' });
+              }
+              workingMessages.push({ role: 'tool', tool_call_id: call.id, name: call.function.name, content: toolResult });
+              continue;
             }
             if (call.function.name === 'generate_image') {
               // the picture itself goes to the page as its own event (far too big for the model to read); the model only hears how it went
@@ -874,7 +890,33 @@ const IMAGE_TOOLS = [
       required: ['prompt'],
     },
   },
+  {
+    name: 'edit_image',
+    description: "Change a picture the person gave you (attached to their message) or one you drew earlier, and show the result. Use it when they ask to edit, change, fix, retouch or restyle a picture they have: remove or add something, swap an object or animal for another, change the colours, the background, the time of day or the style, make it look like a painting... The original is not touched, they get a new picture. Describe the change as one clear instruction that says what to change AND what to keep, e.g. 'Remove the cat. Keep the bed sheets and pillow exactly the same.' or 'Turn the cat into a brown and white dog in the same pose and place; keep the background the same.' The picture to edit is found for you (you never pass it). Never use it to make a new picture from nothing (that is generate_image). It counts as one of their few pictures a day, so make one edit per request and don't call it again after it succeeded or failed. If they gave no picture, ask them to attach one instead of calling it.",
+    parameters: {
+      type: 'object',
+      properties: {
+        instruction: { type: 'string', description: 'What to change and what to keep, in English, one or two sentences' },
+      },
+      required: ['instruction'],
+    },
+  },
 ];
+// The picture edit_image works on: the one attached to the newest user message, else the last one drawn (the page sends it as lastPicture), else the newest earlier one.
+function pickEditSource(messages, lastPicture) {
+  const users = messages.filter(m => m && m.role === 'user');
+  const fromMsg = m => {
+    if (!m || !Array.isArray(m.content)) return null;
+    for (let i = m.content.length - 1; i >= 0; i--) { const p = m.content[i]; if (p && p.type === 'image_url' && p.image_url) { const src = readDataUrl(p.image_url.url); if (src) return src; } }
+    return null;
+  };
+  let src = fromMsg(users[users.length - 1]);
+  if (src) return src;
+  src = readDataUrl(lastPicture);
+  if (src) return src;
+  for (let i = users.length - 2; i >= 0; i--) { src = fromMsg(users[i]); if (src) return src; }
+  return null;
+}
 // Keeps only sane file paths/sizes before anything is streamed to the page (which is the one that actually writes them).
 function cleanBotSpec(args) {
   const name = String((args && args.name) || '').trim().slice(0, 40);
@@ -915,6 +957,7 @@ const TOOL_FUNCTIONS = {
   create_document: createDocument,
   create_discord_bot: createDiscordBot,
   generate_image: async () => JSON.stringify({ error: 'pictures are not available here' }),
+  edit_image: async () => JSON.stringify({ error: 'pictures are not available here' }),
 };
 const MAX_TOOL_ROUNDS = 3;
 
@@ -999,7 +1042,7 @@ async function handleChat(request, env) {
   const serverTools = [...TOOLS, ...(body.oneTools === true ? ONE_TOOLS : []), ...(body.botTools === true ? BOT_TOOLS : []), ...(body.imageTools === true && who && body.quiet !== true ? IMAGE_TOOLS : []), ...(body.googleTools === true && who && body.quiet !== true && googleConfigured(env) ? GOOGLE_TOOLS : []), ...(who && env.LEDGER && body.quiet !== true && body.taskTools !== false ? TASK_TOOLS : [])];
   const clientTools = agent ? cleanClientTools(body.clientTools, new Set(serverTools.map(t => t.name))) : [];
   const clientNames = clientTools.length ? new Set(clientTools.map(t => t.name)) : null;
-  const stream = streamToolLoop(env, body.quiet !== true ? withPolicies(messages, !!env.BRAVE_API_KEY, region, body.mode) : messages, [...serverTools, ...clientTools], body.quiet === true, meter, body.think === true ? true : body.think === false ? false : undefined, who, region, chosen, clientNames);
+  const stream = streamToolLoop(env, body.quiet !== true ? withPolicies(messages, !!env.BRAVE_API_KEY, region, body.mode) : messages, [...serverTools, ...clientTools], body.quiet === true, meter, body.think === true ? true : body.think === false ? false : undefined, who, region, chosen, clientNames, typeof body.lastPicture === 'string' ? body.lastPicture : null);
 
   return new Response(stream, {
     status: 200,
