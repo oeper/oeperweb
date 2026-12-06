@@ -189,6 +189,7 @@ S.dirty = () => { const s = $('#saveState'); s.textContent = 'Saving…'; s.clas
 S.save = () => {
   clearTimeout(saveT); S.deck.title = $('#docTitle').value.trim() || 'Presentation'; S.deck.updated = Date.now();
   const ok = store.set('op-doc-' + S.deck.id, S.deck);
+  if (ok && ONE.versions.due('op', S.deck.id)) ONE.versions.snap('op', S.deck.id, JSON.stringify(S.deck));
   S.lib.docs[S.deck.id] = { title:S.deck.title, updated:S.deck.updated, slides:S.deck.slides.length, theme:S.deck.theme }; S.lib.current = S.deck.id; store.set('op-lib', S.lib);
   const st = $('#saveState'); st.classList.remove('busy'); st.textContent = ok ? 'Saved' : 'Not saved'; st.title = ok ? 'Saved in this browser' : 'This browser blocked local storage.'; return ok;
 };

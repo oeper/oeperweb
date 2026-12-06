@@ -212,6 +212,54 @@ ONE.modal = ({ title, body, actions = [{ label:'Close', kind:'filled' }], width,
   return api;
 };
 ONE.topModal = () => modals[modals.length - 1];
+/* ---------- version history (Docs-style "Version history"): snapshots kept beside each document, in this browser ---------- */
+ONE.versions = {
+  max: 15, gap: 5 * 60e3,
+  key(app, id){ return app + '-ver-' + id; },
+  list(app, id){ const v = ONE.store.get(this.key(app, id), []); return Array.isArray(v) ? v : []; },
+  /** Keeps a snapshot of [data] (the document as a JSON string) when it differs from the newest one and that one is older than `gap` (or force). Named versions are never pushed out by automatic ones. */
+  snap(app, id, data, { force = false, name = '' } = {}){
+    if (!id || typeof data !== 'string' || !data) return false;
+    const key = this.key(app, id), list = this.list(app, id), last = list[0];
+    if (last && last.data === data) { if (name) { last.name = name; ONE.store.set(key, list); } return false; }
+    if (!force && last && Date.now() - last.t < this.gap) return false;
+    if (data.length > 1.2e6) return false; // pictures-heavy documents are not duplicated: the browser keeps only about 5 MB
+    list.unshift({ t: Date.now(), data, name });
+    while (list.length > this.max) { const i = list.map(v => !v.name).lastIndexOf(true); if (i < 0) break; list.splice(i, 1); }
+    while (!ONE.store.set(key, list) && list.length > 1) list.pop(); // storage full: give up the oldest ones
+    return true;
+  },
+  /** Cheap check before building the snapshot string: is a new automatic one due? */
+  due(app, id){ const last = this.list(app, id)[0]; return !last || Date.now() - last.t >= this.gap; },
+  purge(app, id){ ONE.store.del(this.key(app, id)); },
+  /** The "Version history" dialog. current() = the document now as a JSON string; restore(obj) opens a version. */
+  panel(app, id, current, restore){
+    const { el, esc, icon } = ONE;
+    const fmt = t => new Date(t).toLocaleString([], { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
+    let hist;
+    const box = el('div', { class:'ver-box' });
+    const draw = () => {
+      box.replaceChildren();
+      box.append(el('div', { class:'bs-row' }, el('button', { class:'btn filled', html:`${icon('bookmark_add')}Save a version now`, onclick:() => {
+        const n = ONE.input({ placeholder:'Name this version (optional)' });
+        ONE.modal({ title:'Save a version', icon:'bookmark_add', body:ONE.field('Name', n), actions:[{ label:'Cancel' }, { label:'Save', kind:'filled', on:() => { ONE.versions.snap(app, id, current(), { force:true, name:n.value.trim() || 'Saved version' }); draw(); ONE.toast('Version saved.'); } }] });
+      } })));
+      const list = this.list(app, id);
+      if (!list.length) box.append(el('p', { class:'bs-note', text:'No earlier versions yet. A version is kept every few minutes while you work, and whenever you save one yourself.' }));
+      list.forEach((v, i) => box.append(el('div', { class:'list-item' },
+        el('span', { class:'ms', text:v.name ? 'bookmark' : 'history', style:{ color:'var(--primary)' } }),
+        el('span', { class:'grow', html:`<b>${esc(v.name || fmt(v.t))}</b><small>${v.name ? esc(fmt(v.t)) : (i === 0 ? 'Newest' : 'Automatic')}</small>` }),
+        el('button', { class:'btn text', text:'Restore', onclick:() => ONE.modal({ title:'Restore this version?', body:'The document goes back to how it was then. What you have now is kept as a version first, so you can come back.', actions:[{ label:'Cancel' }, { label:'Restore', kind:'filled', on:() => {
+          let obj; try { obj = JSON.parse(v.data); } catch { ONE.toast('That version could not be read.'); return; }
+          ONE.versions.snap(app, id, current(), { force:true, name:'Before restoring' }); restore(obj); ONE.toast('Version restored.'); if (hist) hist.close();
+        } }] }) }),
+        el('button', { class:'icon-btn', title:'Delete this version', html:icon('delete'), onclick:() => { const l = ONE.versions.list(app, id); l.splice(i, 1); ONE.store.set(ONE.versions.key(app, id), l); draw(); } })
+      )));
+    };
+    draw();
+    hist = ONE.modal({ title:'Version history', icon:'history', body:box, width:520, actions:[{ label:'Close', kind:'filled' }] }); return hist;
+  },
+};
 ONE.field = (label, input, hint) => { const l = ONE.el('label', { class:'field' }, ONE.el('span', { class:'field-label', text:label }), input); if (hint) l.append(ONE.el('small', { text:hint })); return l; };
 ONE.input = (props = {}) => ONE.el('input', Object.assign({ class:'tf', type:'text' }, props));
 ONE.select = (options, value, props = {}) => { const s = ONE.el('select', Object.assign({ class:'tf' }, props)); options.forEach(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; s.append(ONE.el('option', { value:v, text:t })); }); if (value != null) s.value = value; return s; };
