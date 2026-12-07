@@ -19,6 +19,17 @@ export function pickModel(key, canPlus) {
   return { key, ...m };
 }
 
+/** The model that commits to an answer when asked for a view (Gemma, the default, keeps hedging). Cheapest of the ones that did in a 2026-12-07 test. */
+export const STRAIGHT_MODEL = 'glm-flash';
+
+/** True when the newest user message asks for a verdict, a yes/no, an opinion or a "short answer". */
+export function wantsStraightAnswer(messages) {
+  const last = Array.isArray(messages) ? [...messages].reverse().find(m => m && m.role === 'user') : null;
+  if (!last || typeof last.content !== 'string') return false;
+  const t = last.content.slice(0, 600).toLowerCase();
+  return /\b(yes\s*(or|\/)\s*no|your (opinion|view|take|stance|position)|what do you (think|reckon)|do you (think|agree|believe)|are you (for|against)|which (one )?is (better|worse|right|wrong)|who is (better|worse|right|wrong)|short answer|be honest|just tell me|pick (one|a side)|take a side|(is|was|are|were) (it|that|this|he|she|they|[a-z' -]{1,40}) (wrong|right|evil|immoral|moral|ethical|unethical|good|bad|racist|sexist|a (terrorist|genocide|crime|sin|cult)))\b/.test(t);
+}
+
 /** What a client may show in its picker. */
 export function modelList(canPlus) {
   return Object.entries(MODELS).map(([key, m]) => ({ key, label: m.label, note: m.note, locked: !!(m.plus && !canPlus) }));

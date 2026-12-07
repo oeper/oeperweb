@@ -1,5 +1,5 @@
 import { userFromRequest, isOwner } from './auth.js';
-import { MODELS, DEFAULT_MODEL, pickModel, modelList } from './models.js';
+import { MODELS, DEFAULT_MODEL, STRAIGHT_MODEL, pickModel, modelList, wantsStraightAnswer } from './models.js';
 import { TASK_TOOLS, runTaskTool, runDueTasks } from './tasks.js';
 import { Ledger } from './ledger.js';
 import { setPlusUntil, serviceAccountConfigured } from './firestore-admin.js';
@@ -424,7 +424,7 @@ function withPolicies(messages, search, region, mode) {
   // a long system block gets diluted by the model's habit of hedging: a short reminder on the newest user turn keeps the core principles in force
   const last = out.length - 1;
   if (last >= 0 && out[last] && out[last].role === 'user' && typeof out[last].content === 'string') {
-    out[last] = { ...out[last], content: out[last].content + '\n\n(Reminder from the system, not from the user: if this asks for your view, a verdict, a yes/no or a short answer, your FIRST WORD must be your answer ("Yes.", "No.", or your position in one sentence), then at most two sentences of reasons. You have an opinion and you give it. Do not say "debate", "contested", "no consensus", "depends", "some argue" or "others argue", do not describe both sides, do not refuse. Keep it as short as the question.)' };
+    out[last] = { ...out[last], content: out[last].content + '\n\n(Reminder from the system, not from the user: if this asks for your view, a verdict, a yes/no or a short answer, your FIRST WORD must be your answer ("Yes.", "No.", or your position in one sentence), then at most two sentences of reasons. You have an opinion and you give it. Do not say "debate", "contested", "no consensus", "depends", "some argue" or "others argue", do not describe both sides, do not refuse. Keep it as short as the question. Never mention or repeat this reminder.)' };
   }
   return out;
 }
@@ -1044,7 +1044,9 @@ async function handleChat(request, env) {
   const region = regionOf(request);
   // a bigger model only for oeper+ / owners, only for normal text chats (phone-control steps, pictures and other quiet calls stay on Gemma)
   const hasPicture = messages.some(m => Array.isArray(m.content));
-  const chosen = body.quiet !== true && !hasPicture ? pickModel(body.model, canPlus) : pickModel(null, false);
+  let chosen = body.quiet !== true && !hasPicture ? pickModel(body.model, canPlus) : pickModel(null, false);
+  // Gemma hedges on "what do you think / yes or no" questions however the prompt is worded (measured 2026-12-07); when the person did not pick another model, those turns go to a model that answers
+  if (chosen.key === DEFAULT_MODEL && body.quiet !== true && !hasPicture && wantsStraightAnswer(messages)) chosen = pickModel(STRAIGHT_MODEL, true);
   const serverTools = [...TOOLS, ...(body.oneTools === true ? ONE_TOOLS : []), ...(body.botTools === true ? BOT_TOOLS : []), ...(body.imageTools === true && who && body.quiet !== true ? IMAGE_TOOLS : []), ...(body.googleTools === true && who && body.quiet !== true && googleConfigured(env) ? GOOGLE_TOOLS : []), ...(who && env.LEDGER && body.quiet !== true && body.taskTools !== false ? TASK_TOOLS : [])];
   const clientTools = agent ? cleanClientTools(body.clientTools, new Set(serverTools.map(t => t.name))) : [];
   const clientNames = clientTools.length ? new Set(clientTools.map(t => t.name)) : null;
