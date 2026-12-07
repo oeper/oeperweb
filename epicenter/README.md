@@ -36,7 +36,7 @@ release file is sorted by its extension.
 ```
 
 - `id`: unique; for Android apps use the package name. `package` is needed for Android assets (installed version and updates are found by it).
-- `platform`: android, ios, windows, macos, linux. Epicenter is for apps you install (apk, exe, dmg ...), not web pages: web, pwa and link entries are refused.
+- `platform`: android, ios, windows, macos, linux (plus `wearos`, apk only, in the curated list: a separate platform so a phone is never offered a watch file; community submissions can't use it yet). Epicenter is for apps you install (apk, exe, dmg ...), not web pages: web, pwa and link entries are refused.
 - `sha256` is optional but strongly advised: the Android app refuses a download that does not match it.
 - `manifest` (optional): a small JSON `{versionCode, versionName, size, sha256, notes}` that overrides the version, size and checksum of the file
   (for "latest" links, such as the one `./gradlew publishUpdate` refreshes for epic AI).

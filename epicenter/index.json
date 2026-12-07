@@ -118,6 +118,53 @@
       ]
     },
     {
+      "id": "dev.oeper.quickinvoice",
+      "package": "dev.oeper.quickinvoice",
+      "name": "Quick Invoice",
+      "summary": "Make invoices and quotations on your phone and send them as PDFs.",
+      "description": "Quick Invoice makes invoices and quotations on your phone. Keep your clients and business profiles, add your logo and signature, set your currency, tax and discounts, turn a quotation into an invoice, then share it as a PDF or print it. Export a backup to keep your data safe. It checks Epicenter for updates when it opens.",
+      "icon": "https://oeper.dev/quickinvoice.png",
+      "categories": [
+        "productivity",
+        "tools"
+      ],
+      "author": "oeper",
+      "assets": [
+        {
+          "platform": "android",
+          "format": "apk",
+          "url": "https://oeper.dev/download/quickinvoice.apk",
+          "manifest": "https://github.com/oeper/releases/releases/download/quickinvoice-latest/update.json",
+          "minSdk": 26,
+          "arch": "universal"
+        }
+      ]
+    },
+    {
+      "id": "dev.oeper.epicai.wear",
+      "name": "epic AI for Wear OS (beta)",
+      "summary": "Ask epic AI from your watch. For Wear OS watches only, not for phones.",
+      "description": "Beta for Wear OS 3 and newer. Ask by voice or keyboard and add the tile to ask in one tap. Sign in once from the epic AI app on your phone (Settings > Watch). This file goes on the watch, not the phone: turn on Wireless debugging on the watch and install it with adb from a computer. It has not been tested on many watches yet.",
+      "icon": "https://oeper.dev/epicai.png",
+      "categories": [
+        "ai",
+        "productivity"
+      ],
+      "homepage": "https://oeper.dev/ai",
+      "author": "oeper",
+      "assets": [
+        {
+          "platform": "wearos",
+          "format": "apk",
+          "label": "Install on the watch with adb",
+          "url": "https://oeper.dev/download/epic-ai-wear.apk",
+          "manifest": "https://github.com/oeper/releases/releases/download/epicai-wear-latest/update.json",
+          "minSdk": 30,
+          "arch": "universal"
+        }
+      ]
+    },
+    {
       "id": "oeper.pock.status",
       "name": "Status+ (Pock widget)",
       "summary": "A better status widget for the MacBook touch bar (needs Pock).",

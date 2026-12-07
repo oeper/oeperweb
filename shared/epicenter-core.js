@@ -3,6 +3,7 @@ export const WORKER = 'https://oeper-ai.oeper.workers.dev';
 
 export const PLATFORMS = [
   { id: 'android', label: 'Android', icon: 'android' },
+  { id: 'wearos', label: 'Wear OS', icon: 'watch' },
   { id: 'windows', label: 'Windows', icon: 'desktop_windows' },
   { id: 'macos', label: 'macOS', icon: 'laptop_mac' },
   { id: 'linux', label: 'Linux', icon: 'terminal' },
@@ -21,6 +22,7 @@ export const FORMATS = {
 // which format to put first on a platform
 const ORDER = {
   android: ['apk', 'apks', 'xapk', 'apkm'],
+  wearos: ['apk'],
   windows: ['exe', 'msi', 'msix', 'appx', 'portable', 'zip'],
   macos: ['dmg', 'pkg', 'app.zip', 'zip'],
   linux: ['appimage', 'deb', 'rpm', 'flatpak', 'snap', 'tar.gz', 'zip'],
