@@ -264,6 +264,9 @@ function setSending(on) {
 }
 function autoGrow() { const t = $('input'); t.style.height = 'auto'; t.style.height = Math.min(200, t.scrollHeight) + 'px'; }
 
+// easter egg: ask epic AI to solve Cicada 3301 and it thinks for ten seconds, then the chat is gone (a chat with earlier messages only loses the question)
+const CICADA = /\b(solve|crack|decode|decrypt|decipher|finish|complete|beat|figure out)\b[\s\S]{0,60}\bcicada\s*3301\b|\bcicada\s*3301\b[\s\S]{0,60}\b(solve|crack|decode|decrypt|decipher|solution|answer)\b/i;
+
 async function send(opts = {}) {
   if (controller) return;
   const input = $('input');
@@ -284,6 +287,17 @@ async function send(opts = {}) {
   if (sl && sl.kind === 'research') { researchTopic = sl.topic; text = '/research ' + sl.topic; } else if (sl) text = sl.text;
   hideSlash();
   const doc = pending.doc, image = pending.image, shot = pending.shot;
+  if (!doc && !image && !shot && CICADA.test(text)) {
+    closePage(); input.value = ''; autoGrow(); setSending(true);
+    const c = ensureChat(), fresh = !c.messages.length;
+    c.messages.push({ role: 'user', content: text }); renderChat();
+    c.messages.pop();   // shown, never saved
+    $('messages').appendChild(el('div', 'msg assistant', `<div class="mark">${MARK}</div><div class="col"><div class="bubble thinking"></div></div>`));
+    try { await new Promise(r => setTimeout(r, 10000)); } finally { setSending(false); }
+    if (fresh) deleteChat(c.id);
+    if (fresh) newChat(); else renderChat();
+    return;
+  }
   if (doc) text = (text || 'Summarize this document.') + `\n\n<<one:${doc.title.replace(/[<>\n]/g, ' ')}>>\n${doc.text}\n<</one>>`;
   closePage();
   if (shot && !text) text = 'What is on my screen?';

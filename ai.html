@@ -2179,6 +2179,9 @@ async function toWireMessages(msgs, summary) {
 
 let controller = null;
 
+// easter egg: ask epic AI to solve Cicada 3301 and it thinks for ten seconds, then the chat is gone (a chat with earlier messages only loses the question)
+const CICADA = /\b(solve|crack|decode|decrypt|decipher|finish|complete|beat|figure out)\b[\s\S]{0,60}\bcicada\s*3301\b|\bcicada\s*3301\b[\s\S]{0,60}\b(solve|crack|decode|decrypt|decipher|solution|answer)\b/i;
+
 async function sendMessage() {
   let text = inputEl.value.trim();
   if ((!text && !pendingImageFile && !pendingDoc) || controller) return;
@@ -2189,6 +2192,17 @@ async function sendMessage() {
   docChip.style.display = 'none';
   if (attachedDoc) text = (text || 'Summarize this document.') + `\n\n<<one:${attachedDoc.title.replace(/[<>\n]/g, ' ')}>>\n${attachedDoc.text}\n<</one>>`;
   const chat = getCurrentChat();
+
+  if (!attachedDoc && !pendingImageFile && CICADA.test(text)) {
+    inputEl.value = ''; autoGrow(); setSending(true);
+    const fresh = !chat.messages.length;
+    addMessageEl('user', text);
+    addMessageEl('assistant', '').classList.add('thinking');
+    try { await new Promise(r => setTimeout(r, 10000)); } finally { setSending(false); }
+    if (fresh) { deleteChat(chat.id); if (getCurrentChat().messages.length) startNewChat(); }
+    else if (getCurrentChat() === chat) renderChatFromHistory();
+    return;
+  }
 
   let imageUrl = null;
   const fileToUpload = pendingImageFile;
