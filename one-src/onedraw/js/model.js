@@ -58,6 +58,7 @@ D.clean = doc => JSON.parse(JSON.stringify(doc, (k, v) => k[0] === '_' ? undefin
 D.save = () => {
   clearTimeout(saveT); if (!D.doc) return true; D.doc.updated = Date.now();
   const ok = store.set('od-doc-' + D.doc.id, D.clean(D.doc));
+  if (ok && ONE.versions.due('od', D.doc.id)) ONE.versions.snap('od', D.doc.id, JSON.stringify(D.clean(D.doc)));
   let thumb; try { thumb = window.B && B.thumbURL ? B.thumbURL(D.doc.pages[0], 240, 150) : undefined; } catch {}
   D.lib.docs[D.doc.id] = { title:D.doc.title, updated:D.doc.updated, pages:D.doc.pages.length, thumb }; D.lib.current = D.doc.id; store.set('od-lib', D.lib);
   const st = $('#saveState'); if (st) { st.classList.remove('busy'); st.textContent = ok ? 'Saved' : 'Not saved'; st.title = ok ? 'Saved in this browser' : 'This browser’s storage is full or blocked. Pictures use a lot of space.'; }

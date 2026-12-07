@@ -68,6 +68,7 @@ M.save = () => {
   clearTimeout(saveT); if (!M.site || M.pristine) return true;
   M.site.title = ($('#docTitle') && $('#docTitle').value.trim()) || M.site.title || 'My Site'; M.site.updated = Date.now();
   const ok = store.set('ob-doc-' + M.site.id, M.site);
+  if (ok && ONE.versions.due('ob', M.site.id)) ONE.versions.snap('ob', M.site.id, JSON.stringify(M.site));
   M.lib.docs[M.site.id] = { title:M.site.title, updated:M.site.updated, pages:M.site.pages.length, palette:M.site.theme.palette };
   M.lib.current = M.site.id; store.set('ob-lib', M.lib);
   const st = $('#saveState'); if (st) { st.classList.remove('busy'); st.textContent = ok ? 'Saved' : 'Not saved'; st.title = ok ? 'Saved in this browser' : 'This browser’s storage is full. Big pictures use a lot of space — try smaller ones, or export the site.'; }
