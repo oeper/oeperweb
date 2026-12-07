@@ -5,7 +5,7 @@
 // The desktop app has an identical copy (desktop/epicai/app/ai-activity.js): keep them the same. Android: Activity.kt does the same.
 // Pure enough to import anywhere: the card's click handler and the styles are installed once, on first use.
 
-export const ACTIVITY_PROMPT = 'Activities: when the person asks for a quiz, flashcards, a practice set, a drill, a game, a simulation, a calculator, a checklist or anything they would click through rather than read (or says "make an activity"), build it as ONE interactive page in a fenced code block with the language activity. The block holds a complete HTML document: a short <title>, inline <style> and <script> only, no external files, fonts, images or links (all network access is blocked), works on a phone (responsive, big tap targets) and in dark or light (use prefers-color-scheme), clear progress and score, instant feedback that explains the right answer, a restart button. Get every fact right. Write one short sentence before the block, nothing after it, and do not repeat its content as text. Use an activity only for interactive things; normal answers stay normal text.';
+export const ACTIVITY_PROMPT = 'Activities: when the person asks for a quiz, flashcards, a practice set, a drill, a game, a simulation, a calculator, a converter, a planner, a timer, a checklist or anything they would click through rather than read (or says "make an activity"), build it as ONE interactive page in a fenced code block whose language tag is exactly activity (write ```activity, never ```html: only that tag makes the page playable in the chat). The block holds a complete HTML document (<!doctype html>, a short <title>, one <style>, one <script> at the end of <body>) with no external files, fonts, images, libraries or links: the page runs in a sandbox with no network, no popups and no LaTeX renderer, so write maths as plain Unicode text (x², √, ×, −, π, ½), never $...$ or backslash commands. Quality bar. (1) It must work the first time: every id you use exists, every control is wired with addEventListener, no undefined functions, no placeholder text or TODO, no alert/confirm/prompt. (2) Real content: a quiz or flashcard set has 8-12 items unless the person asked otherwise, correct answers in varying positions, a one-line explanation for each; a game has a start, a score, a game over and play-again; a calculator rejects empty or invalid input with a clear message and shows units; a simulation has labelled sliders that update every readout from the input event AND once on load. (3) Get every fact and every number right: compute results in code from the same data you display, never type a result twice. (4) Design: tap targets of 44px or more, text 16px or larger, no sideways scrolling from 320px wide, light and dark through prefers-color-scheme with real contrast, a visible focus ring, keyboard works where natural, a progress indicator, a final score and a restart button. (5) Keep state in plain variables, not localStorage. Write one short sentence before the block, nothing after it, and do not repeat its content as text. Use an activity only for interactive things; normal answers stay normal text.';
 
 const FENCE = 'activity';
 export const isActivityKind = lang => String(lang || '').toLowerCase() === FENCE;
@@ -45,16 +45,33 @@ export function foldActivities(text) {
 
 // ── running one ──
 
+// $...$ left in the page text by the model becomes Unicode maths (no LaTeX renderer exists in the sandbox)
+const MATH_FIX = String.raw`(function(){
+var SUP={'0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹','+':'⁺','-':'⁻','n':'ⁿ'};
+function sup(s){return s.replace(/\^\{?([0-9+\-n]+)\}?/g,function(_,a){return a.split('').map(function(c){return SUP[c]||c}).join('')})}
+function tex(m){m=m.replace(/\\cdot/g,'·').replace(/\\times/g,'×').replace(/\\pm/g,'±').replace(/\\le(q)?\b/g,'≤').replace(/\\ge(q)?\b/g,'≥').replace(/\\pi\b/g,'π').replace(/\\theta\b/g,'θ').replace(/\\sqrt\{([^}]*)\}/g,'√($1)').replace(/\\(left|right|text|mathrm)\b/g,'').replace(/[{}\\]/g,'');return sup(m).replace(/ - /g,' − ').replace(/(^|[(=])-(?=[0-9a-z(])/g,'$1−')}
+var RE=/\$([^\s$](?:[^$\n]*?[^\s$])?)\$(?![0-9])/g;
+function walk(n){if(n.nodeType===3){var t=n.nodeValue;if(t.indexOf('$')>=0){var u=t.replace(RE,function(_,m){return tex(m)});if(u!==t)n.nodeValue=u}return}
+if(n.nodeType===1&&!/^(SCRIPT|STYLE|TEXTAREA)$/.test(n.tagName))for(var c=n.firstChild;c;c=c.nextSibling)walk(c)}
+function go(){try{walk(document.body)}catch(e){}}
+setTimeout(go,30);setTimeout(go,400);addEventListener('load',go);
+try{var q=0;new MutationObserver(function(){if(q)return;q=setTimeout(function(){q=0;go()},50)}).observe(document.body,{childList:true,subtree:true,characterData:true})}catch(e){}
+})();`;
 const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'";
 function sandboxDoc(src) {
   let html = String(src || '');
   if (!/<html[\s>]/i.test(html)) html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>' + html + '</body></html>';
   // the policy has to be the first thing in <head> so nothing in the page runs before it
   // (the one thing the page may tell the chat: Escape was pressed inside it, so the overlay can close)
-  const meta = `<meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="viewport" content="width=device-width,initial-scale=1">`
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">`
     + `<script>addEventListener('keydown',function(e){if(e.key==='Escape')try{parent.postMessage({epicActivity:'close'},'*')}catch(_){}})</script>`
     // storage is blocked in the sandbox, so a page that saves a high score gets an in-memory stand-in instead of crashing
-    + `<script>(function(){function mem(){var d={};return{getItem:function(k){return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null},setItem:function(k,v){d[k]=String(v)},removeItem:function(k){delete d[k]},clear:function(){d={}},key:function(i){return Object.keys(d)[i]||null},get length(){return Object.keys(d).length}}}['localStorage','sessionStorage'].forEach(function(n){try{window[n].getItem('x')}catch(e){try{Object.defineProperty(window,n,{value:mem(),configurable:true})}catch(_){}}})})()</script>`;
+    + `<script>(function(){function mem(){var d={};return{getItem:function(k){return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null},setItem:function(k,v){d[k]=String(v)},removeItem:function(k){delete d[k]},clear:function(){d={}},key:function(i){return Object.keys(d)[i]||null},get length(){return Object.keys(d).length}}}['localStorage','sessionStorage'].forEach(function(n){try{window[n].getItem('x')}catch(e){try{Object.defineProperty(window,n,{value:mem(),configurable:true})}catch(_){}}})})()</script>`
+    // a script error used to leave a silent, half-working page: say so on screen (and tell the chat)
+    + `<script>(function(){var shown=0;function show(m){m=String(m||'script error').slice(0,160);try{parent.postMessage({epicActivity:'error',message:m},'*')}catch(_){}if(shown++)return;function put(){var b=document.createElement('div');b.setAttribute('role','alert');b.setAttribute('style','position:fixed;left:8px;right:8px;bottom:8px;z-index:2147483647;padding:10px 12px;border-radius:10px;background:#7a1f1f;color:#fff;font:14px/1.4 system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.4)');b.textContent='Something in this activity broke ('+m+'). Try Start again, or ask epic AI to fix it.';(document.body||document.documentElement).appendChild(b)}document.body?put():addEventListener('DOMContentLoaded',put)}`
+    + `addEventListener('error',function(e){if(/ResizeObserver/.test(e.message||''))return;show(e.message)});addEventListener('unhandledrejection',function(e){show(e.reason&&e.reason.message||e.reason)})})()</script>`
+    // there is no LaTeX renderer in here: turn any $...$ that slips through into plain Unicode maths
+    + `<script>${MATH_FIX}</script>`;
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, m => m + meta);
   return html.replace(/<html[^>]*>/i, m => m + '<head>' + meta + '</head>');
 }
