@@ -121,7 +121,7 @@ main{max-width:1120px;margin:0 auto;padding:12px 20px 60px}
       <label class="home-search"><span class="ms" aria-hidden="true">search</span><input id="q" placeholder="Search all your files" aria-label="Search all your files"></label>
     </div>
     <section class="apps" id="apps" aria-label="Apps"></section>
-    <div class="files-head"><h2>Your files</h2><button class="btn tonal" id="sortBtn" type="button" title="Sort files"><span class="ms" aria-hidden="true">sort</span><span>Last modified</span></button><button class="btn tonal" id="importBtn" type="button" title="Open files from this device (or drop them anywhere on this page)"><span class="ms" aria-hidden="true">upload_file</span>Import</button></div>
+    <div class="files-head"><h2>Your files</h2><button class="btn filled" id="newBtn" type="button" aria-haspopup="menu" title="Start a new file"><span class="ms" aria-hidden="true">add</span>New</button><button class="btn tonal" id="sortBtn" type="button" title="Sort files"><span class="ms" aria-hidden="true">sort</span><span>Last modified</span></button><button class="btn tonal" id="importBtn" type="button" title="Open files from this device (or drop them anywhere on this page)"><span class="ms" aria-hidden="true">upload_file</span>Import</button></div>
     <input type="file" id="importInput" multiple hidden accept=".docx,.html,.htm,.md,.markdown,.txt,.oneword,.xlsx,.xls,.xlsm,.ods,.csv,.tsv,.onesheet,.pptx,.oneslide,.oneidea,.pdf,.onesite,.onedraw,.json">
     <div class="chips" id="chips"></div>
     <div class="files" id="files"></div>
@@ -208,6 +208,7 @@ function renderFiles(){
 }
 $('#q').addEventListener('input', renderFiles);
 $('#sortBtn').onclick = e => ONE.menuAt(e.currentTarget, Object.entries(SORTS).map(([k, t]) => ({ label:t, checked:sortBy === k, on:() => { sortBy = k; store.set('one-home-sort', k); renderFiles(); } })));
+$('#newBtn').onclick = e => ONE.menuAt(e.currentTarget, APPS.filter(a => a.id !== 'lang').map(a => ({ label:NEW_LABEL[a.id], sub:a.name, icon:LIBS[a.id] ? LIBS[a.id][1] : a.icon, on:() => a.id === 'pdf' ? openApp('pdf') : openApp(a.id, { type:'new', template:'blank' }) })));
 $('#seedBtn').onclick = e => ONE.seedMenu(e.currentTarget);
 /* ---------- Install as an app (only in the oeper.dev build, which carries the web app manifest) ---------- */
 const installBtn = $('#installBtn');
