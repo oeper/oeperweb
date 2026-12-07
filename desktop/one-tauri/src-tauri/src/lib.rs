@@ -99,14 +99,18 @@ fn push_paths(app: &AppHandle, paths: Vec<String>) {
     app.state::<Opened>().pending.lock().unwrap().extend(paths);
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.eval("window.__oneOpened && window.__oneOpened()");
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
+        #[cfg(desktop)]
+        {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
     }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[allow(unused_mut)]
     let mut b = tauri::Builder::default().manage(Opened::default());
     #[cfg(desktop)]
     {
