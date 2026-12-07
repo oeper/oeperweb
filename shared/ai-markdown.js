@@ -228,6 +228,9 @@ function parseAiMarkdown(text) {
   // an activity still being streamed (no closing fence yet) shows as a "building" card instead of pages of raw HTML
   src = src.replace(/```activity[^\n]*\n?([\s\S]*)$/i, (m, code) => hold(activityBuilding(code)));
 
+  // inline code first, so a `$x$` or `echo $HOME` inside backticks is never read as maths
+  src = src.replace(/`([^`\n]+)`/g, (m, code) => hold(`<code>${escHtml(code)}</code>`));
+
   // $ must hug its content (no space right inside) so ordinary prose like
   // "$5 and $10" is never misread as the start of a math span.
   src = src.replace(/\$\$([\s\S]+?)\$\$/g, (m, expr) => hold(`<div class="math-block">${renderMathOrFallback(expr, true)}</div>`));
@@ -238,8 +241,12 @@ function parseAiMarkdown(text) {
   // pandoc's rule, so money isn't maths: the opening $ is followed by a non-space, the closing one preceded by a non-space and NOT followed by a digit
   // ("$1.00 more ($1.10)" stays text); an opening $ right after a letter or digit doesn't count either, and "$5 and $" style spans of plain words are left alone.
   src = src.replace(/(?<![A-Za-z0-9\\])\$(?!\s)((?:\\[^\n]|[^$\\\n])+?)(?<!\s)\$(?!\d)/g, (m, expr) => looksLikeMoney(expr) ? m : hold(`<span class="math-inline">${renderMathOrFallback(expr, false)}</span>`));
+  // models often leave out the delimiters: a bare \begin{align}…\end{align} (or pmatrix, cases, …) and a bare \boxed{…}
+  // (after the delimited forms above, so those are already stashed)
+  src = src.replace(/\\begin\{(align\*?|alignat\*?|aligned|gather\*?|gathered|equation\*?|eqnarray\*?|multline\*?|split|pmatrix|bmatrix|Bmatrix|vmatrix|Vmatrix|matrix|smallmatrix|cases|array)\}[\s\S]*?\\end\{\1\}/g,
+    m => hold(`<div class="math-block">${renderMathOrFallback(m, true)}</div>`));
+  src = src.replace(/\\boxed\{((?:[^{}\n]|\{(?:[^{}\n]|\{[^{}\n]*\})*\})*)\}/g, m => hold(`<span class="math-inline">${renderMathOrFallback(m, false)}</span>`));
 
-  src = src.replace(/`([^`\n]+)`/g, (m, code) => hold(`<code>${escHtml(code)}</code>`));
 
   src = expandShortcodes(escHtml(src));
 

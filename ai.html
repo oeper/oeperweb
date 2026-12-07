@@ -26,6 +26,7 @@
      guaranteed ready by the time any message actually renders. -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" data-cfasync="false"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/mhchem.min.js" data-cfasync="false"></script>
 
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -670,7 +671,7 @@ import { oeAlert, oeConfirm, oePrompt } from './shared/dialog.js?v=4';
 import { observeList } from './shared/motion.js?v=3';
 import { beginUpload, updateUpload, finishUpload } from './shared/upload-queue.js?v=3';
 import { codeBlockHtml, copyToClipboard, injectCodeBlockStyles } from './shared/code-block.js?v=3';
-import { escHtml, parseAiMarkdown, splitThinking } from './shared/ai-markdown.js?v=5';
+import { escHtml, parseAiMarkdown, splitThinking } from './shared/ai-markdown.js?v=6';
 import { hydrateDiagrams, DIAGRAM_PROMPT } from './shared/ai-diagrams.js?v=1';
 import { ACTIVITY_PROMPT, foldActivities } from './shared/ai-activity.js?v=2';
 import { googleConnectedCached, googleStatus } from './shared/google-link.js?v=1';
