@@ -1,0 +1,55 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "oeper one",
+  "version": "1.0.0",
+  "identifier": "dev.oeper.one",
+  "build": {
+    "frontendDist": "../web"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "publisher": "oeper.dev",
+    "shortDescription": "oneWord, oneSheet, oneSlide and more, as an app",
+    "category": "Productivity",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico",
+      "icons/icon.icns",
+      "icons/icon.png"
+    ],
+    "fileAssociations": [
+      { "ext": ["oneword"], "name": "oneWord document", "description": "oneWord document", "role": "Editor", "mimeType": "application/x-oneword" },
+      { "ext": ["onesheet"], "name": "oneSheet spreadsheet", "description": "oneSheet spreadsheet", "role": "Editor", "mimeType": "application/x-onesheet" },
+      { "ext": ["oneslide"], "name": "oneSlide presentation", "description": "oneSlide presentation", "role": "Editor", "mimeType": "application/x-oneslide" },
+      { "ext": ["oneidea"], "name": "oneIdea notes", "description": "oneIdea notes", "role": "Editor", "mimeType": "application/x-oneidea" },
+      { "ext": ["onesite"], "name": "oneSite page", "description": "oneSite page", "role": "Editor", "mimeType": "application/x-onesite" },
+      { "ext": ["onedraw"], "name": "oneDraw drawing", "description": "oneDraw drawing", "role": "Editor", "mimeType": "application/x-onedraw" }
+    ],
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "11.0"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false
+      }
+    }
+  }
+}

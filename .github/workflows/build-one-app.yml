@@ -1,0 +1,122 @@
+name: one suite app
+
+# Builds the one suite app (desktop/one-tauri, Tauri 2) for Windows, macOS, Linux and Android.
+# It only BUILDS and uploads workflow artifacts; nothing is published to a release or to oeper.dev.
+# Run it from the Actions tab (Run workflow).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  APP_DIR: desktop/one-tauri
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            args: --bundles nsis
+            artifact: one-windows
+            glob: desktop/one-tauri/src-tauri/target/release/bundle/nsis/*.exe
+          - os: macos-latest
+            args: --target universal-apple-darwin --bundles app,dmg
+            artifact: one-mac
+            glob: desktop/one-tauri/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          - os: ubuntu-22.04
+            args: --bundles deb,appimage
+            artifact: one-linux
+            glob: |
+              desktop/one-tauri/src-tauri/target/release/bundle/deb/*.deb
+              desktop/one-tauri/src-tauri/target/release/bundle/appimage/*.AppImage
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/one-tauri/src-tauri
+      - name: Linux libraries
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf
+      - name: Build the suite page
+        run: python bundle.py
+        working-directory: one-src
+      - run: npm install
+        working-directory: ${{ env.APP_DIR }}
+      - run: npm run web
+        working-directory: ${{ env.APP_DIR }}
+      - run: npx tauri build ${{ matrix.args }}
+        working-directory: ${{ env.APP_DIR }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.glob }}
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - name: NDK
+        run: |
+          sdkmanager "ndk;27.0.12077973" "platforms;android-34" "build-tools;34.0.0"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/one-tauri/src-tauri
+      - name: Linux libraries (the desktop crates still compile their build scripts)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf
+      - name: Build the suite page
+        run: python bundle.py
+        working-directory: one-src
+      - run: npm install
+        working-directory: ${{ env.APP_DIR }}
+      - run: npm run web
+        working-directory: ${{ env.APP_DIR }}
+      - name: Generate the Android project
+        run: npx tauri android init --ci
+        working-directory: ${{ env.APP_DIR }}
+      # a debug-signed APK installs on any phone (a store/release APK needs the owner's own signing key)
+      - run: npx tauri android build --debug --apk
+        working-directory: ${{ env.APP_DIR }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: one-android
+          path: desktop/one-tauri/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error

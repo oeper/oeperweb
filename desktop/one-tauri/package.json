@@ -1,0 +1,15 @@
+{
+  "name": "one-tauri",
+  "private": true,
+  "version": "1.0.0",
+  "description": "the one suite (oneWord, oneSheet, oneSlide, oneIdea, oneDraw, oneSite, oneLang, onePDF) as an app for Windows, macOS, Linux and Android on Tauri 2. The UI is one-src/dist/one.html, embedded.",
+  "scripts": {
+    "web": "node tools/prepare-web.mjs",
+    "icons": "tauri icon ../../one/icons/icon-512.png",
+    "dev": "npm run web && tauri build --debug --no-bundle",
+    "build": "npm run web && tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.9.0"
+  }
+}

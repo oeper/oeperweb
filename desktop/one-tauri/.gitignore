@@ -1,0 +1,4 @@
+node_modules/
+web/index.html
+src-tauri/target/
+src-tauri/gen/
