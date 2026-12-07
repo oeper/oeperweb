@@ -123,7 +123,7 @@
       "name": "Quick Invoice",
       "summary": "Make invoices and quotations on your phone and send them as PDFs.",
       "description": "Quick Invoice makes invoices and quotations on your phone. Keep your clients and business profiles, add your logo and signature, set your currency, tax and discounts, turn a quotation into an invoice, then share it as a PDF or print it. Export a backup to keep your data safe. It checks Epicenter for updates when it opens.",
-      "icon": "https://oeper.dev/quickinvoice.png",
+      "icon": "https://oeper.dev/quickinvoice.png?v=2",
       "categories": [
         "productivity",
         "tools"
