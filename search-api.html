@@ -6,7 +6,7 @@
 <title>search API — oeper.dev</title>
 <meta name="description" content="Use oeper.dev search from your own code: one GET request, JSON back.">
 <link rel="icon" href="https://oeper.dev/icon.svg" type="image/svg+xml">
-<script src="/shared/theme-boot.js?v=18" data-cfasync="false"></script>
+<script src="/shared/theme-boot.js?v=19" data-cfasync="false"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,300;8..144,400;8..144,500;8..144,600&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
@@ -115,7 +115,7 @@ r = requests.get('https://oeper-ai.oeper.workers.dev/api/search', params={'q': '
 print([x['title'] for x in r.json()['results']])</pre>
 </main>
 <script type="module" data-cfasync="false">
-import { mountTopNav } from '/shared/topnav.js?v=54';
+import { mountTopNav } from '/shared/topnav.js?v=55';
 mountTopNav();
 const out = document.getElementById('tryOut'), qi = document.getElementById('tryQ');
 async function go() { out.textContent = 'searching…'; try { const r = await fetch('https://oeper-ai.oeper.workers.dev/api/search?limit=3&q=' + encodeURIComponent(qi.value)); out.textContent = JSON.stringify(await r.json(), null, 2); } catch (e) { out.textContent = 'could not reach the API: ' + e.message; } }

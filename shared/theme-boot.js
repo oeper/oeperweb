@@ -468,6 +468,12 @@
         '--md-sys-color-hover-surface': 'rgba(255,255,255,0.7)',
         '--md-sys-color-primary-container': 'rgba(255,255,255,0.7)',
         '--md-sys-color-on-primary-container': '#1c1f26',
+        '--oe-rim': 'rgba(255,255,255,0.95)',
+        '--oe-rim-soft': 'rgba(255,255,255,0.7)',
+        '--oe-rim-faint': 'rgba(0,0,0,0.13)',
+        '--oe-sheen': 'linear-gradient(160deg, rgba(255,255,255,0.5), rgba(255,255,255,0.08) 55%, rgba(255,255,255,0.22))',
+        '--oe-drop': 'rgba(0,0,0,0.13)',
+        '--oe-field': 'rgba(255,255,255,0.5)',
         '--oe-menu-bg': 'rgba(255,255,255,0.72)',
       },
     },
@@ -476,7 +482,7 @@
       swatch: '#f0f0f0',
       dark: true,
       glassBlur: 'blur(10px) saturate(1.15)',
-      bgImage: 'radial-gradient(circle at 15% 20%, rgba(255,255,255,0.16) 0%, transparent 40%), radial-gradient(circle at 85% 15%, rgba(255,255,255,0.10) 0%, transparent 38%), radial-gradient(circle at 70% 62%, rgba(255,255,255,0.11) 0%, transparent 30%), radial-gradient(circle at 28% 82%, rgba(255,255,255,0.09) 0%, transparent 34%), radial-gradient(circle at 50% 100%, rgba(0,0,0,0.3) 0%, transparent 50%)',
+      bgImage: 'radial-gradient(circle at 15% 20%, rgba(255,255,255,0.19) 0%, transparent 40%), radial-gradient(circle at 85% 15%, rgba(255,255,255,0.13) 0%, transparent 38%), radial-gradient(circle at 70% 62%, rgba(255,255,255,0.15) 0%, transparent 30%), radial-gradient(circle at 28% 82%, rgba(255,255,255,0.12) 0%, transparent 34%), radial-gradient(circle at 50% 100%, rgba(0,0,0,0.45) 0%, transparent 50%)',
       vars: {
         '--md-sys-color-background': '#161616',
         '--md-sys-color-background-rgb': '22, 22, 22',
@@ -497,6 +503,12 @@
         '--md-sys-color-hover-surface': 'rgba(45,45,45,0.65)',
         '--md-sys-color-primary-container': 'rgba(70,70,70,0.7)',
         '--md-sys-color-on-primary-container': '#f0f0f0',
+        '--oe-rim': 'rgba(255,255,255,0.30)',
+        '--oe-rim-soft': 'rgba(255,255,255,0.14)',
+        '--oe-rim-faint': 'rgba(255,255,255,0.06)',
+        '--oe-sheen': 'linear-gradient(160deg, rgba(255,255,255,0.10), rgba(255,255,255,0.015) 55%, rgba(255,255,255,0.05))',
+        '--oe-drop': 'rgba(0,0,0,0.28)',
+        '--oe-field': 'rgba(0,0,0,0.22)',
         '--oe-menu-bg': 'rgba(48,48,48,0.72)',
       },
     },
@@ -872,7 +884,7 @@
     // For pages with a background of their own (epic AI), which only take the glass themes' shapes.
     root.setProperty('--oe-glass-bg', theme.glassBlur ? theme.bgImage : 'none');
     // Only some themes set these; don't let one theme's value linger into the next.
-    ['--md-sys-color-primary-container', '--md-sys-color-on-primary-container', '--oe-menu-bg'].forEach(function (k) { root.removeProperty(k); });
+    ['--md-sys-color-primary-container', '--md-sys-color-on-primary-container', '--oe-menu-bg', '--oe-rim', '--oe-rim-soft', '--oe-rim-faint', '--oe-sheen', '--oe-drop', '--oe-field'].forEach(function (k) { root.removeProperty(k); });
     for (var k in vars) root.setProperty(k, vars[k]);
     document.documentElement.toggleAttribute('data-oe-glass', !!theme.glassBlur);
     document.documentElement.style.colorScheme = (flipped ? !theme.dark : theme.dark) ? 'dark' : 'light';
@@ -936,6 +948,30 @@
   glassStyle.textContent += '\n:root[data-oe-glass] :is(' + GLASS_MENUS + ') {\n  background-color: var(--oe-menu-bg);\n' +
     '  backdrop-filter: blur(22px) saturate(1.4);\n  -webkit-backdrop-filter: blur(22px) saturate(1.4);\n' +
     '  border: 1px solid rgba(var(--md-sys-color-outline-rgb), 0.2);\n}';
+  // What makes it read as glass rather than grey boxes: a light rim on the
+  // edge (bright top left and bottom right), a sheen, and a soft shadow. Done
+  // with shadows and gradients, so it costs nothing while scrolling. The
+  // buttons liquid-glass.js takes over draw their own and ignore this.
+  var G = ':root[data-oe-glass] ';
+  var RIM = 'inset 1px 1px 0 var(--oe-rim), inset -1px -1px 0 var(--oe-rim-soft), inset 0 0 0 1px var(--oe-rim-faint)';
+  var FIELDS = ':is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=hidden]), select, textarea)';
+  glassStyle.textContent += [
+    // panels
+    G + ':is(.group, .card, .tool-card, .project-card, .status-card, .interactive-card, .item-card, .profile-card, .post-card, .article-card, .modal-box, .modal) {' +
+      'background-image: var(--oe-sheen); box-shadow: ' + RIM + ', 0 10px 30px var(--oe-drop); }',
+    // buttons and chips, on every page
+    G + ':is(.pbtn:not(.danger), .oe-theme-swatch-btn, .oe-theme-flip-btn, .btn2, .pill-btn, .chip-btn, button.pill, button.chip, .oe-dropdown-btn, .row-icon, .oe-create-item) {' +
+      'background-image: var(--oe-sheen); box-shadow: ' + RIM + ', 0 3px 10px var(--oe-drop); }',
+    // fields inside panels (the chat composers keep their bare text box)
+    G + ':is(.group, .card, .modal, .modal-box, .tool-card) ' + FIELDS + ' {' +
+      'background-color: var(--oe-field); border-color: transparent; box-shadow: ' + RIM + ', inset 0 2px 6px var(--oe-drop); }',
+    G + '.switch-track { box-shadow: inset 0 2px 5px var(--oe-drop), inset -1px -1px 0 var(--oe-rim-soft); border-width: 1px; }',
+    G + '.switch-track::after { box-shadow: inset 1px 1px 0 var(--oe-rim), 0 2px 6px rgba(0,0,0,0.3); }',
+    G + ':is(' + GLASS_MENUS + ') { background-image: var(--oe-sheen); box-shadow: ' + RIM + ', 0 18px 48px rgba(0,0,0,0.4); }',
+    // the small dropdowns spring out of their corner
+    G + ':is(.oe-notif-dropdown, .oe-dropdown-list, .kebab-menu, .sort-dropdown) {' +
+      'transform-origin: top right; transition-timing-function: ease, cubic-bezier(0.22, 1.35, 0.36, 1), linear; transition-duration: 0.18s, 0.3s, 0s; }',
+  ].join('\n');
   document.head.appendChild(glassStyle);
 
   // Material 3 loading indicators, available sitewide with no import — this

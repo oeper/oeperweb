@@ -301,23 +301,35 @@ function injectStyles() {
        screen mechanism (position, transition, backdrop) for the Create
        menu instead — same visual language, new content and trigger. */
     .oe-create-drawer {
-      /* Anchored to the bottom edge (not the top navbar) since its only
-         trigger, #oeCreateBtn, lives in the mobile-only bottom nav —
-         growing max-height with bottom fixed naturally expands upward
-         from just above that bar, instead of sliding down from the top
-         of the screen where the button that opened it isn't even visible. */
-      position: fixed; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); left: 0; right: 0; z-index: 150;
+      /* Anchored to the bottom edge since its only trigger, #oeCreateBtn,
+         lives in the mobile-only bottom nav. It floats just above that bar
+         and grows out of the button: only transform and opacity move, so
+         the rows keep their shape. */
+      position: fixed; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); left: 8px; right: 8px; z-index: 150;
       background-color: var(--md-sys-color-surface);
-      border-radius: 24px 24px 0 0;
-      padding: 0 8px; overflow: hidden; max-height: 0; opacity: 0; visibility: hidden;
-      box-shadow: 0 -12px 24px rgba(0,0,0,0.35);
-      transition: max-height 340ms cubic-bezier(0.2, 0, 0, 1), opacity 220ms ease, padding 340ms cubic-bezier(0.2, 0, 0, 1), visibility 0s linear 340ms;
+      border-radius: 28px; padding: 8px;
+      max-height: min(60vh, calc(100vh - 160px)); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+      box-shadow: 0 -8px 28px rgba(0,0,0,0.35);
+      transform-origin: 50% calc(100% + 36px);
+      opacity: 0; visibility: hidden; transform: translateY(18px) scale(0.84);
+      transition: transform 200ms cubic-bezier(0.4, 0, 1, 1), opacity 160ms ease, visibility 0s linear 200ms;
     }
     body.oe-sheet-open #oeStorageNotice { visibility: hidden; }   /* it would cover the sheet */
     .oe-create-drawer.open {
-      max-height: min(60vh, calc(100vh - 160px)); opacity: 1; visibility: visible; padding: 8px;
-      overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
-      transition: max-height 340ms cubic-bezier(0.2, 0, 0, 1), opacity 260ms ease, padding 340ms cubic-bezier(0.2, 0, 0, 1);
+      opacity: 1; visibility: visible; transform: none;
+      transition: transform 420ms cubic-bezier(0.22, 1.28, 0.36, 1), opacity 150ms ease;
+    }
+    /* the rows follow the sheet in, one after another */
+    .oe-create-drawer.open .oe-create-item, .oe-profile-menu-sheet.open .oe-create-item { animation: oeSheetRow 340ms cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+    .oe-create-drawer.open .oe-create-item:nth-last-child(2), .oe-profile-menu-sheet.open .oe-create-item:nth-child(2) { animation-delay: 25ms; }
+    .oe-create-drawer.open .oe-create-item:nth-last-child(3), .oe-profile-menu-sheet.open .oe-create-item:nth-child(3) { animation-delay: 50ms; }
+    .oe-create-drawer.open .oe-create-item:nth-last-child(4), .oe-profile-menu-sheet.open .oe-create-item:nth-child(4) { animation-delay: 75ms; }
+    .oe-create-drawer.open .oe-create-item:nth-last-child(n+5), .oe-profile-menu-sheet.open .oe-create-item:nth-child(n+5) { animation-delay: 100ms; }
+    @keyframes oeSheetRow { from { opacity: 0; transform: translateY(10px); } }
+    @media (prefers-reduced-motion: reduce) {
+      .oe-create-drawer, .oe-profile-menu-sheet { transform: none !important; transition: opacity 120ms ease, visibility 0s linear 120ms; }
+      .oe-create-drawer.open, .oe-profile-menu-sheet.open { transition: opacity 120ms ease; }
+      .oe-create-drawer.open .oe-create-item, .oe-profile-menu-sheet.open .oe-create-item { animation: none; }
     }
     .oe-create-item {
       display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 14px;
@@ -339,17 +351,18 @@ function injectStyles() {
        right under the navbar, with the curve on the bottom edge instead
        of the top. */
     .oe-profile-menu-sheet {
-      position: fixed; top: 72px; left: 0; right: 0; z-index: 150;
+      position: fixed; top: 80px; left: 8px; right: 8px; z-index: 150;
       background-color: var(--md-sys-color-surface);
-      border-radius: 0 0 24px 24px;
-      padding: 0 8px; overflow: hidden; max-height: 0; opacity: 0; visibility: hidden;
-      box-shadow: 0 12px 24px rgba(0,0,0,0.35);
-      transition: max-height 340ms cubic-bezier(0.2, 0, 0, 1), opacity 220ms ease, padding 340ms cubic-bezier(0.2, 0, 0, 1), visibility 0s linear 340ms;
+      border-radius: 28px; padding: 8px;
+      max-height: min(60vh, calc(100vh - 160px)); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.35);
+      transform-origin: calc(100% - 24px) -28px;
+      opacity: 0; visibility: hidden; transform: translateY(-14px) scale(0.84);
+      transition: transform 200ms cubic-bezier(0.4, 0, 1, 1), opacity 160ms ease, visibility 0s linear 200ms;
     }
     .oe-profile-menu-sheet.open {
-      max-height: min(60vh, calc(100vh - 160px)); opacity: 1; visibility: visible; padding: 8px;
-      overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
-      transition: max-height 340ms cubic-bezier(0.2, 0, 0, 1), opacity 260ms ease, padding 340ms cubic-bezier(0.2, 0, 0, 1);
+      opacity: 1; visibility: visible; transform: none;
+      transition: transform 420ms cubic-bezier(0.22, 1.28, 0.36, 1), opacity 150ms ease;
     }
 
     /* Own-profile menu trigger (Settings/Your activity) — mobile only,
