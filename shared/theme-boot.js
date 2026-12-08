@@ -971,8 +971,34 @@
     // the small dropdowns spring out of their corner
     G + ':is(.oe-notif-dropdown, .oe-dropdown-list, .kebab-menu, .sort-dropdown) {' +
       'transform-origin: top right; transition-timing-function: ease, cubic-bezier(0.22, 1.35, 0.36, 1), linear; transition-duration: 0.18s, 0.3s, 0s; }',
+    // the round buttons beside a text box: attach, voice
+    G + ':is(.attach-btn, .mic-btn) { background-color: var(--md-sys-color-surface-variant); background-image: var(--oe-sheen); box-shadow: ' + RIM + ', 0 3px 10px var(--oe-drop); }',
   ].join('\n');
   document.head.appendChild(glassStyle);
+
+  // Every button on the glass themes swells under the finger and wobbles back
+  // (the ones liquid-glass.js draws pull by themselves). It animates `scale`,
+  // which leaves each page's own transforms and transitions alone.
+  var PRESSABLE = 'button, [role="button"], a.btn, a.btn2, .btn-filled, .attach-btn, .upload-btn, .pill-btn, .chip-btn, ' +
+    '.oe-create-item, .oe-bottom-nav-item, .oe-nav-icon-link, .header-icon-btn, .home-ai-btn, .interactive-card, .tool-card, summary, input[type="submit"], input[type="button"]';
+  document.addEventListener('pointerdown', function (e) {
+    if (!document.documentElement.hasAttribute('data-oe-glass') || e.button > 0 || !e.target.closest) return;
+    var el = e.target.closest(PRESSABLE);
+    if (!el || !el.animate || el.disabled || el.hasAttribute('data-glass-host') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var swell = el.offsetWidth > 240 ? 1.025 : el.offsetWidth > 90 ? 1.06 : 1.14;
+    var down = el.animate({ scale: ['1', String(swell)] }, { duration: 130, easing: 'ease-out', fill: 'forwards' });
+    function up() {
+      removeEventListener('pointerup', up, true);
+      removeEventListener('pointercancel', up, true);
+      // once the swell has finished, so that a quick tap is seen too
+      down.finished.then(function () {
+        el.animate({ scale: [String(swell), '1'] }, { duration: 420, easing: 'cubic-bezier(0.3, 2.2, 0.4, 1)' });
+        down.cancel();
+      }, function () {});
+    }
+    addEventListener('pointerup', up, true);
+    addEventListener('pointercancel', up, true);
+  }, { capture: true, passive: true });
 
   // Material 3 loading indicators, available sitewide with no import — this
   // file is already loaded via a classic <script> in every page's <head>.
