@@ -312,7 +312,7 @@ function injectStyles() {
       box-shadow: 0 -8px 28px rgba(0,0,0,0.35);
       transform-origin: 50% calc(100% + 36px);
       opacity: 0; visibility: hidden; transform: translateY(18px) scale(0.84);
-      transition: transform 200ms cubic-bezier(0.4, 0, 1, 1), opacity 160ms ease, visibility 0s linear 200ms;
+      transition: transform 240ms cubic-bezier(0.4, 0, 1, 1), opacity 240ms ease, visibility 0s linear 240ms;
     }
     body.oe-sheet-open #oeStorageNotice { visibility: hidden; }   /* it would cover the sheet */
     .oe-create-drawer.open {
@@ -331,6 +331,16 @@ function injectStyles() {
       .oe-create-drawer.open, .oe-profile-menu-sheet.open { transition: opacity 120ms ease; }
       .oe-create-drawer.open .oe-create-item, .oe-profile-menu-sheet.open .oe-create-item { animation: none; }
     }
+    /* on the glass themes the + is a pane of glass itself, and the sheet melts back into it */
+    .oe-plus-glass { display: none !important; }
+    :root[data-oe-glass] #oeCreateBtn .oe-plus-plain { display: none; }
+    :root[data-oe-glass] #oeCreateBtn .oe-plus-glass {
+      display: flex !important; align-items: center; justify-content: center; width: 40px; height: 40px; margin: -6px 0; border-radius: 50%;
+      color: var(--md-sys-color-on-surface); background-color: var(--oe-menu-bg); background-image: var(--oe-sheen);
+      box-shadow: inset 1px 1px 0 var(--oe-rim), inset -1px -1px 0 var(--oe-rim-soft), inset 0 0 0 1px var(--oe-rim-faint), 0 3px 10px var(--oe-drop);
+      transition: transform 260ms cubic-bezier(0.22, 1.35, 0.36, 1);
+    }
+    :root[data-oe-glass] #oeCreateBtn[aria-expanded="true"] .oe-plus-glass { transform: rotate(45deg); }
     .oe-create-item {
       display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 14px;
       text-decoration: none; color: var(--md-sys-color-on-surface);
@@ -358,7 +368,7 @@ function injectStyles() {
       box-shadow: 0 12px 28px rgba(0,0,0,0.35);
       transform-origin: calc(100% - 24px) -28px;
       opacity: 0; visibility: hidden; transform: translateY(-14px) scale(0.84);
-      transition: transform 200ms cubic-bezier(0.4, 0, 1, 1), opacity 160ms ease, visibility 0s linear 200ms;
+      transition: transform 240ms cubic-bezier(0.4, 0, 1, 1), opacity 240ms ease, visibility 0s linear 240ms;
     }
     .oe-profile-menu-sheet.open {
       opacity: 1; visibility: visible; transform: none;
@@ -533,7 +543,7 @@ export function mountTopNav(container) {
     <nav class="oe-bottom-nav" id="oeBottomNav">
       <a href="https://oeper.dev/" class="oe-bottom-nav-item" data-id="home" title="home" aria-label="home"><span class="material-symbols-rounded">home</span></a>
       <div class="oe-bottom-nav-item disabled" title="reels — coming soon" aria-label="reels — coming soon"><span class="material-symbols-rounded">movie</span></div>
-      <button type="button" class="oe-bottom-nav-item" id="oeCreateBtn" aria-expanded="false" title="create" aria-label="create"><span class="material-symbols-rounded">add_circle</span></button>
+      <button type="button" class="oe-bottom-nav-item" id="oeCreateBtn" aria-expanded="false" title="create" aria-label="create"><span class="material-symbols-rounded oe-plus-plain">add_circle</span><span class="material-symbols-rounded oe-plus-glass">add</span></button>
       <a href="/messages" class="oe-bottom-nav-item" data-id="messages" title="messages" aria-label="messages"><span class="material-symbols-rounded" id="oeBottomChatIcon">chat_bubble</span></a>
       <a href="#" class="oe-bottom-nav-item" id="oeBottomProfileLink" data-id="profile" title="profile" aria-label="profile"><span class="material-symbols-rounded">person</span></a>
     </nav>
