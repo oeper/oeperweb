@@ -466,6 +466,9 @@
         '--md-sys-color-success': '#2e7d32',
         '--md-sys-state-hover': 'rgba(0,0,0,0.06)',
         '--md-sys-color-hover-surface': 'rgba(255,255,255,0.7)',
+        '--md-sys-color-primary-container': 'rgba(255,255,255,0.7)',
+        '--md-sys-color-on-primary-container': '#1c1f26',
+        '--oe-menu-bg': 'rgba(255,255,255,0.72)',
       },
     },
     'dark-glass': {
@@ -492,6 +495,9 @@
         '--md-sys-color-success': '#a6d9a8',
         '--md-sys-state-hover': 'rgba(255,255,255,0.08)',
         '--md-sys-color-hover-surface': 'rgba(45,45,45,0.65)',
+        '--md-sys-color-primary-container': 'rgba(70,70,70,0.7)',
+        '--md-sys-color-on-primary-container': '#f0f0f0',
+        '--oe-menu-bg': 'rgba(48,48,48,0.72)',
       },
     },
     'boreal': {
@@ -865,7 +871,10 @@
     root.setProperty('--oe-glass-blur', theme.glassBlur || 'none');
     // For pages with a background of their own (epic AI), which only take the glass themes' shapes.
     root.setProperty('--oe-glass-bg', theme.glassBlur ? theme.bgImage : 'none');
+    // Only some themes set these; don't let one theme's value linger into the next.
+    ['--md-sys-color-primary-container', '--md-sys-color-on-primary-container', '--oe-menu-bg'].forEach(function (k) { root.removeProperty(k); });
     for (var k in vars) root.setProperty(k, vars[k]);
+    document.documentElement.toggleAttribute('data-oe-glass', !!theme.glassBlur);
     document.documentElement.style.colorScheme = (flipped ? !theme.dark : theme.dark) ? 'dark' : 'light';
     liquidGlass(!!theme.glassBlur);
   };
@@ -917,11 +926,16 @@
     '.reader-close-btn', '.search-input', '.sort-dropdown', '.status-card',
     '.thread-actions .vote-col', '.thread-close-btn', '.thread-inputbar', '.tool-card',
     '.toolbar', '.upload-progress', '.video-card', '.vote-col', '.watch-close',
-    '.watch-comment-row', '.watch-icon-btn',
+    '.watch-comment-row', '.watch-icon-btn', '#oeStorageNotice',
   ];
   var glassStyle = document.createElement('style');
   glassStyle.textContent = GLASS_SELECTORS.join(',\n') +
     ' {\n  backdrop-filter: var(--oe-glass-blur, none);\n  -webkit-backdrop-filter: var(--oe-glass-blur, none);\n}';
+  // Menus and sheets open over text, so on the glass themes they get a much stronger frost and a firmer tint.
+  var GLASS_MENUS = '.oe-create-drawer, .oe-profile-menu-sheet, .oe-notif-dropdown, .oe-nav-search-dropdown, .oe-dropdown-list, .chat-row-menu, .oe-menu, .sort-dropdown, .kebab-menu';
+  glassStyle.textContent += '\n:root[data-oe-glass] :is(' + GLASS_MENUS + ') {\n  background-color: var(--oe-menu-bg);\n' +
+    '  backdrop-filter: blur(22px) saturate(1.4);\n  -webkit-backdrop-filter: blur(22px) saturate(1.4);\n' +
+    '  border: 1px solid rgba(var(--md-sys-color-outline-rgb), 0.2);\n}';
   document.head.appendChild(glassStyle);
 
   // Material 3 loading indicators, available sitewide with no import — this

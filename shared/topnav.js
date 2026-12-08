@@ -313,6 +313,7 @@ function injectStyles() {
       box-shadow: 0 -12px 24px rgba(0,0,0,0.35);
       transition: max-height 340ms cubic-bezier(0.2, 0, 0, 1), opacity 220ms ease, padding 340ms cubic-bezier(0.2, 0, 0, 1), visibility 0s linear 340ms;
     }
+    body.oe-sheet-open #oeStorageNotice { visibility: hidden; }   /* it would cover the sheet */
     .oe-create-drawer.open {
       max-height: min(60vh, calc(100vh - 160px)); opacity: 1; visibility: visible; padding: 8px;
       overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
@@ -467,7 +468,7 @@ export function showStorageNotice() {
 
 export function mountTopNav(container) {
   injectStyles();
-  import('./epic-fab.js?v=2').then(m => m.mountEpicFab()).catch(() => {});   // the floating epic AI button (only when the epic AI switch is on)
+  import('./epic-fab.js?v=3').then(m => m.mountEpicFab()).catch(() => {});   // the floating epic AI button (only when the epic AI switch is on)
   if (document.body) showStorageNotice(); else document.addEventListener('DOMContentLoaded', showStorageNotice);
   const el = document.createElement('div');
   el.innerHTML = `
@@ -564,6 +565,7 @@ export function mountTopNav(container) {
     profileMenuSheetEl.classList.remove('open');
     profileMenuBtn.setAttribute('aria-expanded', 'false');
     backdrop.classList.remove('open');
+    document.body.classList.remove('oe-sheet-open');   // the floating epic AI button hides while a sheet is up
   }
   function setCreateDrawer(open) {
     closeAllSheets();
@@ -571,6 +573,7 @@ export function mountTopNav(container) {
       createDrawerEl.classList.add('open');
       createBtn.setAttribute('aria-expanded', 'true');
       backdrop.classList.add('open');
+      document.body.classList.add('oe-sheet-open');
     }
   }
   function setProfileMenuSheet(open) {
@@ -579,6 +582,7 @@ export function mountTopNav(container) {
       profileMenuSheetEl.classList.add('open');
       profileMenuBtn.setAttribute('aria-expanded', 'true');
       backdrop.classList.add('open');
+      document.body.classList.add('oe-sheet-open');
     }
   }
   createBtn.addEventListener('click', () => setCreateDrawer(!createDrawerEl.classList.contains('open')));

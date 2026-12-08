@@ -44,7 +44,7 @@ page = f'''<!DOCTYPE html>
 <title>{html.escape(title)} — oeper.dev</title>
 <meta name="description" content="{html.escape(desc)}">
 <link rel="icon" href="https://oeper.dev/icon.svg" type="image/svg+xml">
-<script src="/shared/theme-boot.js?v=17" data-cfasync="false"></script>
+<script src="/shared/theme-boot.js?v=18" data-cfasync="false"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,300;8..144,400;8..144,500;8..144,600&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">

@@ -25,11 +25,11 @@ function build() {
     @media (max-width:820px){.efab{bottom:calc(86px + env(safe-area-inset-bottom))}}
     .efab-btn{display:flex;align-items:center;gap:8px;height:48px;padding:0 18px 0 14px;border:0;border-radius:24px;cursor:pointer;font-weight:600;font-size:14px;font-family:inherit;
       background:var(--md-sys-color-primary-container,#335);color:var(--md-sys-color-on-primary-container,#fff);box-shadow:0 3px 12px rgba(0,0,0,.3);
-      -webkit-backdrop-filter:blur(var(--oe-glass-blur,0px));backdrop-filter:blur(var(--oe-glass-blur,0px))}
+      -webkit-backdrop-filter:var(--oe-glass-blur,none);backdrop-filter:var(--oe-glass-blur,none)}
     .efab-btn svg{width:22px;height:22px}
     .efab-card{position:absolute;right:0;bottom:60px;width:min(340px,calc(100vw - 36px));box-sizing:border-box;padding:12px;border-radius:18px;display:none;gap:8px;
       background:var(--md-sys-color-surface-container-high,#2a2a2e);color:var(--md-sys-color-on-surface,#fff);box-shadow:0 8px 28px rgba(0,0,0,.4);
-      border:1px solid var(--md-sys-color-outline-variant,rgba(255,255,255,.12));-webkit-backdrop-filter:blur(var(--oe-glass-blur,0px));backdrop-filter:blur(var(--oe-glass-blur,0px))}
+      border:1px solid var(--md-sys-color-outline-variant,rgba(255,255,255,.12));-webkit-backdrop-filter:var(--oe-glass-blur,none);backdrop-filter:var(--oe-glass-blur,none)}
     .efab.open .efab-card{display:grid}
     .efab-card textarea{width:100%;min-height:70px;resize:none;box-sizing:border-box;border-radius:12px;border:1px solid var(--md-sys-color-outline,#888);background:transparent;color:inherit;padding:9px 11px;font-size:14px;line-height:1.4;font-family:inherit}
     .efab-card label{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--md-sys-color-on-surface-variant,#bbb);cursor:pointer}
@@ -37,6 +37,7 @@ function build() {
     .efab-row button{border:0;border-radius:18px;height:36px;padding:0 16px;font-weight:600;font-size:14px;font-family:inherit;cursor:pointer}
     .efab-send{background:var(--md-sys-color-primary,#8ab4f8);color:var(--md-sys-color-on-primary,#000)}
     .efab-open{background:transparent;color:var(--md-sys-color-primary,#8ab4f8)}
+    .oe-sheet-open .efab{visibility:hidden}   /* a menu sheet is open: do not sit on top of it */
     @media print{.efab{display:none}}
     @media (prefers-reduced-motion:no-preference){.efab-btn{transition:transform .15s}.efab-btn:hover{transform:translateY(-2px)}}`;
   document.head.append(style);
