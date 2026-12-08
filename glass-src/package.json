@@ -1,0 +1,11 @@
+{
+  "name": "oeper-liquid-glass",
+  "private": true,
+  "scripts": {
+    "build": "esbuild attach.tsx --bundle --format=esm --minify --target=es2020 --jsx=automatic --jsx-import-source=preact --alias:react=preact/compat --legal-comments=inline --banner:js=\"/* Liquid Glass UI (c) bilalgursen, MIT: https://github.com/bilalgursen/liquid-glass - built from glass-src/, do not edit */\" --outfile=../shared/liquid-glass.js"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "preact": "^10.29.8"
+  }
+}

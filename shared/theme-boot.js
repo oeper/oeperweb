@@ -447,7 +447,7 @@
       swatch: '#1c1f26',
       dark: false,
       glassBlur: 'blur(10px) saturate(1.15)',
-      bgImage: 'radial-gradient(circle at 15% 20%, rgba(255,255,255,0.7) 0%, transparent 45%), radial-gradient(circle at 85% 15%, rgba(0,0,0,0.05) 0%, transparent 45%), radial-gradient(circle at 50% 90%, rgba(255,255,255,0.5) 0%, transparent 50%)',
+      bgImage: 'radial-gradient(circle at 15% 20%, rgba(255,255,255,0.9) 0%, transparent 40%), radial-gradient(circle at 85% 15%, rgba(0,0,0,0.12) 0%, transparent 40%), radial-gradient(circle at 70% 60%, rgba(0,0,0,0.08) 0%, transparent 30%), radial-gradient(circle at 30% 85%, rgba(0,0,0,0.09) 0%, transparent 35%), radial-gradient(circle at 55% 95%, rgba(255,255,255,0.8) 0%, transparent 45%)',
       vars: {
         '--md-sys-color-background': '#f2f2f2',
         '--md-sys-color-background-rgb': '242, 242, 242',
@@ -473,7 +473,7 @@
       swatch: '#f0f0f0',
       dark: true,
       glassBlur: 'blur(10px) saturate(1.15)',
-      bgImage: 'radial-gradient(circle at 15% 20%, rgba(255,255,255,0.09) 0%, transparent 45%), radial-gradient(circle at 85% 15%, rgba(255,255,255,0.05) 0%, transparent 45%), radial-gradient(circle at 50% 90%, rgba(0,0,0,0.3) 0%, transparent 50%)',
+      bgImage: 'radial-gradient(circle at 15% 20%, rgba(255,255,255,0.16) 0%, transparent 40%), radial-gradient(circle at 85% 15%, rgba(255,255,255,0.10) 0%, transparent 38%), radial-gradient(circle at 70% 62%, rgba(255,255,255,0.11) 0%, transparent 30%), radial-gradient(circle at 28% 82%, rgba(255,255,255,0.09) 0%, transparent 34%), radial-gradient(circle at 50% 100%, rgba(0,0,0,0.3) 0%, transparent 50%)',
       vars: {
         '--md-sys-color-background': '#161616',
         '--md-sys-color-background-rgb': '22, 22, 22',
@@ -863,9 +863,29 @@
     root.setProperty('--oe-font-override', theme.fontOverride || '');
     root.setProperty('--oe-bg-image', theme.bgImage || 'none');
     root.setProperty('--oe-glass-blur', theme.glassBlur || 'none');
+    // For pages with a background of their own (epic AI), which only take the glass themes' shapes.
+    root.setProperty('--oe-glass-bg', theme.glassBlur ? theme.bgImage : 'none');
     for (var k in vars) root.setProperty(k, vars[k]);
     document.documentElement.style.colorScheme = (flipped ? !theme.dark : theme.dark) ? 'dark' : 'light';
+    liquidGlass(!!theme.glassBlur);
   };
+
+  // Liquid glass (shared/liquid-glass.js, built from glass-src/) on the two
+  // glass themes only: refracting buttons and small panels drawn in WebGL2.
+  // Loaded on demand; without WebGL2 or if it fails, the CSS frost stays.
+  // Bump its ?v= here (and this file's everywhere) when it is rebuilt.
+  var liquid = null, liquidWanted = false;
+  function liquidGlass(on) {
+    liquidWanted = on;
+    function run() {
+      if (!liquidWanted && !liquid) return;
+      liquid = liquid || import('/shared/liquid-glass.js?v=1');
+      // start() begins by removing what is there, so a light/dark switch re-reads the colours.
+      liquid.then(function (m) { if (liquidWanted) m.start(); else m.stop(); })
+        .catch(function () { liquid = null; });
+    }
+    if (document.body) run(); else document.addEventListener('DOMContentLoaded', run, { once: true });
+  }
 
   // Applies the frosted-glass effect (backdrop-filter) to every "surface"
   // element site-wide, for the two glassmorphism themes below — --oe-glass-

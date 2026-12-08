@@ -11,7 +11,7 @@
 <meta property="og:url" content="https://oeper.dev/ai">
 <meta property="og:type" content="website">
 <link rel="icon" href="./epicai-icon.svg" type="image/svg+xml">
-<script src="./shared/theme-boot.js?v=16" data-cfasync="false"></script>
+<script src="./shared/theme-boot.js?v=17" data-cfasync="false"></script>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -53,6 +53,8 @@
   body {
     min-height: 100vh;
     background: radial-gradient(ellipse 900px 500px at 50% -10%, var(--md-sys-color-secondary-container) 0%, var(--md-sys-color-background) 60%);
+    background-image: var(--oe-glass-bg, none), radial-gradient(ellipse 900px 500px at 50% -10%, var(--md-sys-color-secondary-container) 0%, var(--md-sys-color-background) 60%);
+    background-attachment: fixed;
     background-color: var(--md-sys-color-background);
     font-family: var(--oe-font-override, 'Google Sans', 'Roboto Flex', sans-serif);
     color: var(--md-sys-color-on-surface);
@@ -314,7 +316,7 @@
   @media (max-width: 600px) {
     .chat-input-area { bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); }
   }
-  .model-bar { display: flex; justify-content: flex-end; margin-bottom: 8px; padding: 0 4px; }
+  .model-bar { display: flex; justify-content: flex-end; gap: 10px; margin-bottom: 8px; padding: 0 4px; }
   .model-bar .oe-dropdown-btn { font-size: 12px; font-weight: 500; padding: 5px 12px; }
   /* This dropdown sits right above the sticky input bar at the very
      bottom of the screen — dropdown.js's default open-downward behavior
