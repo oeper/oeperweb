@@ -454,3 +454,26 @@ body.on-page #scroll, body.on-page #dock { display: none; }
 @container (max-width: 640px) { #modePick, #screenBtn .label { display: none; } #screenBtn { padding: 0 9px; } }
 @container (max-width: 470px) { #modelPick { display: none; } }
 .ptab { flex-shrink: 1; min-width: 44px; } .ptab .nm { overflow: hidden; text-overflow: ellipsis; }
+
+/* ── glass looks: oeper.dev's dark glass and light glass; buttons and the composer get liquid-glass.js ── */
+:root[data-glass] {
+  --bg: #161616; --surface: rgba(38,38,38,0.55); --surface-2: rgba(50,50,50,0.5); --surface-3: rgba(60,60,60,0.55); --side: rgba(30,30,30,0.5);
+  --primary: #f0f0f0; --on-primary: #161616; --container: rgba(255,255,255,0.12); --on-container: #f0f0f0;
+  --text: #f0f0f0; --muted: #b5b5b5; --outline: rgba(255,255,255,0.14);
+}
+:root[data-glass][data-theme="light"] {
+  --bg: #f2f2f2; --surface: rgba(255,255,255,0.62); --surface-2: rgba(255,255,255,0.5); --surface-3: rgba(255,255,255,0.72); --side: rgba(255,255,255,0.4);
+  --primary: #1c1f26; --on-primary: #ffffff; --container: rgba(0,0,0,0.08); --on-container: #1c1f26;
+  --text: #1c1f26; --muted: #5f5f5f; --outline: rgba(28,28,28,0.14);
+}
+:root[data-glass] body {
+  background-image: radial-gradient(circle at 15% 20%, rgba(255,255,255,0.16) 0%, transparent 40%), radial-gradient(circle at 85% 15%, rgba(255,255,255,0.10) 0%, transparent 38%), radial-gradient(circle at 70% 62%, rgba(255,255,255,0.11) 0%, transparent 30%), radial-gradient(circle at 28% 82%, rgba(255,255,255,0.09) 0%, transparent 34%), radial-gradient(circle at 50% 100%, rgba(0,0,0,0.3) 0%, transparent 50%);
+}
+:root[data-glass][data-theme="light"] body {
+  background-image: radial-gradient(circle at 15% 20%, rgba(255,255,255,0.9) 0%, transparent 40%), radial-gradient(circle at 85% 15%, rgba(0,0,0,0.12) 0%, transparent 40%), radial-gradient(circle at 70% 60%, rgba(0,0,0,0.08) 0%, transparent 30%), radial-gradient(circle at 30% 85%, rgba(0,0,0,0.09) 0%, transparent 35%), radial-gradient(circle at 55% 95%, rgba(255,255,255,0.8) 0%, transparent 45%);
+}
+:root[data-glass] #main { background: transparent; }
+/* Menus and dialogs must not show the text behind them through. */
+:root[data-glass] :is(.slash-pop, .menu, .dialog, .modal) { background: rgba(36,36,36,0.92); }
+:root[data-glass][data-theme="light"] :is(.slash-pop, .menu, .dialog, .modal) { background: rgba(248,248,248,0.92); }
+:root[data-glass] :is(.slash-pop, .menu, .dialog, .modal) { backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }

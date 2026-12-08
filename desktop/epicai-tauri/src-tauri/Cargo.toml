@@ -1,6 +1,6 @@
 [package]
 name = "epic-ai"
-version = "1.2.4"
+version = "1.2.5"
 description = "epic AI for Windows and macOS"
 authors = ["oeper"]
 edition = "2021"

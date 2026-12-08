@@ -75,12 +75,24 @@ Object.assign(desk.host, {
 
 // ── theme and window chrome ──
 function applyTheme() {
-  const dark = settings.theme === 'dark' || (settings.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  const glass = settings.theme.startsWith('glass-');
+  const mode = glass ? settings.theme.slice(6) : settings.theme;
+  const dark = mode === 'dark' || (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  D.setTheme(settings.theme);
+  document.documentElement.style.colorScheme = dark ? 'dark' : 'light';   // the glass reads this too
+  document.documentElement.toggleAttribute('data-glass', glass);
+  liquidGlass(glass);
+  D.setTheme(mode);
   requestAnimationFrame(() => { const cs = getComputedStyle(document.documentElement); D.chromeColors(cs.getPropertyValue('--bg').trim(), cs.getPropertyValue('--text').trim()); desk.emit('theme'); });
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => settings.theme === 'system' && applyTheme());
+// Liquid glass (liquid-glass.js is built from oeperweb/glass-src): loaded only for the glass looks.
+let liquid = null;
+function liquidGlass(on) {
+  if (!on && !liquid) return;
+  liquid = liquid || import('./liquid-glass.js');
+  liquid.then(m => document.documentElement.hasAttribute('data-glass') ? m.start() : m.stop()).catch(() => { liquid = null; });
+}
 document.body.classList.add(D.platform === 'darwin' ? 'mac' : D.platform === 'win32' ? 'win' : 'other');
 if (!desk.native) document.body.classList.add('no-desk');
 if (innerWidth < 760) document.body.classList.add('side-closed');
@@ -830,7 +842,7 @@ async function openSettings() {
   const login = await D.getLogin();
   const sw = (id, on) => `<button class="switch${on ? ' on' : ''}" id="${id}" role="switch" aria-checked="${!!on}"></button>`;
   const d = dialog(`<h2>Settings</h2><div class="sub">epic AI ${escHtml(info.version)}</div>
-    <div class="row"><div><div class="t">Appearance</div></div><select id="theme"><option value="system">Match system</option><option value="dark">Dark</option><option value="light">Light</option></select></div>
+    <div class="row"><div><div class="t">Appearance</div></div><select id="theme"><option value="system">Match system</option><option value="dark">Dark</option><option value="light">Light</option><option value="glass-dark">Glass dark</option><option value="glass-light">Glass light</option></select></div>
     <div class="row"><div><div class="t">Looking at your screen</div><div class="d">When a message points at something epic AI can't see ("this error", "that window"), it can ask to look at your screen. Screenshots are sent once and never stored.</div></div><select id="screenMode"><option value="ask">Ask me first</option><option value="auto">Look automatically</option><option value="off">Never</option></select></div>
     <div class="row"><div><div class="t">Notify me when an answer is ready</div><div class="d">Only when epic AI isn't the window you're looking at.</div></div>${sw('swNotify', settings.notify)}</div>
     <div class="row"><div><div class="t">Start epic AI when I sign in to my computer</div></div>${sw('swLogin', login)}</div>
