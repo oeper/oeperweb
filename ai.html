@@ -1107,7 +1107,7 @@ function readAloud(index) {
   const s = window.speechSynthesis; if (!s) { oeAlert('this browser has no speech voice.'); return; }
   if (s.speaking) { s.cancel(); return; }
   const c = getCurrentChat(), m = c && c.messages[index]; if (!m) return;
-  const plain = splitThinking('', String(m.content || ''), true).answer.replace(/```[\s\S]*?```/g, ' ').replace(/[*_`#>|]+/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim();
+  const plain = splitThinking('', String(m.content || ''), true).answer.replace(/```[\s\S]*?```/g, ' ').replace(/[*_`#>|]+/g, '').replace(/\[\[([^\]]*)\]\]\([^)]*\)/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim();
   if (!plain) return;
   const u = new SpeechSynthesisUtterance(plain.slice(0, 4000)); u.lang = document.documentElement.lang || navigator.language || 'en-US';
   s.speak(u);
@@ -2151,7 +2151,9 @@ async function toWireMessages(msgs, summary) {
     if (m.images && m.images.length) return { role: m.role, content: shortenForWire((m.content || '') + '\n[you drew ' + m.images.length + ' picture' + (m.images.length > 1 ? 's' : '') + ' here: ' + m.images.map(p => '"' + String(p.prompt || '').slice(0, 200) + '"').join(' ; ') + ']') };
     return { role: m.role, content: shortenForWire(m.content) };
   }));
-  let systemContent = SYSTEM_PROMPT + '\n\n' + DIAGRAM_PROMPT + '\n\n' + ACTIVITY_PROMPT;
+  // Same text as in the Android app (Api.kt LINKS) and the other web client: keep them in step.
+  const LINK_PROMPT = 'LINKS: when your answer sends the person somewhere (a website, a page, a download, a sign-up, a video, a product, a result you looked up), give it as a button on its own line: [[Short label]](https://full-address). One to three buttons, usually at the end, labelled with what they open ("Open YouTube", "Download for Windows"). A link mentioned in passing, or a source for a fact, is a normal hyperlink [words](address) inside the sentence. Only use addresses from a search or a page you read, or well-known home pages: never invent one.';
+  let systemContent = SYSTEM_PROMPT + '\n\n' + DIAGRAM_PROMPT + '\n\n' + ACTIVITY_PROMPT + '\n\n' + LINK_PROMPT;
   if (summary) systemContent += `\n\nEarlier in this conversation (summarised, so you can carry on): ${summary}`;
   if (selfContext) systemContent += `\n\n${selfContext}`;
   if (memoryFacts.length) {

@@ -979,7 +979,7 @@
     G + ':is(.group, .card, .tool-card, .project-card, .status-card, .interactive-card, .item-card, .profile-card, .post-card, .article-card, .modal-box, .modal) {' +
       'background-image: var(--oe-sheen); box-shadow: ' + RIM + ', 0 10px 30px var(--oe-drop); }',
     // buttons and chips, on every page
-    G + ':is(.pbtn:not(.danger), .oe-theme-swatch-btn, .oe-theme-flip-btn, .btn2, .pill-btn, .chip-btn, button.pill, button.chip, .oe-dropdown-btn, .row-icon, .oe-create-item) {' +
+    G + ':is(.pbtn:not(.danger), .oe-theme-swatch-btn, .oe-theme-flip-btn, .btn2, .pill-btn, .chip-btn, button.pill, button.chip, .oe-dropdown-btn, .row-icon, .oe-create-item, a.md-btn) {' +
       'background-image: var(--oe-sheen); box-shadow: ' + RIM + ', 0 3px 10px var(--oe-drop); }',
     // fields inside panels (the chat composers keep their bare text box)
     G + ':is(.group, .card, .modal, .modal-box, .tool-card) ' + FIELDS + ' {' +
@@ -998,7 +998,7 @@
   // Every button on the glass themes swells under the finger and wobbles back
   // (the ones liquid-glass.js draws pull by themselves). It animates `scale`,
   // which leaves each page's own transforms and transitions alone.
-  var PRESSABLE = 'button, [role="button"], a.btn, a.btn2, .btn-filled, .attach-btn, .upload-btn, .pill-btn, .chip-btn, ' +
+  var PRESSABLE = 'button, [role="button"], a.md-btn, a.btn, a.btn2, .btn-filled, .attach-btn, .upload-btn, .pill-btn, .chip-btn, ' +
     '.oe-create-item, .tile, .lrow, .cat, .hero, .chipbtn, .tabs a, .oe-bottom-nav-item, .oe-nav-icon-link, .header-icon-btn, .home-ai-btn, .interactive-card, .tool-card, summary, input[type="submit"], input[type="button"]';
   document.addEventListener('pointerdown', function (e) {
     if (!document.documentElement.hasAttribute('data-oe-glass') || e.button > 0 || !e.target.closest) return;

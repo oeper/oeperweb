@@ -222,7 +222,7 @@ function assistantEl(m, i, last) {
 function readAloud(text) {
   const s = window.speechSynthesis; if (!s) { toast('This computer has no speech voice.'); return; }
   if (s.speaking) { s.cancel(); return; }
-  const plain = String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/<think>[\s\S]*?<\/think>/g, ' ').replace(/[*_`#>|]+/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim();
+  const plain = String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/<think>[\s\S]*?<\/think>/g, ' ').replace(/[*_`#>|]+/g, '').replace(/\[\[([^\]]*)\]\]\([^)]*\)/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim();
   if (!plain) return;
   const u = new SpeechSynthesisUtterance(plain.slice(0, 4000)); u.lang = navigator.language || 'en-US';
   s.speak(u);

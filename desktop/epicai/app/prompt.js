@@ -59,7 +59,9 @@ export async function toWireMessages(msgs, { summary, selfContext, memoryFacts, 
     if (m.steps && m.steps.length) { const did = m.steps.filter(x => x.t === 'tool' && x.card).map(x => x.card.label + (x.card.detail ? ' (' + x.card.detail + ')' : '')).join('; ').slice(0, 700); return { role: m.role, content: shortenForWire((m.content || '') + (did ? '\n[what you did with tools: ' + did + ']' : '')) }; }
     return { role: m.role, content: shortenForWire(m.content) };
   }));
-  let system = SYSTEM_PROMPT + '\n\n' + DIAGRAM_PROMPT + '\n\n' + ACTIVITY_PROMPT;
+  // Same text as in the Android app (Api.kt LINKS) and the other web client: keep them in step.
+  const LINK_PROMPT = 'LINKS: when your answer sends the person somewhere (a website, a page, a download, a sign-up, a video, a product, a result you looked up), give it as a button on its own line: [[Short label]](https://full-address). One to three buttons, usually at the end, labelled with what they open ("Open YouTube", "Download for Windows"). A link mentioned in passing, or a source for a fact, is a normal hyperlink [words](address) inside the sentence. Only use addresses from a search or a page you read, or well-known home pages: never invent one.';
+  let system = SYSTEM_PROMPT + '\n\n' + DIAGRAM_PROMPT + '\n\n' + ACTIVITY_PROMPT + '\n\n' + LINK_PROMPT;
   if (summary) system += `\n\nEarlier in this conversation (summarised, so you can carry on): ${summary}`;
   if (selfContext) system += `\n\n${selfContext}`;
   if (memoryFacts && memoryFacts.length) {
