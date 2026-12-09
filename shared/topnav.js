@@ -10,7 +10,7 @@
 // stale cached copy for hours after a deploy.
 import {
   mountAccountBar, db, getCurrentUser, getProfile, ensureProfileLoaded, handleOf, onAccountChange, signIn,
-} from './account.js?v=43';
+} from './account.js?v=44';
 import './motion-global.js?v=1'; // site-wide motion: eased interactions, blocks rising into view, image fades, typing placeholders
 import './settings-sync.js?v=4'; // keeps this person's settings the same on every device (can be switched off in settings)
 import { attachSearchBox } from './site-search.js?v=1'; // the search box (API, recents, keyboard), shared with the home page and /search

@@ -34,11 +34,12 @@
   <p id="msg">use your oeper.dev account so your chats and memory follow you between the website and the app.</p>
   <div id="who" class="who" style="display:none"><img id="pic" alt=""><span id="name"></span></div>
   <button id="go" disabled>loading…</button>
+  <div><button id="other" style="display:none;background:none;color:var(--primary);margin-top:6px">use a different account</button></div>
   <div class="err" id="err"></div>
   <p class="small">this gives the epic ai app access to your oeper.dev account on this phone. you can sign out of it in the app any time.</p>
 </div>
 <script type="module">
-import { auth, signIn, googleIdTokenForDesktop, onAccountChange, getCurrentUser } from './shared/account.js?v=43';
+import { auth, signIn, googleIdTokenForDesktop, onAccountChange, getCurrentUser } from './shared/account.js?v=44';
 
 const params = new URLSearchParams(location.search);
 const state = params.get('state') || '';
@@ -95,13 +96,22 @@ if (!/^[0-9a-f]{16,64}$/.test(state)) {
       go.textContent = 'continue';
       go.disabled = false;
       go.onclick = () => handOver(auth.currentUser || user);
+      // pick another account or another way to sign in (signIn() asks which when more than Google is switched on, and always shows
+      // Google's account chooser); the page re-renders by itself when the account changes
+      $('other').style.display = '';
+      $('other').onclick = async () => {
+        $('err').textContent = '';
+        try { await signIn(); } catch (e) { if (!e || e.code !== 'auth/popup-closed-by-user') $('err').textContent = 'sign in failed: ' + (e && e.message || e); }
+      };
     } else {
       $('who').style.display = 'none';
-      go.textContent = 'sign in with google';
+      $('other').style.display = 'none';
+      go.textContent = 'sign in';
       go.disabled = false;
       go.onclick = async () => {
         go.disabled = true; $('err').textContent = '';
-        try { await signIn(); } catch (e) { $('err').textContent = 'sign in failed: ' + (e && e.message || e); go.disabled = false; }
+        try { await signIn(); } catch (e) { if (!e || e.code !== 'auth/popup-closed-by-user') $('err').textContent = 'sign in failed: ' + (e && e.message || e); }
+        go.disabled = false;
       };
     }
   }

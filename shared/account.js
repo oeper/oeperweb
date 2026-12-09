@@ -11,7 +11,8 @@
 
 import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
-  getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithCredential, getRedirectResult, signOut, onAuthStateChanged
+  getAuth, GoogleAuthProvider, GithubAuthProvider, OAuthProvider, signInWithPopup, signInWithRedirect, signInWithCredential, getRedirectResult, signOut, onAuthStateChanged,
+  createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
   getFirestore, doc, getDoc, getDocs, setDoc, deleteDoc, serverTimestamp, deleteField, collection, addDoc,
@@ -21,7 +22,9 @@ import { beginUpload, updateUpload, finishUpload } from './upload-queue.js?v=3';
 
 export const FIREBASE_CONFIG = {
   apiKey: "AIzaSyAs7SP8FaWUDuz7GVp9rG5uZw4oEIWmBUk",
-  authDomain: "oepernet-1683535959256.firebaseapp.com",
+  // oeper.dev: cf-auth-proxy forwards /__/auth/* to the firebaseapp.com handler and Google accepts https://oeper.dev/__/auth/handler
+  // as a redirect URI (checked 2026-12-09), so the account chooser says oeper.dev and the popup is same-origin
+  authDomain: "oeper.dev",
   projectId: "oepernet-1683535959256",
   storageBucket: "oepernet-1683535959256.firebasestorage.app",
   messagingSenderId: "882911814752",
@@ -431,6 +434,12 @@ function deviceLabel() {
 }
 
 onAuthStateChanged(auth, async user => {
+  // People are keyed by email, so an account with no email, or an email/password sign-up whose email nobody has proved yet
+  // (anyone could type someone else's address), is not treated as signed in. The sign-up code sends the verification link first.
+  if (user && (!user.email || (!user.emailVerified && user.providerData.length > 0 && user.providerData.every(p => p.providerId === 'password')))) {
+    signOut(auth).catch(() => {});
+    return;
+  }
   currentUser = user;
   if (user) {
     await ensureProfileLoaded(user.email);
@@ -459,6 +468,7 @@ onAuthStateChanged(auth, async user => {
   }
   authReady = true;
   notify();
+  if (!user) signInMethods(); // looked up ahead of the click so the sign-in popup still opens from the click (Safari is strict about that)
 });
 
 // Signed-in-devices log for settings.html's Security section — see the
@@ -561,18 +571,83 @@ export function signIn() {
   if (window.epicDesktop && window.epicDesktop.signIn) {
     return window.epicDesktop.signIn().then(idToken => signInWithCredential(auth, GoogleAuthProvider.credential(idToken)));
   }
-  return signInWithPopup(auth, provider).catch(err => {
+  // when Firebase has more than Google switched on, ask which one (shared/signin-ui.js); otherwise straight to Google as before
+  return signInMethods().then(m => {
+    if (!m.federated.length && !m.password) return googleSignIn();
+    return import('./signin-ui.js?v=1').then(ui => ui.chooseSignIn({
+      methods: m, google: googleSignIn, other: signInWithOther, password: passwordSignIn, reset: passwordReset,
+    }));
+  });
+}
+function popupOrRedirect(p) {
+  return signInWithPopup(auth, p).catch(err => {
     // Popup-based sign-in is unreliable on a lot of mobile browsers — either
     // blocked outright, or the popup opens but Chrome-on-Android's window
     // handling loses track of it. Only fall back for errors that actually
     // mean "a popup couldn't happen here", not e.g. the user closing it on
     // purpose (auth/popup-closed-by-user) or a genuine account-picker error.
     if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].includes(err.code)) {
-      return signInWithRedirect(auth, provider);
+      return signInWithRedirect(auth, p);
     }
     throw err;
   });
 }
+function googleSignIn() { return popupOrRedirect(provider); }
+
+// ---- other ways to sign in (2026-12-09) ----
+// Each one only shows up once it is switched on in the Firebase console (Authentication > Sign-in method); signInMethods() asks Firebase.
+const OTHER = [
+  { key: 'github', label: 'GitHub', id: 'github.com', make() { const p = new GithubAuthProvider(); p.addScope('user:email'); return p; } },
+  { key: 'microsoft', label: 'Microsoft', id: 'microsoft.com', make() { const p = new OAuthProvider('microsoft.com'); p.addScope('email'); p.addScope('profile'); return p; } },
+  { key: 'apple', label: 'Apple', id: 'apple.com', make() { const p = new OAuthProvider('apple.com'); p.addScope('email'); p.addScope('name'); return p; } },
+];
+let methodsPromise = null;
+/** -> { federated: [{key,label}], password: bool } for the providers that are switched on (cached for an hour per tab). */
+export function signInMethods() {
+  if (!methodsPromise) methodsPromise = (async () => {
+    try { const c = JSON.parse(sessionStorage.getItem('oe-signin-methods') || 'null'); if (c && Date.now() - c.t < 3600e3) return c.v; } catch {}
+    const post = (method, body) => fetch(`https://identitytoolkit.googleapis.com/v1/accounts:${method}?key=${FIREBASE_CONFIG.apiKey}`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    }).then(r => r.json()).catch(() => null);
+    const [fed, pw] = await Promise.all([
+      Promise.all(OTHER.map(o => post('createAuthUri', { providerId: o.id, continueUri: location.origin + '/' }).then(d => d && d.authUri ? { key: o.key, label: o.label } : null))),
+      // a made-up address: "disabled" means the password provider is off, any other answer means it is on
+      post('signInWithPassword', { email: 'probe@example.invalid', password: 'probe-probe' }),
+    ]);
+    const v = { federated: fed.filter(Boolean), password: !!pw && !!pw.error && !/PASSWORD_LOGIN_DISABLED|OPERATION_NOT_ALLOWED/.test(pw.error.message || '') };
+    try { sessionStorage.setItem('oe-signin-methods', JSON.stringify({ t: Date.now(), v })); } catch {}
+    return v;
+  })();
+  return methodsPromise;
+}
+export async function signInWithOther(key) {
+  const o = OTHER.find(x => x.key === key);
+  if (!o) throw new Error('unknown sign-in method');
+  let res;
+  try { res = await popupOrRedirect(o.make()); } catch (err) {
+    if (err && err.code === 'auth/account-exists-with-different-credential') {
+      throw new Error('that email already has an oeper.dev account that signs in another way. sign in that way first (for example with google).');
+    }
+    throw err;
+  }
+  if (res && res.user && !res.user.email) {
+    await signOut(auth);
+    throw new Error(o.label + " didn't share an email address, and oeper.dev needs one. make an email public or verified there and try again.");
+  }
+  return res && res.user;
+}
+/** Email + password. A new or unverified address is sent a verification link and NOT signed in until it has been clicked. */
+export async function passwordSignIn(email, password, create) {
+  const res = create ? await createUserWithEmailAndPassword(auth, email, password) : await signInWithEmailAndPassword(auth, email, password);
+  const u = res.user;
+  if (!u.emailVerified) {
+    await sendEmailVerification(u, { url: location.origin + '/' }).catch(() => {});
+    await signOut(auth);
+    throw Object.assign(new Error('we sent a link to ' + email + '. open it, then sign in here again.'), { code: 'oe/verify-email' });
+  }
+  return u;
+}
+export function passwordReset(email) { return sendPasswordResetEmail(auth, email, { url: location.origin + '/' }); }
 /** For app-auth.html?mode=desktop: a fresh Google sign-in in this (real) browser whose Google ID token goes to the desktop app. */
 export async function googleIdTokenForDesktop() {
   if (!hasConsent() && !(await askConsent())) throw Object.assign(new Error('you need to agree to the terms first'), { code: 'oe/consent-declined' });

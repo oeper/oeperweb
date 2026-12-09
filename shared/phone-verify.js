@@ -1,7 +1,7 @@
 // Phone verification for oeper+ (Firebase phone sign-in linked to the signed-in account).
 // A phone number can belong to one account only (Firebase refuses a second link), and the worker checks the `phone_number` claim in the ID token
 // before oeper+ can be redeemed. The number itself is never stored by oeper.dev: it lives in Firebase Auth.
-import { auth, getCurrentUser } from './account.js?v=43';
+import { auth, getCurrentUser } from './account.js?v=44';
 import { RecaptchaVerifier, linkWithPhoneNumber } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 
 export const hasVerifiedPhone = () => !!(auth.currentUser && auth.currentUser.phoneNumber);
