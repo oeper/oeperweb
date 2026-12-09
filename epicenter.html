@@ -339,7 +339,16 @@
   :root[data-oe-glass] .tabs a { flex: 1 0 auto; text-align: center; border-radius: 100px; padding: 9px 12px; }
   :root[data-oe-glass] .tabs a::after { display: none; }
   :root[data-oe-glass] .tabs a:hover { background: transparent; }
-  :root[data-oe-glass] .tabs a.on { background: var(--md-sys-color-secondary-container); box-shadow: var(--ep-rim); }
+  :root[data-oe-glass] .tabs a.on { color: var(--md-sys-color-on-surface); }
+  /* one drop of glass slides to the chosen tab / sort (slideDrop) instead of the highlight jumping */
+  :root[data-oe-glass] .pills.seg { display: inline-flex; flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; gap: 2px; padding: 5px; border-radius: 100px; background: var(--oe-sheen), var(--md-sys-color-surface-variant); box-shadow: var(--ep-rim), 0 6px 18px var(--oe-drop); }
+  :root[data-oe-glass] .pills.seg .pill { background: transparent; box-shadow: none; border-radius: 100px; }
+  :root[data-oe-glass] .pills.seg .pill.active { color: var(--md-sys-color-on-surface); }
+  :root[data-oe-glass] :is(.tabs, .pills.seg) { position: relative; }
+  :root[data-oe-glass] :is(.tabs a, .pills.seg .pill) { position: relative; z-index: 1; }
+  :root[data-oe-glass] .ep-drop { display: block; position: absolute; left: 0; top: 0; border-radius: 100px; background: var(--md-sys-color-secondary-container); box-shadow: var(--ep-rim); pointer-events: none; }
+  .ep-drop { display: none; }
+  @media (max-width: 520px) { :root[data-oe-glass] .pills.seg .pill { padding: 7px 11px; } :root[data-oe-glass] .pills.seg .pill .material-symbols-rounded { display: none; } }
   /* menus and dialogs open over text: much more frost */
   :root[data-oe-glass] :is(.pop, .sheet) { background-color: var(--oe-menu-bg); background-image: var(--oe-sheen); border: 0; box-shadow: var(--ep-rim), 0 18px 48px rgba(0,0,0,.4); backdrop-filter: blur(24px) saturate(1.5); -webkit-backdrop-filter: blur(24px) saturate(1.5); }
   :root[data-oe-glass] .pop { border-radius: 22px; }
@@ -455,7 +464,7 @@ const lrow = (a, rank) => `<div class="lrow" data-open="${esc(a.id)}" role="link
   <div class="lmain"><b>${esc(a.name)}</b><small>${esc([a.author, catLabel(a)].filter(Boolean).join(' · ') || trustText(a))}</small><small>${metaLine(a)}</small></div>
   <button class="btn tonal install small" data-install="${esc(a.id)}">${installLabel(a)}</button></div>`;
 const shelf = (title, sub, list, more) => list.length ? `<section class="shelf"><div class="shelf-head"><div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${more ? `<a href="${more}">See all<span class="material-symbols-rounded">chevron_right</span></a>` : ''}</div><div class="shelf-row">${list.slice(0, 20).map(tile).join('')}</div></section>` : '';
-const sortPills = (attr, cur, items) => `<div class="pills small" style="margin-bottom:14px">${items.map(([v, l, i]) => `<button class="pill${cur === v ? ' active' : ''}" ${attr}="${v}"><span class="material-symbols-rounded">${i}</span>${l}</button>`).join('')}</div>`;
+const sortPills = (attr, cur, items) => `<div class="pills small seg" data-seg="${attr}" style="margin-bottom:14px">${items.map(([v, l, i]) => `<button class="pill${cur === v ? ' active' : ''}" ${attr}="${v}"><span class="material-symbols-rounded">${i}</span>${l}</button>`).join('')}</div>`;
 const deviceName = () => PLATFORM[device] ? PLATFORM[device].label : 'all devices';
 const noApps = (msg) => `<div class="storeempty"><span class="material-symbols-rounded">apps_outage</span><p>${msg}</p>${device !== 'all' ? '<button class="btn tonal" data-device="all">Show apps for all devices</button>' : ''}</div>`;
 
@@ -556,11 +565,35 @@ function appPage(app) {
   </article>`;
 }
 
+// the glass looks' selection: it flows from where it was to the chosen one, stretching on the way
+const dropAt = {};
+function slideDrop(box, key) {
+  if (!box) return;
+  let d = box.querySelector(':scope > .ep-drop');
+  if (!d) { d = document.createElement('i'); d.className = 'ep-drop'; d.setAttribute('aria-hidden', 'true'); box.prepend(d); }
+  const on = box.querySelector('.on, .active');
+  d.style.opacity = on ? '1' : '0';
+  if (!on) return;
+  const to = { x: on.offsetLeft, y: on.offsetTop, w: on.offsetWidth, h: on.offsetHeight }, from = dropAt[key];
+  dropAt[key] = to;
+  const at = (r, sy = 1) => ({ transform: `translate(${r.x}px, ${r.y}px) scaleY(${sy})`, width: r.w + 'px', height: r.h + 'px' });
+  Object.assign(d.style, at(to));
+  if (!from || (from.x === to.x && from.y === to.y) || matchMedia('(prefers-reduced-motion: reduce)').matches || !d.animate) return;
+  const w = (from.w + to.w) / 2 * 1.35, mid = { x: (from.x + from.w / 2 + to.x + to.w / 2) / 2 - w / 2, y: to.y, w, h: to.h };
+  d.animate([at(from), { ...at(mid, 1.12), offset: 0.45 }, at(to)], { duration: 460, easing: 'cubic-bezier(.3,.9,.3,1.06)' });
+}
+function slideDrops() {
+  slideDrop(document.getElementById('tabs'), 'tabs');
+  document.querySelectorAll('#view .pills.seg').forEach(b => slideDrop(b, b.dataset.seg));
+}
+addEventListener('resize', slideDrops);
+document.fonts?.ready.then(slideDrops);
 function paint(html, tab, key) {
   if (curKey && key !== curKey) scrollMemo[curKey] = scrollY;
   const same = key === curKey; curKey = key;
   $('view').innerHTML = `<div class="${same ? '' : 'view'}">${html}</div>`;
   document.querySelectorAll('#tabs a').forEach(a => { const on = a.dataset.tab === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  slideDrops();
   const epi = apps.find(a => a.id === 'dev.oeper.epicenter'), apk = epi && assetsFor(epi, 'android')[0];
   $('bannerSlot').innerHTML = tab === 'home' && me === 'android' && apk ? `<div class="banner"><span class="material-symbols-rounded">android</span><div><b>Get the Epicenter app</b><br>install and update apps with one tap, with checksums checked for you.</div><a class="btn filled" href="${esc(apk.url)}" download rel="noopener">Download</a></div>` : '';
   if (!same) scrollTo(0, key.startsWith('app=') ? 0 : (scrollMemo[key] || 0));
