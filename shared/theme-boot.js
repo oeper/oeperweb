@@ -900,7 +900,7 @@
     liquidWanted = on;
     function run() {
       if (!liquidWanted && !liquid) return;
-      liquid = liquid || import('/shared/liquid-glass.js?v=1');
+      liquid = liquid || import('/shared/liquid-glass.js?v=2');
       // start() begins by removing what is there, so a light/dark switch re-reads the colours.
       liquid.then(function (m) { if (liquidWanted) m.start(); else m.stop(); })
         .catch(function () { liquid = null; });
@@ -980,7 +980,7 @@
   // (the ones liquid-glass.js draws pull by themselves). It animates `scale`,
   // which leaves each page's own transforms and transitions alone.
   var PRESSABLE = 'button, [role="button"], a.btn, a.btn2, .btn-filled, .attach-btn, .upload-btn, .pill-btn, .chip-btn, ' +
-    '.oe-create-item, .oe-bottom-nav-item, .oe-nav-icon-link, .header-icon-btn, .home-ai-btn, .interactive-card, .tool-card, summary, input[type="submit"], input[type="button"]';
+    '.oe-create-item, .tile, .lrow, .cat, .hero, .chipbtn, .tabs a, .oe-bottom-nav-item, .oe-nav-icon-link, .header-icon-btn, .home-ai-btn, .interactive-card, .tool-card, summary, input[type="submit"], input[type="button"]';
   document.addEventListener('pointerdown', function (e) {
     if (!document.documentElement.hasAttribute('data-oe-glass') || e.button > 0 || !e.target.closest) return;
     var el = e.target.closest(PRESSABLE);

@@ -56,7 +56,8 @@ let due = 0
 /** Filled buttons stay their own colour (tinted glass), see-through ones become clear glass, text-only ones stay as they are. */
 function materialOf(el: HTMLElement): Material | null {
   const s = getComputedStyle(el)
-  if (s.backgroundImage !== 'none') return null
+  // a picture or gradient of its own stays as it is; the themes' 160deg sheen (theme-boot.js) does not count
+  if (s.backgroundImage !== 'none' && !s.backgroundImage.startsWith('linear-gradient(160deg')) return null
   const alpha = (c: string) => {
     const m = c.match(/^rgba?\(([^)]+)\)$/)
     if (!m) return c === 'transparent' ? 0 : 1
