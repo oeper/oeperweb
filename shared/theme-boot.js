@@ -886,10 +886,24 @@
     // Only some themes set these; don't let one theme's value linger into the next.
     ['--md-sys-color-primary-container', '--md-sys-color-on-primary-container', '--oe-menu-bg', '--oe-rim', '--oe-rim-soft', '--oe-rim-faint', '--oe-sheen', '--oe-drop', '--oe-field'].forEach(function (k) { root.removeProperty(k); });
     for (var k in vars) root.setProperty(k, vars[k]);
-    document.documentElement.toggleAttribute('data-oe-glass', !!theme.glassBlur);
+    var isDark = flipped ? !theme.dark : theme.dark;
+    if (theme.glassBlur) document.documentElement.setAttribute('data-oe-glass', isDark ? 'dark' : 'light');
+    else document.documentElement.removeAttribute('data-oe-glass');
+    epicIcon((isDark ? 'dark' : 'light') + (theme.glassBlur ? '-glass' : '-mat'));
     document.documentElement.style.colorScheme = (flipped ? !theme.dark : theme.dark) ? 'dark' : 'light';
     liquidGlass(!!theme.glassBlur);
   };
+
+  // epic AI's tab icon comes in the same four looks (only pages that use it have the tag).
+  var epicLook = null;
+  function epicIcon(look) {
+    epicLook = look;
+    var set = function () {
+      var link = document.querySelector('link[rel="icon"][href*="epicai-icon"]');
+      if (link) link.href = '/epicai-icon-' + epicLook + '.svg';
+    };
+    if (document.querySelector('link[rel="icon"]')) set(); else document.addEventListener('DOMContentLoaded', set);
+  }
 
   // Liquid glass (shared/liquid-glass.js, built from glass-src/) on the two
   // glass themes only: refracting buttons and small panels drawn in WebGL2.
@@ -952,6 +966,11 @@
   // edge (bright top left and bottom right), a sheen, and a soft shadow. Done
   // with shadows and gradients, so it costs nothing while scrolling. The
   // buttons liquid-glass.js takes over draw their own and ignore this.
+  // epic AI's face is made of glass here too: the flat shapes step aside for the drawn one (smoked on light, frosted on dark).
+  ['light', 'dark'].forEach(function (k) {
+    var F = ':root[data-oe-glass="' + k + '"] :is(svg.epic-mark, svg.epic-face)';
+    glassStyle.textContent += ' ' + F + ' { background: url(/shared/face-glass-' + k + '.svg) center / contain no-repeat; filter: drop-shadow(0 1px 2px rgba(0,0,0,.3)); } ' + F + ' > * { visibility: hidden; }';
+  });
   var G = ':root[data-oe-glass] ';
   var RIM = 'inset 1px 1px 0 var(--oe-rim), inset -1px -1px 0 var(--oe-rim-soft), inset 0 0 0 1px var(--oe-rim-faint)';
   var FIELDS = ':is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=hidden]), select, textarea)';

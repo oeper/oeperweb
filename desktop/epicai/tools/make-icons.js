@@ -4,11 +4,8 @@ const fs = require('fs');
 const path = require('path');
 
 const OUT = path.join(__dirname, '..', 'assets');
-const svg = size => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 1700 1700">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dcdcdc"/><stop offset="1" stop-color="#767676"/></linearGradient></defs>
-  <rect width="1700" height="1700" fill="url(#g)"/>
-  <g transform="translate(516 465) scale(1.75)"><rect x="2" width="80" height="300" rx="40"/><rect x="297" width="80" height="300" rx="40"/><path d="M40 421C140 454.333 240 454.333 340 421" fill="none" stroke="#000" stroke-width="80" stroke-linecap="round"/></g>
-</svg>`;
+const art = fs.readFileSync(path.join(OUT, 'icon.svg'), 'utf8');
+const svg = size => art.replace('width="1000" height="1000"', `width="${size}" height="${size}"`);
 
 async function render(size) {
   const w = new BrowserWindow({ width: size, height: size, show: false, frame: false, transparent: true, useContentSize: true, webPreferences: { offscreen: true } });

@@ -3,7 +3,7 @@
 // Sending does not talk to the model here: it leaves a hand-off note in localStorage (`oe-ai-handoff`) and opens /ai, which starts a new chat with it.
 const KEY = 'oe-ai-features', HANDOFF = 'oe-ai-handoff';
 const SKIP = /^\/(messages|videos|feed|ai|app-auth|one|eosat|lds)(\.html|\/|$)/;
-const MARK = '<svg viewBox="0 0 381 486" aria-hidden="true"><g fill="currentColor"><rect x="2" width="80" height="300" rx="40"/><rect x="297" width="80" height="300" rx="40"/></g><path d="M40 421C140 454.333 240 454.333 340 421" fill="none" stroke="currentColor" stroke-width="80" stroke-linecap="round"/></svg>';
+const MARK = '<svg class="epic-face" viewBox="0 0 381 486" aria-hidden="true"><g fill="currentColor"><rect x="2" width="80" height="300" rx="40"/><rect x="297" width="80" height="300" rx="40"/></g><path d="M40 421C140 454.333 240 454.333 340 421" fill="none" stroke="currentColor" stroke-width="80" stroke-linecap="round"/></svg>';
 
 const enabled = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } };
 let root = null;
