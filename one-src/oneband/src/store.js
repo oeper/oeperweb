@@ -137,7 +137,7 @@ RW.assets = {
     if (this.sf2.has(id)) return this.sf2.get(id);
     const p = (async () => {
       const raw = await this.getRaw(id);
-      if (!raw) throw new Error(`The SoundFont “${this.name(id)}” is missing from this browser. Load its file again to bring it back.`);
+      if (!raw) throw new Error(`${this.meta.has(id) ? `The SoundFont “${this.name(id)}”` : 'A SoundFont this song uses'} is missing from this browser. Load its file again to bring it back.`);
       return RW.SF2.parse(raw);
     })();
     this.sf2.set(id, p);
@@ -204,7 +204,10 @@ RW.history = {
   doRedo() { this.restore(this.redo, this.undo); },
   clear() { this.undo.length = 0; this.redo.length = 0; },
 };
-RW.begin = () => RW.history.begin();
+RW.begin = () => {
+  if (RW.project) delete RW.project.starter; // edited: no longer the untouched demo song
+  RW.history.begin();
+};
 // scope: 'all' | 'tracks' | 'regions' | 'notes' | 'param' | 'meta' | 'fx' | 'inst' | 'auto'
 RW.changed = (scope = 'all', from = null) => {
   RW.bus.emit('project', scope, from);

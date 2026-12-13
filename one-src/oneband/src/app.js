@@ -25,6 +25,7 @@ RW.emptyProject = (name = 'Untitled song') => ({ v: 1, id: RW.uid('p_'), name, b
   loop: { on: false, start: 0, end: 16 }, metronome: false, countIn: true, masterVol: 0.8, masterFx: [], limiter: true, tracks: [] });
 RW.demoProject = () => {
   const P = RW.emptyProject('Night Drive (demo)');
+  P.starter = true; // until edited, it follows the starting SoundFont
   Object.assign(P, { bpm: 92, key: 9, scale: 'minor', swing: 0.22, loop: { on: true, start: 0, end: 32 } });
   RW.project = P;
   const add = (kind, def, name) => { const t = RW.newTrack(kind, def, name); P.tracks.push(t); return t; };
@@ -698,7 +699,7 @@ ui.newTiles = done => {
   return [
     ds ? h('button', { class: 'tile', type: 'button', onclick: () => { done(); ui.copyOfDefault(); } }, RW.ic('star'), h('b', null, ds.name), h('span', null, 'A copy of your default song')) : null,
     h('button', { class: 'tile', type: 'button', onclick: async () => { done(); const def = await RW.iset.newDef(), P = RW.emptyProject(); RW.project = P; P.tracks.push(RW.newTrack('inst', def, def.kind === 'sf2' ? def.name : 'Piano')); RW.setProject(P); RW.saveProject(); } }, RW.ic('plus'), h('b', null, 'Blank song'), h('span', null, `One ${RW.iset.newLabel() ? '“' + RW.iset.newLabel() + '”' : 'piano'} track at 120 BPM`)),
-    h('button', { class: 'tile', type: 'button', onclick: () => { done(); RW.setProject(RW.demoProject()); RW.saveProject(); } }, RW.ic('sparkle'), h('b', null, 'Demo song'), h('span', null, 'Drums, 808 slides, keys with automation and a gliding lead')),
+    h('button', { class: 'tile', type: 'button', onclick: () => { done(); RW.setProject(RW.demoProject()); RW.saveProject(); RW.iset.forStarter(); } }, RW.ic('sparkle'), h('b', null, 'Demo song'), h('span', null, 'Drums, 808 slides, keys with automation and a gliding lead')),
     h('button', { class: 'tile', type: 'button', onclick: async () => { const fs = await RW.pickFiles('.mid,.midi,audio/midi', false); if (fs.length) { done(); ui.songFromMidi(fs[0]); } } }, RW.ic('midi'), h('b', null, 'From a MIDI file'), h('span', null, RW.iset.id ? `Played by “${RW.iset.name()}”` : 'Every part becomes an editable track')),
     h('button', { class: 'tile', type: 'button', onclick: () => { done(); RW.bandlab.open(); } }, RW.ic('wave'), h('b', null, 'From BandLab'), h('span', null, 'Rebuild a BandLab song from its downloaded tracks, MIDI and mixdown'))].filter(Boolean);
 };
@@ -837,6 +838,8 @@ ui.boot = async () => {
   if (cur) { try { ok = await RW.loadProjectById(cur); } catch (e) { console.warn(e); } }
   if (!ok) { const list = await RW.listProjects(); if (list.length) ok = await RW.loadProjectById(list[0].id); }
   if (!ok) { RW.setProject(RW.demoProject()); RW.saveProject(); }
+  await RW.iset.builtInStarter();
+  await RW.iset.forStarter();
   ui.renderDock();
   if (!RW.state.editRegion) { const f = RW.project.tracks.find(t => t.kind !== 'audio' && t.regions.length); if (f) { RW.state.editRegion = f.regions[0].id; RW.state.selTrack = f.id; ui.renderDock(); } }
   const unlock = () => { RW.audioCtx().resume(); };

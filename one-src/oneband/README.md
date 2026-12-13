@@ -21,6 +21,12 @@ No install, no account: songs and sounds are stored in the browser (IndexedDB).
 Choose one SoundFont as the **instrument set** and the app takes its instruments from it: new instrument tracks, the drum
 machine, MIDI files, BandLab MIDI and the blank song. The first SoundFont with four or more presets becomes the set by
 itself; change or turn it off at the top of the Instrument tab, in Add track, Sounds › SoundFonts or Settings.
+A Plants vs. Zombies SoundFont (matched by file name) is the starting set: it takes over from a set that was picked
+automatically, and the untouched demo song switches to it. A set you chose yourself, or "Built-in sounds", stays.
+
+To have it from the first start with nothing to load, make a personal copy after building:
+`python personal.py <soundfont.sf2>` writes `dist/oneBand-personal.html` with the font inside. Game SoundFonts are
+copyrighted: keep that copy to yourself (never commit or publish it).
 
 - **Mixes** take parts from different SoundFonts, for example PvZ drums with Earthbound bass and SGM strings. In *Choose
   sounds*, pick another SoundFont for a part and a mix starts by itself (the plain set stays as it was). A mix has a name,

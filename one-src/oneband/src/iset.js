@@ -159,7 +159,7 @@ IS.uses = id => fontIds().includes(id);
 IS.fonts = () => fontIds().map(id => infos.get(id)).filter(Boolean);
 IS.ref = p => p.asset + '/' + p.key;
 IS.find = ref => { const [a, k] = split(ref), I = infos.get(a); return I && I.all.find(p => p.key === k); };
-const save = () => RW.ls.set('iset', { id: IS.id, off: IS.off, maps: IS.maps, mixes: IS.mixes });
+const save = () => RW.ls.set('iset', { id: IS.id, off: IS.off, auto: IS.auto, maps: IS.maps, mixes: IS.mixes });
 const changed = () => { save(); RW.bus.emit('iset'); };
 const loadFont = async id => {
   if (!infos.has(id)) { const I = Object.assign({}, RW.sfSort(await RW.assets.getSF2(id)), { assetId: id }); for (const p of I.all) p.asset = id; infos.set(id, I); }
@@ -174,7 +174,7 @@ const load = id => IS.loading = (async () => {
 })();
 IS.init = () => {
   const s = RW.ls.get('iset', {}) || {};
-  IS.maps = s.maps || {}; IS.mixes = s.mixes || {}; IS.off = !!s.off;
+  IS.maps = s.maps || {}; IS.mixes = s.mixes || {}; IS.off = !!s.off; IS.auto = !!s.auto;
   IS.id = s.id && (IS.mixes[s.id] || RW.assets.meta.has(s.id)) ? s.id : null;
   cleanUp();
   if (IS.id) load(IS.id);
@@ -201,16 +201,41 @@ const cleanUp = () => {
 };
 IS.ready = async () => { if (IS.id && !IS.on) await IS.loading; return IS.on; };
 IS.name = (id = IS.id) => isMix(id) ? IS.mixes[id].name : RW.assets.name(id).replace(/[_\s]+/g, ' ').trim(); // "Plants_vs._Zombies__GM_" reads better with spaces
-IS.use = async (id, quiet) => {
+IS.use = async (id, quiet, auto) => {
   if ((id || null) === IS.id) return;
-  IS.id = id || null; IS.on = false; IS.off = !id; save();
+  IS.id = id || null; IS.on = false; IS.off = !id; IS.auto = !!auto; save(); // auto: picked for them, not by them
   if (id) { await load(id); if (IS.id !== id) { save(); return; } } else RW.bus.emit('iset');
   if (!quiet) RW.toast(id ? `“${IS.name()}” is your instrument set now. New tracks and MIDI imports use its sounds.` : 'New tracks use the built-in sounds');
 };
-// A SoundFont was just added: the first one with several instruments becomes the set, unless the user has chosen otherwise before.
+// The Plants vs. Zombies SoundFont is the starting set: it even takes over from a set that was only picked automatically.
+const STARTER = /plants[\W_]*vs[\W_]*zombies|(^|[^a-z])pvz([^a-z]|$)/i;
+// A SoundFont was just added: the first one with several instruments becomes the set, unless the user has chosen otherwise.
 IS.added = async id => {
-  if (IS.id || IS.off) return;
-  try { if ((await RW.assets.getSF2(id)).presets.length >= 4) await IS.use(id); } catch { /* reported by the loader */ }
+  const m = RW.assets.meta.get(id), starter = !!m && STARTER.test(m.name);
+  if (IS.off || (IS.id && !(IS.auto && starter))) return;
+  try {
+    if ((await RW.assets.getSF2(id)).presets.length < 4) return;
+    await IS.use(id, false, true);
+    await IS.forStarter();
+  } catch { /* reported by the loader */ }
+};
+// The demo song, while nobody has touched it, plays with the starting sounds.
+IS.forStarter = async () => {
+  if (!RW.project || !RW.project.starter || !IS.id) return;
+  if (!IS.auto && !STARTER.test(RW.assets.name(IS.id))) return;
+  if (await IS.ready()) await IS.applyToSong(true);
+};
+// A personal build carries the starting SoundFont inside the page (personal.py): take it in once, on first run.
+IS.builtInStarter = async () => {
+  const el = document.getElementById('starterFont');
+  if (!el || RW.ls.get('starter', false)) return; // deleted later on purpose: it stays deleted
+  try {
+    const data = await (await fetch('data:application/octet-stream;base64,' + el.textContent.trim())).arrayBuffer();
+    el.textContent = '';
+    const id = await RW.assets.add(el.dataset.name, 'sf2', data);
+    if (await RW.idb.get('assetMeta', id)) RW.ls.set('starter', true); // not saved (storage full): try again next time
+    await IS.added(id);
+  } catch (e) { console.warn(e); RW.toast('The built-in starting SoundFont could not be read.', 'err'); }
 };
 
 /* ---------- mixes ---------- */
@@ -221,7 +246,7 @@ IS.newMix = () => {
   const stem = isMix() ? IS.name().replace(/ \d+$/, '') : IS.id ? IS.name() + ' mix' : 'My mix';
   let name = stem; for (let n = 2; names.has(name); n++) name = stem + ' ' + n;
   IS.mixes[id] = { name, base: c.base, map };
-  IS.id = id; IS.off = false; IS.on = true; changed();
+  IS.id = id; IS.off = false; IS.auto = false; IS.on = true; changed();
   return id;
 };
 IS.renameMix = name => { name = String(name).trim().slice(0, 60); if (isMix() && name) { IS.mixes[IS.id].name = name; changed(); } };
@@ -321,7 +346,7 @@ const PROGRAM_OF = {
 IS.programOf = d => typeof d.gm === 'number' ? d.gm : d.kind === 'builtin' ? PROGRAM_OF[d.preset] ?? null : d.kind === 'synth' ? PROGRAM_OF[d.name] ?? null : null;
 // Which built-in sound a track started from, so switching back to the built-in set restores exactly that one.
 const origin = d => d.from || (d.assetId ? null : d.kind === 'builtin' && RW.BUILTIN_PRESETS[d.name] ? ['builtin', d.name] : d.kind === 'synth' && RW.SYNTH_PRESETS[d.name] ? ['synth', d.name] : d.kind === 'drums' && RW.DRUM_KITS[d.name] ? ['drums', d.name] : null);
-IS.applyToSong = async () => {
+IS.applyToSong = async quiet => {
   await IS.ready();
   const plan = []; let kept = 0;
   for (const t of RW.project.tracks) {
@@ -344,7 +369,7 @@ IS.applyToSong = async () => {
   }
   if (plan.length) RW.commit(() => { for (const [t, nd] of plan) { if (t.name === t.instrument.name && !/^drums?$/i.test(t.name)) t.name = nd.name; t.instrument = nd; } });
   const own = kept ? ` ${kept} track${kept > 1 ? 's' : ''} with your own sounds stayed as ${kept > 1 ? 'they were' : 'it was'}.` : '';
-  RW.toast(plan.length ? `Switched ${plan.length} track${plan.length > 1 ? 's' : ''} to ${IS.id ? '“' + IS.name() + '”' : 'the built-in sounds'}.${own} Undo brings the old sounds back.` : 'Nothing to switch in this song.' + own);
+  if (!quiet) RW.toast(plan.length ? `Switched ${plan.length} track${plan.length > 1 ? 's' : ''} to ${IS.id ? '“' + IS.name() + '”' : 'the built-in sounds'}.${own} Undo brings the old sounds back.` : 'Nothing to switch in this song.' + own);
   return plan.length;
 };
 
