@@ -1,8 +1,8 @@
 {
   "id": "/one/",
-  "name": "one: documents, spreadsheets, slides, notes and whiteboards",
+  "name": "one: documents, spreadsheets, slides, notes, whiteboards and songs",
   "short_name": "one",
-  "description": "oneWord, oneSheet, oneSlide, oneIdea, oneSite, oneDraw, onePDF and oneLang in one app. Works offline; saving to your oeper.dev account is optional.",
+  "description": "oneWord, oneSheet, oneSlide, oneIdea, oneSite, oneDraw, oneBand, onePDF and oneLang in one app. Works offline; saving to your oeper.dev account is optional.",
   "start_url": "/one/?source=app",
   "scope": "/one/",
   "display": "standalone",
@@ -20,7 +20,8 @@
     { "name": "New document", "short_name": "Document", "url": "/one/#word", "icons": [{ "src": "/one/icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "New spreadsheet", "short_name": "Spreadsheet", "url": "/one/#sheet", "icons": [{ "src": "/one/icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "New presentation", "short_name": "Presentation", "url": "/one/#slide", "icons": [{ "src": "/one/icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "New whiteboard", "short_name": "Whiteboard", "url": "/one/#draw", "icons": [{ "src": "/one/icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "New whiteboard", "short_name": "Whiteboard", "url": "/one/#draw", "icons": [{ "src": "/one/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "New song", "short_name": "Song", "url": "/one/#band", "icons": [{ "src": "/one/icons/icon-192.png", "sizes": "192x192" }] }
   ],
   "file_handlers": [
     {
@@ -33,6 +34,7 @@
         "text/markdown": [".md", ".markdown"],
         "text/plain": [".txt"],
         "text/csv": [".csv", ".tsv"],
+        "audio/midi": [".mid", ".midi"],
         "application/json": [".oneword", ".onesheet", ".oneslide", ".oneidea", ".onesite", ".onedraw"]
       }
     }

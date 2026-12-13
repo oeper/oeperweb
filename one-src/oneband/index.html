@@ -1,0 +1,50 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>oneBand</title>
+<meta name="claude:search" content="oneBand: browser music studio (DAW) with multitrack timeline, piano roll, drum step sequencer, SoundFont and SFZ instruments, effects, mixing, BandLab import, song search and WAV/MIDI export">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400..700&family=Roboto+Flex:opsz,wght@8..144,300..800&family=Roboto+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="shared/m3.css?v=1">
+<link rel="stylesheet" href="src/app.css?v=1">
+
+<div id="app" class="app"><div class="boot">Loading oneBand…</div></div>
+<!-- files handed over by one's home screen (Import, drag and drop, "Open with") -->
+<input type="file" id="openInput" multiple hidden>
+
+<script src="shared/core.js?v=1"></script>
+<script src="src/util.js?v=1"></script>
+<script src="src/store.js?v=1"></script>
+<script src="src/sf2.js?v=1"></script>
+<script src="src/sfz.js?v=1"></script>
+<script src="src/dsp.js?v=1"></script>
+<script src="src/instruments.js?v=1"></script>
+<script src="src/iset.js?v=1"></script>
+<script src="src/effects.js?v=1"></script>
+<script src="src/engine.js?v=1"></script>
+<script src="src/timeline.js?v=1"></script>
+<script src="src/editor.js?v=1"></script>
+<script src="src/panels.js?v=1"></script>
+<script src="src/app.js?v=1"></script>
+<script src="src/collect.js?v=1"></script>
+<script src="src/bandlab.js?v=1"></script>
+<script src="src/songs.js?v=1"></script>
+<script src="src/onehost.js?v=1"></script>
+<script>
+(async () => {
+  // files can be handed over while the studio is still starting: keep them until it is ready
+  const input = document.getElementById('openInput'), waiting = [];
+  let ready = false;
+  const take = files => {
+    const songs = files.filter(f => /\.(mid|midi)$/i.test(f.name)), rest = files.filter(f => !songs.includes(f));
+    if (songs.length) RW.find.takeFiles(songs);
+    if (rest.length) RW.ui.importFiles(rest, { beat: RW.state.playhead });
+  };
+  input.addEventListener('change', () => { const fs = [...input.files]; input.value = ''; if (ready) take(fs); else waiting.push(...fs); });
+  await RW.ui.boot();
+  RW.host.start();
+  ready = true;
+  if (waiting.length) take(waiting.splice(0));
+})().catch(e => { console.error(e); document.getElementById('app').innerHTML = '<div class="boot">oneBand could not start: ' + String(e && e.message || e).replace(/</g, '&lt;') + '</div>'; });
+</script>

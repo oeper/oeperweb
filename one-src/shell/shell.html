@@ -117,19 +117,19 @@ main{max-width:1120px;margin:0 auto;padding:12px 20px 60px}
   </header>
   <main>
     <div class="hero">
-      <div><h1 id="greet">Hello</h1><p>Documents, spreadsheets, slides, notes and PDFs. Everything stays in this browser.</p></div>
+      <div><h1 id="greet">Hello</h1><p>Documents, spreadsheets, slides, notes, PDFs and songs. Everything stays in this browser.</p></div>
       <label class="home-search"><span class="ms" aria-hidden="true">search</span><input id="q" placeholder="Search all your files" aria-label="Search all your files"></label>
     </div>
     <section class="apps" id="apps" aria-label="Apps"></section>
     <div class="files-head"><h2>Your files</h2><button class="btn filled" id="newBtn" type="button" aria-haspopup="menu" title="Start a new file"><span class="ms" aria-hidden="true">add</span>New</button><button class="btn tonal" id="sortBtn" type="button" title="Sort files"><span class="ms" aria-hidden="true">sort</span><span>Last modified</span></button><button class="btn tonal" id="importBtn" type="button" title="Open files from this device (or drop them anywhere on this page)"><span class="ms" aria-hidden="true">upload_file</span>Import</button></div>
-    <input type="file" id="importInput" multiple hidden accept=".docx,.html,.htm,.md,.markdown,.txt,.oneword,.xlsx,.xls,.xlsm,.ods,.csv,.tsv,.onesheet,.pptx,.oneslide,.oneidea,.pdf,.onesite,.onedraw,.json">
+    <input type="file" id="importInput" multiple hidden accept=".docx,.html,.htm,.md,.markdown,.txt,.oneword,.xlsx,.xls,.xlsm,.ods,.csv,.tsv,.onesheet,.pptx,.oneslide,.oneidea,.pdf,.onesite,.onedraw,.json,.mid,.midi,.sf2,.sf3,.sfz,.wav,.mp3,.m4a,.aac,.flac,.ogg,.aif,.aiff,.zip">
     <div class="chips" id="chips"></div>
     <div class="files" id="files"></div>
     <p class="note"><span class="ms" aria-hidden="true">lock</span><span>Files are kept in this browser’s storage for this page’s address, so they stay private to this device. Use each app’s File › Export to keep a copy elsewhere.</span></p>
   </main>
 </div>
 <div class="frames" id="frames" hidden></div>
-<div class="dropzone" id="dropzone" hidden><div><span class="ms" aria-hidden="true">upload_file</span><b>Drop to open</b><small>Word, Excel, PowerPoint, PDF, text, Markdown, CSV and one files</small></div></div>
+<div class="dropzone" id="dropzone" hidden><div><span class="ms" aria-hidden="true">upload_file</span><b>Drop to open</b><small>Word, Excel, PowerPoint, PDF, text, Markdown, CSV, audio, MIDI and one files</small></div></div>
 
 <script>window.ONE_SHELL = true;</script>
 <script>/*CORE_JS*/</script>
@@ -140,15 +140,15 @@ const APP_SRC = /*APP_SRC*/;
 const { $, el, esc, icon, store } = { $:s => document.querySelector(s), el:ONE.el, esc:ONE.esc, icon:ONE.icon, store:ONE.store };
 ONE.boot('one', 'home');
 const APPS = ONE.APPS, byId = Object.fromEntries(APPS.map(a => [a.id, a]));
-const LIBS = { word:['ow-lib', 'description'], sheet:['os-lib', 'table_chart'], slide:['op-lib', 'slideshow'], idea:['oi-lib', 'book_2'], site:['ob-lib', 'web'], draw:['od-lib', 'draw'] };
-const NEW_LABEL = { word:'Blank document', sheet:'Blank workbook', slide:'New presentation', idea:'New notebook', site:'New website', draw:'New whiteboard', pdf:'Open a PDF', lang:'Open oneLang' };
+const LIBS = { word:['ow-lib', 'description'], sheet:['os-lib', 'table_chart'], slide:['op-lib', 'slideshow'], idea:['oi-lib', 'book_2'], site:['ob-lib', 'web'], draw:['od-lib', 'draw'], band:['om-lib', 'graphic_eq'] };
+const NEW_LABEL = { word:'Blank document', sheet:'Blank workbook', slide:'New presentation', idea:'New notebook', site:'New website', draw:'New whiteboard', band:'New song', pdf:'Open a PDF', lang:'Open oneLang' };
 const logo = a => a.icon ? icon(a.icon) : esc(a.letter);
 let filter = 'all', files = [], sortBy = store.get('one-home-sort', 'recent');
 const starred = store.get('one-starred', {}), starKey = f => f.app + ':' + f.id;
 const SORTS = { recent:'Last modified', name:'Name', app:'App' };
 
 /* ---------- files from every app ---------- */
-const meta = (id, m) => id === 'word' ? `${(m.words || 0).toLocaleString()} words` : id === 'sheet' ? `${m.sheets || 1} sheet${m.sheets > 1 ? 's' : ''}` : id === 'slide' ? `${m.slides || 0} slide${m.slides === 1 ? '' : 's'}` : id === 'idea' ? `${m.sections || 0} sections · ${m.pages || 0} pages` : id === 'site' ? `${m.pages || 1} page${m.pages > 1 ? 's' : ''}` : id === 'draw' ? `${m.pages || 1} page${m.pages > 1 ? 's' : ''}` : '';
+const meta = (id, m) => id === 'band' ? `${m.tracks || 0} track${m.tracks === 1 ? '' : 's'}` : id === 'word' ? `${(m.words || 0).toLocaleString()} words` : id === 'sheet' ? `${m.sheets || 1} sheet${m.sheets > 1 ? 's' : ''}` : id === 'slide' ? `${m.slides || 0} slide${m.slides === 1 ? '' : 's'}` : id === 'idea' ? `${m.sections || 0} sections · ${m.pages || 0} pages` : id === 'site' ? `${m.pages || 1} page${m.pages > 1 ? 's' : ''}` : id === 'draw' ? `${m.pages || 1} page${m.pages > 1 ? 's' : ''}` : '';
 function pdfFiles(){
   return new Promise(ok => { try {
     const r = indexedDB.open('PdfToolsViewerDB'); r.onerror = () => ok([]);
@@ -204,7 +204,7 @@ function renderFiles(){
   if (!list.length) box.append(el('div', { class:'empty', text:q ? 'No files match that search.' : filter === 'star' ? 'Nothing starred yet. Tap the star on a file to keep it here.' : files.length ? 'Nothing here yet.' : 'No files yet. Start one from an app above.' }));
   list.slice(0, 300).forEach((f, i) => { const a = byId[f.app];
     const collab = window.ONE_CLOUD && window.ONE_CLOUD.isCollab(f.app, f.id);
-    box.append(el('button', { class:'file', style:{ '--c':a.color, animationDelay:Math.min(i, 20) * 20 + 'ms' }, onclick:() => openApp(f.app, { type:'open', id:f.id }) }, el('span', { class:'fi', html:logo(a) }), el('span', { class:'grow', html:`<b>${esc(f.title)}</b><small>${esc(a.name)}${f.meta ? ' · ' + esc(f.meta) : ''}${collab ? '<span class="ms synced collab" title="Shared — edits sync between collaborators">group</span>' : ''}${window.ONE_CLOUD && window.ONE_CLOUD.enabled() && window.ONE_CLOUD.isSynced(f.app, f.id) ? '<span class="ms synced" title="Saved to your oeper.dev account">cloud_done</span>' : ''}</small>` }), f.app !== 'pdf' ? collabBtn(() => ({ app:f.app, id:f.id, title:f.title }), `Collaborate on ${f.title}`) : null, shareBtn(() => ({ kind:'file', app:f.app, id:f.id, title:f.title }), `Share ${f.title}`), starBtn(f), el('time', { text:when(f.updated) }))); });
+    box.append(el('button', { class:'file', style:{ '--c':a.color, animationDelay:Math.min(i, 20) * 20 + 'ms' }, onclick:() => openApp(f.app, { type:'open', id:f.id }) }, el('span', { class:'fi', html:logo(a) }), el('span', { class:'grow', html:`<b>${esc(f.title)}</b><small>${esc(a.name)}${f.meta ? ' · ' + esc(f.meta) : ''}${collab ? '<span class="ms synced collab" title="Shared — edits sync between collaborators">group</span>' : ''}${window.ONE_CLOUD && window.ONE_CLOUD.enabled() && window.ONE_CLOUD.isSynced(f.app, f.id) ? '<span class="ms synced" title="Saved to your oeper.dev account">cloud_done</span>' : ''}</small>` }), f.app !== 'pdf' && f.app !== 'band' ? collabBtn(() => ({ app:f.app, id:f.id, title:f.title }), `Collaborate on ${f.title}`) : null, f.app !== 'band' ? shareBtn(() => ({ kind:'file', app:f.app, id:f.id, title:f.title }), `Share ${f.title}`) : null, starBtn(f), el('time', { text:when(f.updated) }))); });
 }
 $('#q').addEventListener('input', renderFiles);
 $('#sortBtn').onclick = e => ONE.menuAt(e.currentTarget, Object.entries(SORTS).map(([k, t]) => ({ label:t, checked:sortBy === k, on:() => { sortBy = k; store.set('one-home-sort', k); renderFiles(); } })));
@@ -248,11 +248,12 @@ function openApp(id, action, fromHistory){
   if (!f) {
     if (action && action.type === 'open') { store.set('one-open', { app:id, id:action.id, t:Date.now() }); action = null; }
     const load = el('div', { class:'loading', style:{ '--c':a.color }, html:`<span class="al">${logo(a)}</span>` });
-    f = frames[id] = el('iframe', { title:a.name, allow:'microphone; clipboard-read; clipboard-write; fullscreen', allowfullscreen:true });
+    f = frames[id] = el('iframe', { title:a.name, allow:'microphone; midi; autoplay; clipboard-read; clipboard-write; fullscreen', allowfullscreen:true });
     f.addEventListener('load', () => setTimeout(() => { load.classList.add('gone'); setTimeout(() => load.remove(), 300); }, 150));
     $('#frames').append(load, f); f.srcdoc = APP_SRC[id];
   }
   if (action) { if (ready[id]) send(id, action); else (queue[id] = queue[id] || []).push(action); }
+  if (current !== id) hideApp(current);
   Object.entries(frames).forEach(([k, x]) => { x.hidden = k !== id; });
   if (current !== id) { f.classList.remove('enter'); void f.offsetWidth; f.classList.add('enter'); }
   current = id; $('#frames').hidden = false; $('#home').hidden = true; document.title = a.name + ' · one';
@@ -260,7 +261,10 @@ function openApp(id, action, fromHistory){
   setTimeout(() => { try { f.contentWindow.focus(); } catch {} }, 60);
 }
 const send = (id, action) => setTimeout(() => frames[id] && frames[id].contentWindow.postMessage(Object.assign({ one:true, to:id }, action), '*'), action.type === 'new' ? 200 : 0);
+// tell the app being left, so one that is making sound can stop it
+const hideApp = id => { if (id && frames[id]) frames[id].contentWindow.postMessage({ one:true, to:id, type:'hidden' }, '*'); };
 function showHome(fromHistory){
+  hideApp(current);
   current = null; $('#frames').hidden = true; $('#home').hidden = false; document.title = 'one'; loadFiles();
   if (!fromHistory) try { history.pushState({ app:null }, '', location.pathname + location.search); } catch {}
 }
@@ -275,7 +279,7 @@ addEventListener('popstate', e => { const id = e.state && e.state.app; if (id &&
 let lt; addEventListener('storage', () => { if (!$('#home').hidden) { clearTimeout(lt); lt = setTimeout(loadFiles, 300); } });
 ONE.mountAvatar(document.getElementById('avatarSlot'));
 /* ---------- Import: pick or drop files, each goes to the app that opens it ---------- */
-const APP_FOR_EXT = { docx:'word', html:'word', htm:'word', md:'word', markdown:'word', txt:'word', oneword:'word', xlsx:'sheet', xls:'sheet', xlsm:'sheet', ods:'sheet', csv:'sheet', tsv:'sheet', onesheet:'sheet', pptx:'slide', oneslide:'slide', oneidea:'idea', pdf:'pdf', onesite:'site', onedraw:'draw' };
+const APP_FOR_EXT = { docx:'word', html:'word', htm:'word', md:'word', markdown:'word', txt:'word', oneword:'word', xlsx:'sheet', xls:'sheet', xlsm:'sheet', ods:'sheet', csv:'sheet', tsv:'sheet', onesheet:'sheet', pptx:'slide', oneslide:'slide', oneidea:'idea', pdf:'pdf', onesite:'site', onedraw:'draw', mid:'band', midi:'band', sf2:'band', sf3:'band', sfz:'band', wav:'band', mp3:'band', m4a:'band', aac:'band', flac:'band', ogg:'band', aif:'band', aiff:'band', zip:'band' };
 async function appForFile(f) {
   const ext = (f.name.split('.').pop() || '').toLowerCase();
   if (ext !== 'json') return APP_FOR_EXT[ext] || null;
@@ -287,7 +291,7 @@ async function importFiles(list) {
   const files = [...list]; if (!files.length) return;
   const groups = {}, skipped = [];
   for (const f of files) { const app = await appForFile(f); if (app) (groups[app] = groups[app] || []).push(f); else skipped.push(f.name); }
-  const skipMsg = skipped.length ? `Can’t open ${skipped.length === 1 ? skipped[0] : skipped.length + ' files'} here. Try Word, Excel, PowerPoint, PDF, text, Markdown or CSV.` : '';
+  const skipMsg = skipped.length ? `Can’t open ${skipped.length === 1 ? skipped[0] : skipped.length + ' files'} here. Try Word, Excel, PowerPoint, PDF, text, Markdown, CSV, audio or MIDI.` : '';
   const apps = Object.keys(groups); if (!apps.length) { if (skipMsg) ONE.toast(skipMsg); return; }
   for (const app of apps) {
     openApp(app); await waitReady(app);

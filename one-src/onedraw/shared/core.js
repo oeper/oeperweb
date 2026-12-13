@@ -288,7 +288,8 @@ ONE.seedMenu = anchor => {
   const cur = getComputedStyle(document.documentElement).getPropertyValue('--seed').trim().toLowerCase();
   ONE.SEEDS.forEach(([n, c]) => g.append(ONE.el('button', { class:'seed' + (cur === c ? ' on' : ''), title:n, 'aria-label':n, style:{ '--c':c }, html:'<i></i><i></i><i></i>', onclick:() => { ONE.setSeed(c); pop.close(); } })));
   d.append(g);
-  if (window.ONE_SITE_THEMES || (window.parent !== window && window.parent.ONE_SITE_THEMES)) {
+  // inside a preview's cross-origin frame, reading the parent throws: that counts as "no site themes"
+  if ((() => { try { return !!(window.ONE_SITE_THEMES || (window.parent !== window && window.parent.ONE_SITE_THEMES)); } catch { return false; } })()) {
     const m = ONE.check('Match the oeper.dev theme', localStorage.getItem('one-site-look') !== '0');
     m.input.onchange = () => { try { if (m.input.checked) localStorage.removeItem('one-site-look'); else localStorage.setItem('one-site-look', '0'); } catch {} ONE.applySiteLook(); try { if (window.parent !== window) window.parent.ONE_SITE_LOOK_CHANGED(); else window.ONE_SITE_LOOK_CHANGED(); } catch {} };
     d.append(m.wrap);
@@ -555,6 +556,7 @@ ONE.APPS = [
   { id:'idea', name:'oneIdea', letter:'I', color:'#7719aa', what:'Notebooks' },
   { id:'site', name:'oneSite', icon:'web', color:'#00838f', what:'Websites' },
   { id:'draw', name:'oneDraw', icon:'draw', color:'#e8710a', what:'Whiteboards' },
+  { id:'band', name:'oneBand', icon:'graphic_eq', color:'#c2185b', what:'Songs' },
   { id:'pdf', name:'onePDF', icon:'picture_as_pdf', color:'#c5221f', what:'PDFs' },
   { id:'lang', name:'oneLang', icon:'translate', color:'#1a73e8', what:'Translation' }
 ];

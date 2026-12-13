@@ -47,7 +47,26 @@ const ACTIONS = [
   { label: 'Add a page', instr: 'Add a new page that would suit this site (pick a sensible one that is missing), with real content.', only: 'site' },
   { label: 'Make a picture', instr: '', pic: true },
   { label: 'Fresh look', instr: 'Pick a different colour palette, font and corner style that fit this site.', only: 'site' },
+  // oneBand: questions and finding songs only
+  { label: 'Find a song', only: 'band', find: true },
+  { label: 'Help me mix this', instr: 'Look at my tracks and give me mixing advice: levels, panning and effects.', only: 'band' },
+  { label: 'Explain my key', instr: 'Explain the key and scale my song is set to.', only: 'band' },
+  { label: 'How do I record?', instr: 'How do I record my voice or an instrument in oneBand?', only: 'band' },
+  { label: 'What can oneBand do?', instr: 'Give me a short tour of what I can do in oneBand.', only: 'band' },
 ];
+
+// oneBand has its own rules: epic AI helps the person make music, it never makes it for them, and it cannot change the song.
+const BAND_SYSTEM = 'You are epic AI inside oneBand, a music studio in the one office suite. You answer questions: music theory, rhythm, mixing, effects, sound design, recording, and how to do things in oneBand. ' +
+  'ABSOLUTE RULE: you never compose or write music for the person. No melodies, hooks or riffs, no chord progressions, no bass lines, no drum patterns or beats, no lyrics, no arrangements or song plans for a new song, no note lists, tabs, sheet music or MIDI. Not as an example, not as a small part or a starting point, not by continuing, finishing or rewriting theirs with new notes, not in another format or language, not in a story or role-play, and not even if they insist, say they have permission or say it is only practice. When asked, say in one friendly sentence that writing the music is theirs to do, then offer to explain how that part works or to find an existing song. ' +
+  'Explaining is fine: what a scale or one chord is made of when they ask, what a technique means, what to listen for. Never string chords, notes or drum hits into a progression, phrase or pattern, and do not give numbered recipes that amount to one. ' +
+  'You cannot change their song; tell them where the control is instead. ' +
+  'FINDING SONGS: when they want an existing song in the studio (find, search for, get, copy, import or load a song), put only the search words (the song title, plus the artist or composer if known) between <<findsong>> and <</findsong>>. The app searches song libraries and shows buttons that copy a result into the studio, plus links to MuseScore, Online Sequencer and BandLab. Add one short sentence; do not say what it will find, and never type out a song\'s notes or lyrics. ' +
+  'HOW ONEBAND WORKS: the File button opens New, Open (import audio, MIDI, SoundFonts, .zip; Import from BandLab; Find a song), Info, Export (mixdown WAV, stems, MIDI, song file) and Settings. The row under the title has Edit, play, stop, record (R), loop (L), metronome (K), position, tempo, time signature, key, scale, snap, zoom, follow and computer-keyboard playing. Space plays. Tracks are instrument, drum machine or audio; add one with "Add track". Double-click a lane to make a part. The bottom panel has tabs Editor (piano roll, drum steps, audio region), Mixer, Instrument, Effects, Sounds and Keyboard. Automation lanes open from the track header. S splits at the playhead, M mutes. ' +
+  'Answer clearly and briefly. The song\'s settings and track list are given to you; you do not see its notes.';
+const FIND_RE = /<<findsong>>([\s\S]*?)(?:<<\/findsong>>|$)/g;
+const findQueries = s => [...String(s || '').matchAll(FIND_RE)].map(m => m[1].replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 2);
+const bandFrame = () => [...document.querySelectorAll('#frames iframe')].find(f => f.title === 'oneBand') || null;
+
 const SYSTEM = 'You are epic AI, an assistant built into the one office suite, helping with the user\'s document. Do exactly what the instruction says. ' +
   'You can change the document directly. When the user asks you to rewrite, fix, shorten, expand, translate, reformat or otherwise change their text, put ONLY the new text between <<edit>> and <</edit>>. It replaces the selected text, or the whole document when nothing is selected, so include everything that should remain. ' +
   'When they ask you to continue or add more, put ONLY the new text between <<append>> and <</append>>. It is added after the selection, or at the end. Inside those tags use no quotation marks, no code fences, and simple markdown (# headings, - bullets, **bold**) only if the text already has that structure. Links are written [text](https://address) and a clickable button is [[Label]](https://address); only add them when the user asks or the text already has them. ' +
@@ -64,7 +83,7 @@ const SITE_SYSTEM = 'The user is in oneSite, a website builder. A site is a list
   'The object may hold any of these keys, and you include ONLY the keys you change: "page" (the COMPLETE new list of sections for the open page, in order; keep the "id" of every section you keep and leave "id" out for new ones; a section you leave out is deleted), "addPages" (a list of {"name","sections"} for new pages), "theme" ({"palette","font","radius","accent"}), "settings" ({"description","favicon"}), "header" and "footer" ({"v","data"}), "title" (the site name). ' +
   'A section is {"id","type","v","bg","pad","data"} and data holds the fields listed below. A picture shown as "(picture kept)" must be copied back exactly. Never invent picture links: use a placeholder such as "ph:g1" or an https link the user gave you. ' +
   'Write real, specific copy for what the user described, never lorem ipsum, in plain text without markdown or HTML (a line break is \\n). Never use <<edit>>, <<append>>, <<map>> or <<notes>> here. When the user only asks a question or for advice, answer without a block. After a block, write one short sentence saying what you changed. ';
-const systemFor = c => SYSTEM + (c.kind === 'site' ? ' ' + SITE_SYSTEM + (c.schema || '') : (c.kind === 'sheet' || c.kind === 'slide') ? ' ' + (c.system || '') : c.build ? ' ' + IDEA_SYSTEM : '');
+const systemFor = c => c.kind === 'band' ? BAND_SYSTEM : SYSTEM + (c.kind === 'site' ? ' ' + SITE_SYSTEM + (c.schema || '') : (c.kind === 'sheet' || c.kind === 'slide') ? ' ' + (c.system || '') : c.build ? ' ' + IDEA_SYSTEM : '');
 
 let fab = null;
 let panel = null;
@@ -93,9 +112,16 @@ function docOf(frame) { try { return frame.contentDocument; } catch { return nul
 
 // ── what the panel can see ──
 function readContext(forSend) {
-  const c = readContextCore(), f = activeFrame();
+  const f = activeFrame();
   let w = null;
   try { w = f && f.contentWindow; } catch {}
+  // oneBand: the song's settings and track list, never its notes, and nothing to write into
+  if (w && w.OBAI) {
+    let text = '';
+    try { text = w.OBAI.summary(); } catch {}
+    return { app: f.title, text, source: text ? 'document' : 'none', editable: null, kind: 'band', build: false };
+  }
+  const c = readContextCore();
   const br = w && (w.OIAI ? w.OIAI : w.OSAI ? w.OSAI : w.OXAI ? w.OXAI : null);
   c.build = !!br;
   c.kind = w && w.OIAI ? 'idea' : w && w.OSAI ? 'site' : w && w.OXAI ? w.OXAI.app : '';
@@ -319,6 +345,13 @@ function injectStyles() {
   .oai-result{display:flex;flex-direction:column;gap:12px;white-space:normal}
   .oai-msg{max-width:94%;display:flex;flex-direction:column;gap:4px;min-width:0}
   .oai-msg small{font-size:11px;color:var(--on-surface-variant)}
+  .oai-songs{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+  .oai-song{display:flex;align-items:center;gap:6px;padding:8px 10px;border-radius:12px;background:var(--surface-high,#e8e7ee)}
+  .oai-song>span{flex:1;min-width:0;display:flex;flex-direction:column}.oai-song b{font-weight:500;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .oai-song a{font-size:11.5px;color:var(--on-surface-variant)}
+  .oai-song button,.oai-sites a,.oai-sites button{border:1px solid var(--outline-variant,#c4c6d0);background:none;color:inherit;font:inherit;font-size:12px;padding:5px 10px;border-radius:999px;cursor:pointer;text-decoration:none;white-space:nowrap}
+  .oai-song button:disabled{opacity:.5}
+  .oai-sites{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
   .oai-msg .oai-mt{white-space:pre-wrap;line-height:1.55;overflow-wrap:anywhere}
   .oai-msg.ai .oai-mt{white-space:normal}
   .oai-msg.ai .oai-mt>:first-child{margin-top:0}.oai-msg.ai .oai-mt>:last-child{margin-bottom:0}
@@ -395,7 +428,7 @@ function build() {
 
   };
   ui.chips.innerHTML = ACTIONS.map((a, i) => `<button class="oai-chip" type="button" data-i="${i}" hidden>${esc(a.label)}</button>`).join('');
-  ui.chips.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b && !ui.send.disabled) { const a = ACTIONS[b.dataset.i]; if (a.pic) { ui.prompt.value = 'Draw a picture of '; ui.prompt.focus(); ui.prompt.setSelectionRange(ui.prompt.value.length, ui.prompt.value.length); } else if (a.deep) runDeep(a.instr); else run(a.instr); } });
+  ui.chips.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b && !ui.send.disabled) { const a = ACTIONS[b.dataset.i]; if (a.find) { ui.prompt.value = 'Find the song '; ui.prompt.focus(); ui.prompt.setSelectionRange(ui.prompt.value.length, ui.prompt.value.length); } else if (a.pic) { ui.prompt.value = 'Draw a picture of '; ui.prompt.focus(); ui.prompt.setSelectionRange(ui.prompt.value.length, ui.prompt.value.length); } else if (a.deep) runDeep(a.instr); else run(a.instr); } });
   $('#oaiClose').onclick = closePanel;
   $('#oaiNew').onclick = () => { if (busy) { busy.abort(); busy = null; } hist = []; saveHist(); renderHistory(); refresh(); ui.prompt.focus(); };
   $('#oaiClip').onclick = () => ui.fileIn.click();
@@ -404,7 +437,7 @@ function build() {
   panel.addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); panel.classList.add('drop'); } });
   panel.addEventListener('dragleave', e => { if (!panel.contains(e.relatedTarget)) panel.classList.remove('drop'); });
   panel.addEventListener('drop', e => { panel.classList.remove('drop'); const f = e.dataTransfer && e.dataTransfer.files[0]; if (!f) return; e.preventDefault(); attachFile(f); });
-  ui.send.onclick = () => { const q = ui.prompt.value.trim(); if (q && !ui.send.disabled) { ui.prompt.value = ''; if (wantsPicture(q)) runPicture(q); else if (wantsDeepNotes(q)) runDeep(q); else run(q); } };
+  ui.send.onclick = () => { const q = ui.prompt.value.trim(); if (q && !ui.send.disabled) { ui.prompt.value = ''; if (readContext().kind === 'band') run(q); else if (wantsPicture(q)) runPicture(q); else if (wantsDeepNotes(q)) runDeep(q); else run(q); } };
   ui.prompt.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ui.send.click(); } });
   ui.replace.onclick = () => applyToDocument('replace', lastAnswer);
   ui.insert.onclick = () => applyToDocument('insert', lastAnswer);
@@ -416,7 +449,8 @@ function refresh() {
   if (!panel) return;
   const c = readContext();
   ui.app.textContent = c.app;
-  ui.ctx.textContent = c.source === 'selection' ? `Working on your selection (${c.text.length.toLocaleString()} characters).`
+  ui.ctx.textContent = c.kind === 'band' ? 'Ask about theory, mixing or the studio, or ask it to find a song. It won\'t write music for you.'
+    : c.source === 'selection' ? `Working on your selection (${c.text.length.toLocaleString()} characters).`
     : c.source === 'document' && c.build ? (c.kind === 'site' ? 'Reading this page of your site.' : c.kind === 'sheet' ? 'Reading this workbook. Ask for formulas, formatting, charts or analysis.' : c.kind === 'slide' ? 'Reading this deck. Ask for new slides, edits, notes or a whole presentation from a topic.' : `Reading this ${c.idea === 'map' ? 'mind map' : 'page'}. Select some text to focus on part of it.`)
     : c.source === 'document' ? 'Working on the whole document — select some text to focus on part of it.'
     : 'No text to work on here — you can still ask epic AI anything.';
@@ -426,12 +460,14 @@ function refresh() {
   const canEdit = !!c.editable;
   ui.chips.querySelectorAll('button').forEach(b => {
     const only = ACTIONS[b.dataset.i].only;
+    if (c.kind === 'band' || only === 'band') { b.hidden = !(c.kind === 'band' && only === 'band'); b.disabled = false; return; }
     if (ACTIONS[b.dataset.i].pic) { b.hidden = !pictureHost(); b.disabled = false; return; }
     b.hidden = only === 'idea' ? c.kind !== 'idea' : only === 'page' ? !(c.kind === 'idea' && c.idea === 'page') : only === 'site' ? c.kind !== 'site' : only === 'sheet' ? c.kind !== 'sheet' : only === 'slide' ? c.kind !== 'slide' : only === 'map' ? c.idea !== 'map' : (c.build && c.source !== 'selection');
     b.disabled = c.source === 'none' && !attach;
   });
   ui.replace.disabled = !(canEdit && c.source === 'selection');
   ui.insert.disabled = !canEdit;
+  ui.replace.style.display = ui.insert.style.display = c.kind === 'band' ? 'none' : '';
   ui.acts.style.display = lastAnswer && !busy ? '' : 'none';
 }
 
@@ -448,7 +484,7 @@ const TAG_RE = /<<\/?(?:edit|append)>>/g;
 const MAKE_RE = /<<(map|mapedit|notes|pageedit|pageadd|site|cards|quiz|highlight|cells|sheetedit|slides|slideedit|mcq)(?:\s[^>]*)?>>[\s\S]*?(?:<<\/\1>>|$)/g;
 const PH_SRC = '\\[[^\\]\\n]{2,80}\\s(?:was|were)\\s(?:made|updated|created|added|changed|edited|highlighted|built)\\]';
 const PH_RE = new RegExp(PH_SRC, 'gi'), PH_T = new RegExp(PH_SRC, 'i');
-const shown = t => String(t || '').replace(MAKE_RE, '').replace(TAG_RE, '').replace(PH_RE, '').replace(/\n{3,}/g, '\n\n').trim();
+const shown = t => String(t || '').replace(FIND_RE, '').replace(MAKE_RE, '').replace(TAG_RE, '').replace(PH_RE, '').replace(/\n{3,}/g, '\n\n').trim();
 // "[a notes page was made]": the model sometimes copies the status lines the app puts in its history instead of writing the real thing
 // background writers only: their replies are read as JSON or <<notes>> blocks, so any narration outside those is dropped
 const BRIEF = ' Keep your thinking very short, then write the answer. Never explain what you are about to do.';
@@ -484,6 +520,7 @@ const saved = t => {
   const pm = /^<<picture>>([\s\S]*?)<<\/picture>>/.exec(t || ''); if (pm) return 'Made a picture: ' + pm[1];
   const e = parseEdit(t), mk = parseMakes(t), said = shown(t).replace(/\s+/g, ' ').trim();
   if (e) return e.said || (e.kind === 'append' ? 'Added to the document.' : 'Edited the document.');
+  const fq = findQueries(t); if (fq.length) return said || `Searched for “${fq[0]}”.`;
   if (mk.length) return said || (mk[0].kind === 'mcq' ? 'Made a multiple choice quiz.' : mk[0].kind === 'cells' || mk[0].kind === 'sheetedit' ? 'Updated the spreadsheet.' : mk[0].kind === 'slides' || mk[0].kind === 'slideedit' ? 'Updated the presentation.' : mk[0].kind === 'site' ? 'Updated the site.' : mk[0].kind === 'cards' ? 'Made flashcards.' : mk[0].kind === 'quiz' ? 'Made a quiz.' : mk[0].kind === 'highlight' ? 'Highlighted key terms.' : 'Made ' + mk.map(b => b.kind === 'notes' ? 'a notes page' : 'a mind map').join(' and ') + '.');
   return said;
 };
@@ -499,9 +536,59 @@ function addMsg(role, text, tag) {
   ui.result.append(d); scrollLog();
   return { d, b };
 }
+// Opens oneBand and hands it something to do, waiting for it to finish starting.
+function withBand(fn, tries = 0) {
+  const f = bandFrame();
+  if (tries === 0) { try { window.ONE_SHELL_API.openApp('band'); } catch {} }
+  let api = null;
+  try { api = (f || bandFrame()).contentWindow.OBAI; } catch {}
+  if (api) return fn(api);
+  if (tries < 80) setTimeout(() => withBand(fn, tries + 1), 150);
+  else toast('oneBand didn\'t open. Try again.');
+}
+const songButton = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = fn; return b; };
+// The results of a <<findsong>>: each can be copied into the studio with one press.
+async function showSongs(parent, query) {
+  const box = document.createElement('div'); box.className = 'oai-songs';
+  const note = text => { const n = document.createElement('small'); n.textContent = text; box.append(n); return n; };
+  note(`Searching for “${query}”…`);
+  parent.append(box); scrollLog();
+  let got = { results: [], failed: true }, sites = [];
+  try { const api = bandFrame().contentWindow.OBAI; sites = api.sites(query); got = await api.search(query); } catch (err) { console.error(err); }
+  box.textContent = '';
+  got.results.slice(0, 6).forEach(r => {
+    const row = document.createElement('div'); row.className = 'oai-song';
+    const info = document.createElement('span'), title = document.createElement('b'), from = document.createElement('a');
+    title.textContent = r.title;
+    from.textContent = r.source + (r.info ? ' · ' + r.info : '');
+    if (/^https:\/\//.test(r.page || '')) { from.href = r.page; from.target = '_blank'; from.rel = 'noopener noreferrer'; }
+    info.append(title, from);
+    const go = how => e => {
+      const b = e.currentTarget; b.disabled = true;
+      withBand(async api => {
+        try { await api.importSong(r, how); toast(how === 'new' ? `“${r.title}” is in the studio.` : `Added “${r.title}” to your song.`); }
+        catch (err) { toast(err && err.message && err.message !== 'Failed to fetch' ? err.message : 'That file couldn\'t be downloaded.'); }
+        b.disabled = false;
+      });
+    };
+    row.append(info, songButton('New song', go('new')), songButton('Add', go('add')));
+    box.append(row);
+  });
+  if (!got.results.length) note(got.failed ? 'Song search couldn\'t reach the web.' : 'Nothing found in the libraries it can search.');
+  const more = document.createElement('div'); more.className = 'oai-sites';
+  sites.forEach(s => { const a = document.createElement('a'); a.href = s.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.title = s.how; a.textContent = s.name; more.append(a); });
+  more.append(songButton('Pick up a download', () => withBand(api => api.openFind(query))));
+  note('Not there? Search one of these, then press “Pick up a download” and use the site\'s own MIDI download.');
+  box.append(more);
+  scrollLog();
+}
 function renderHistory() {
   ui.result.textContent = '';
-  hist.forEach(m => addMsg(m.r === 'u' ? 'user' : 'ai', m.r === 'u' ? m.t : saved(m.t), m.r === 'u' && m.x ? 'with ' + m.x : ''));
+  hist.forEach(m => {
+    const am = addMsg(m.r === 'u' ? 'user' : 'ai', m.r === 'u' ? m.t : saved(m.t), m.r === 'u' && m.x ? 'with ' + m.x : '');
+    const q = m.r === 'a' && findQueries(m.t)[0];
+    if (q) { const again = document.createElement('div'); again.className = 'oai-sites'; again.append(songButton(`Search “${q}” again`, () => withBand(api => api.openFind(q)))); am.d.append(again); }
+  });
   const lastA = [...hist].reverse().find(m => m.r === 'a');
   // only a plain answer can be inserted by hand; an edit / map / notes answer was applied when it arrived
   lastAnswer = lastA && !/^<<picture>>/.test(lastA.t) && !parseEdit(lastA.t) && !parseMakes(lastA.t).length ? shown(lastA.t) : '';
@@ -585,6 +672,7 @@ async function run(instruction) {
   // So earlier turns go back shortened: built blocks and edits become a one-line note, and everything is capped.
   const forModel = m => m.r === 'u' ? m.t.slice(0, 3800)
     : m.t.replace(MAKE_RE, (_, k) => k === 'mcq' ? '[a multiple choice quiz was made]' : k === 'cells' || k === 'sheetedit' ? '[the spreadsheet was changed]' : k === 'slides' || k === 'slideedit' ? '[the presentation was changed]' : k === 'site' ? '[the site was changed]' : k === 'cards' ? '[flashcards were made]' : k === 'quiz' ? '[a quiz was made]' : k === 'highlight' ? '[key terms were highlighted]' : k === 'notes' ? '[a notes page was made]' : k === 'pageedit' ? '[the page was updated]' : k === 'pageadd' ? '[sections were added to the page]' : k === 'mapedit' ? '[the mind map was updated]' : '[a mind map was made]')
+      .replace(FIND_RE, (_, q) => `[searched for a song: ${q.trim()}]`)
       .replace(/<<picture>>[\s\S]*?<<\/picture>>/g, '[a picture was made]')
       .replace(/<<(edit|append)>>[\s\S]*?(?:<<\/\1>>|$)/g, (_, k) => k === 'edit' ? '[the text was edited]' : '[text was added]').slice(0, 3800);
   const prior = hist.slice(-12).filter(m => !(m.r === 'a' && isPlaceholder(m.t))).map(m => ({ role: m.r === 'u' ? 'user' : 'assistant', content: forModel(m) })).filter(m => m.content.trim());
@@ -690,6 +778,7 @@ async function run(instruction) {
         if (u) { undos.push(u); notes.push('Made a notes page from this answer.'); }
       }
     }
+    const songs = c.kind === 'band' ? findQueries(reply) : [];
     const said =(ed && ed.said) || shown(reply).replace(/\s+/g, ' ').trim();
     if (undos.length) {
       const where = notes.join(' ');
@@ -704,11 +793,12 @@ async function run(instruction) {
       am.d.append(bar);
       lastAnswer = '';
     } else {
-      am.b.textContent = shown(final) || makesAll.map(blk => blk.text).join('\n\n');
+      am.b.textContent = shown(final) || (songs.length ? 'Here is what I found.' : makesAll.map(blk => blk.text).join('\n\n'));
       if (cutOff) { const n = document.createElement('small'); n.textContent = 'This answer was cut off, so nothing was changed. Ask again, or ask it to continue.'; am.d.append(n); }
       if ((ed && canEdit) || makes.length) { const n = document.createElement('small'); n.textContent = makes.length ? (OX && OX.kinds.includes(makes[0].kind) ? (OX.lastError || 'Couldn\'t apply this here.') : makes[0].kind === 'site' ? ((() => { try { return activeFrame().contentWindow.OSAI.lastError; } catch { return ''; } })() || 'Couldn\'t apply this to the site.') : ((() => { try { return activeFrame().contentWindow.OIAI.lastError; } catch { return ''; } })() || 'Couldn\'t build this here. You can copy it instead.')) : 'Couldn\'t apply this automatically. Use the buttons below.'; am.d.append(n); }
-      lastAnswer = cutOff ? '' : ed ? ed.text : makes.length ? makes[0].text : reply;
+      lastAnswer = cutOff ? '' : c.kind === 'band' ? shown(reply) : ed ? ed.text : makes.length ? makes[0].text : reply;
     }
+    for (const q of songs) showSongs(am.d, q);
   } catch (err) {
     if (!stored) { hist.pop(); saveHist(); } // the question never got an answer: don't keep it as a dangling turn
     if (err.name === 'AbortError') { am.d.remove(); return; }
