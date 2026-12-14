@@ -32,6 +32,8 @@ namespace MultiScrcpy
         [DllImport("kernel32.dll")] public static extern bool GenerateConsoleCtrlEvent(uint what, uint group);
         [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
 
+        [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+
         public static IntPtr FindWindow(int processId, string title)
         {
             var found = IntPtr.Zero;
@@ -39,7 +41,7 @@ namespace MultiScrcpy
             {
                 uint owner;
                 GetWindowThreadProcessId(window, out owner);
-                if (owner != processId) return true;
+                if (owner != processId || !IsWindowVisible(window)) return true;
                 var text = new StringBuilder(300);
                 GetWindowText(window, text, 300);
                 if (text.ToString() != title) return true;
@@ -80,7 +82,7 @@ namespace MultiScrcpy
 
         public void Fit()
         {
-            if (Child == IntPtr.Zero) return;
+            if (Child == IntPtr.Zero || Width < 2 || Height < 2) return;
             Win32.Rect r;
             if (Win32.GetClientRect(Child, out r) && (r.Right != Width || r.Bottom != Height))
                 Win32.MoveWindow(Child, 0, 0, Width, Height, true);
@@ -101,6 +103,7 @@ namespace MultiScrcpy
         public Process Process;
         public DateTime Started = DateTime.Now;
         public bool Stopped;
+        public int Attempt;
         public readonly Queue<string> Log = new Queue<string>();
 
         public Tile(string serial, string name, Action select, Action close)
@@ -135,6 +138,7 @@ namespace MultiScrcpy
         // puts the scrcpy window inside this tile; false = not yet, try again
         public bool Adopt(IntPtr window)
         {
+            if (Host.Width < 2 || Host.Height < 2) return false;
             Win32.SetParent(window, Host.Handle);
             if (Win32.GetAncestor(window, 1) != Host.Handle) return false;
             Win32.SetWindowLong(window, -16, 0x40000000 | 0x10000000 | 0x04000000);   // child, visible, clip siblings
@@ -668,12 +672,17 @@ namespace MultiScrcpy
             foreach (var serial in chosen) Start(serial);
         }
 
-        void Start(string serial)
+        // scrcpy can crash (divide by zero) when its window is moved into ours: try again, then give it a window of its own
+        const int CrashCode = unchecked((int)0xC0000094);
+        const int OwnWindow = 2;
+
+        void Start(string serial, int attempt = 0)
         {
             if (Core.Scrcpy == null || !Ready(serial)) return;
             var device = devices.Find(d => d.Serial == serial);
-            var args = new StringBuilder("-s " + Core.Quote(serial) + " --window-title " + Core.Quote("multiscrcpy:" + serial)
-                + " --window-borderless --window-x=-32000 --window-y=-32000 --port=" + Core.FreePort());
+            var args = new StringBuilder("-s " + Core.Quote(serial) + " --port=" + Core.FreePort() + " --window-title "
+                + Core.Quote(attempt == OwnWindow ? Core.NameOf(device) : "multiscrcpy:" + serial));
+            if (attempt != OwnWindow) args.Append(" --window-borderless --window-x=-32000 --window-y=-32000");
             if (screenOff.Checked) args.Append(" --turn-screen-off");
             if (awake.Checked) args.Append(" --stay-awake");
             if (mute.Checked) args.Append(" --no-audio");
@@ -701,6 +710,8 @@ namespace MultiScrcpy
                 catch (InvalidOperationException) { }
             };
             tile.Process = process;
+            tile.Attempt = attempt;
+            if (attempt == OwnWindow) tile.Host.Controls[0].Text = "This screen is open in its own window.";
             try
             {
                 process.Start();
@@ -738,6 +749,7 @@ namespace MultiScrcpy
             foreach (var tile in tiles.Values)
             {
                 if (tile.Host.Child != IntPtr.Zero) { tile.Host.Fit(); continue; }
+                if (tile.Attempt == OwnWindow) continue;
                 try
                 {
                     if (tile.Process.HasExited) continue;
@@ -762,6 +774,11 @@ namespace MultiScrcpy
             tile.Dispose();
             Arrange();
             Render(lastProblem);
+            if (code == CrashCode && !tile.Stopped && tile.Attempt < OwnWindow)
+            {
+                Start(tile.Serial, tile.Attempt + 1);
+                return;
+            }
             // 2 = the device was unplugged while viewing, which needs no message
             bool unplugged = code == 2 && (DateTime.Now - tile.Started).TotalSeconds > 5;
             if (code != 0 && !tile.Stopped && !unplugged)
