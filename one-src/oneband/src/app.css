@@ -494,6 +494,9 @@ a.linkish { display: inline; }
 .fs-form .field { flex: 1; min-width: 0; height: 40px; border-radius: 999px; padding: 0 16px; }
 .fs-list { display: flex; flex-direction: column; gap: 6px; }
 .fs-loose { align-self: flex-start; }
+.fs-row .ib-play { width: 32px; height: 32px; background: var(--panel-3); }
+.fs-row .ib-play:hover { color: var(--fg); }
+.fs-row .ib-play.on { background: var(--accent); color: var(--accent-ink); }
 .fs-row { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 14px; background: var(--surface-low); }
 .fs-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .fs-info b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }

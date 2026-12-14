@@ -77,13 +77,30 @@ F.search = async q => {
 
 const isEmpty = () => !RW.project.tracks.some(t => t.regions.length);
 
-// Copy one result into the studio. how: 'new' = its own song, 'add' = new tracks in the open song.
-F.import = async (r, how = 'new') => {
-  const res = await get(r.url);
-  const buf = await res.arrayBuffer();
+// The bytes of a result, kept for a while so hearing it and then importing it downloads it once.
+const files = new Map();
+const download = async r => {
+  let buf = files.get(r.url);
+  if (buf) return buf;
+  buf = await (await get(r.url)).arrayBuffer();
   if (buf.byteLength > MAX_BYTES) throw new Error('That file is too big to import.');
   const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
   if (String.fromCharCode(...head) !== 'MThd') throw new Error('That download isn’t a MIDI file.');
+  files.set(r.url, buf);
+  if (files.size > 8) files.delete(files.keys().next().value);
+  return buf;
+};
+const offline = e => e.message === 'Failed to fetch' || e.name === 'AbortError' ? 'That file couldn’t be downloaded here.' : e.message;
+
+// Hear the start of a result before taking it. done() runs when it stops, for whatever reason.
+F.preview = (r, done) => RW.auditionSong(async () => {
+  try { return RW.DSP.readMidi(await download(r)); } catch (e) { throw new Error(offline(e)); }
+}, done);
+
+// Copy one result into the studio. how: 'new' = its own song, 'add' = new tracks in the open song.
+F.import = async (r, how = 'new') => {
+  const buf = await download(r);
+  RW.auditionStop();
   const file = new File([buf], r.title.replace(/[\\/:*?"<>|]+/g, ' ') + '.mid', { type: 'audio/midi' });
   if (how === 'add') await ui.importMidi(file); else await ui.songFromMidi(file);
 };
@@ -106,11 +123,11 @@ const row = (r, done) => {
     const b = h('button', { class: 'btn small' + (primary ? ' primary' : ''), type: 'button', onclick: async () => {
       b.disabled = true; b.textContent = 'Importing…';
       try { await F.import(r, how); done(); RW.toast(how === 'new' ? `“${r.title}” is in the studio` : `Added “${r.title}” to this song`); }
-      catch (e) { b.disabled = false; b.textContent = label; RW.toast(e.message === 'Failed to fetch' ? 'That file couldn’t be downloaded here.' : e.message, 'err'); }
+      catch (e) { b.disabled = false; b.textContent = label; RW.toast(offline(e), 'err'); }
     } }, label);
     return b;
   };
-  return h('div', { class: 'fs-row' },
+  return h('div', { class: 'fs-row' }, RW.previewButton(r.title, null, end => F.preview(r, end)),
     h('div', { class: 'fs-info' }, h('b', null, r.title),
       h('small', null, h('a', { href: r.page, target: '_blank', rel: 'noopener noreferrer' }, r.source), r.info ? ' · ' + r.info : '')),
     go('New song', 'new', true), go('Add', 'add'));
@@ -124,6 +141,7 @@ F.open = (first = '') => {
   const search = async () => {
     const q = input.value.trim(); if (!q) { input.focus(); return; }
     const mine = ++run;
+    RW.auditionStop();
     list.replaceChildren(h('p', { class: 'muted-p' }, 'Searching…'));
     more.hidden = false;
     more.replaceChildren(h('b', null, 'Not there? Look on'), h('div', { class: 'fs-sites' }, ...F.sites(q).map(s => h('a', { class: 'btn small', href: s.url, target: '_blank', rel: 'noopener noreferrer', title: s.how }, s.name))),
@@ -145,7 +163,7 @@ F.open = (first = '') => {
   const watch = RW.watchPanel({ match: /\.(mid|midi|mp3|wav|m4a|ogg|flac)$/i, onFiles: fs => { F.takeFiles(fs); } });
   const body = h('div', { class: 'fs' }, form, list, more, watch,
     h('p', { class: 'muted-p' }, 'These are files people shared online. Songs belong to their writers: use them to practise and learn unless the licence says otherwise.'));
-  const d = RW.dialog({ title: 'Find a song', wide: true, body, onClose: () => watch.stop(), actions: [{ label: 'Close' }] });
+  const d = RW.dialog({ title: 'Find a song', wide: true, body, onClose: () => { watch.stop(); RW.auditionStop(); }, actions: [{ label: 'Close' }] });
   setTimeout(() => input.focus(), 30);
   if (first) search();
   return d;

@@ -398,12 +398,56 @@ RW.audition = async (def, done) => {
   }
   me.timer = setTimeout(() => me.stop(), 2600);
 };
+// A short stretch of a whole MIDI file (as read by DSP.readMidi), with the sounds an import would give it. Shares the one
+// preview slot with RW.audition, so starting either stops the other. load() gives the file, and the slot is held (and can be
+// stopped) while it does. Notes are handed over a little ahead of time.
+RW.auditionSong = async (load, done, seconds = 20) => {
+  const ctx = RW.audioCtx(); ctx.resume();
+  if (aud) aud.stop();
+  const bus = ctx.createDynamicsCompressor(), g = ctx.createGain(); g.gain.value = 0.6; bus.connect(g); g.connect(ctx.destination);
+  const parts = [];
+  const me = { stop() { if (me.over) return; me.over = true; if (aud === me) aud = null; clearInterval(me.timer); for (const p of parts) { p.inst.allOff(); p.inst.dispose(); } setTimeout(() => { try { g.disconnect(); bus.disconnect(); } catch { /* */ } }, 400); done && done(); } };
+  aud = me;
+  try {
+    const data = await load();
+    await IS.ready();
+    if (aud !== me) return;
+    let first = Infinity; for (const t of data.tracks) for (const n of t.notes) if (n.t < first) first = n.t;
+    const spb = 60 / (data.bpm || 120), events = [];
+    for (const t of data.tracks) {
+      const notes = t.notes.filter(n => (n.t - first) * spb < seconds);
+      if (!notes.length) continue;
+      const def = t.channel === 9 ? IS.drumDef(t.notes, t.program) || RW.ui.drumDefFor(t.notes)
+        : IS.defFor({ program: t.program, bank: t.bank, hasProgram: t.hasProgram, name: (t.name || '').trim() });
+      const inst = RW.createInstrument(ctx, def, bus);
+      inst.setTempo(data.bpm || 120);
+      parts.push({ inst });
+      for (const n of notes) { const at = (n.t - first) * spb; events.push({ at, off: Math.min(seconds, at + n.d * spb), inst, p: n.p, v: n.v ?? 0.8 }); }
+    }
+    await Promise.all(parts.map(p => p.inst.ready));
+    if (aud !== me) return;
+    if (!events.length) throw new Error('That MIDI file has no notes');
+    events.sort((a, b) => a.at - b.at);
+    const start = ctx.currentTime + 0.08, end = events.reduce((m, e) => Math.max(m, e.off), 0);
+    let next = 0, offs = [];
+    const tick = () => {
+      const until = ctx.currentTime - start + 0.3;
+      while (next < events.length && events[next].at < until) { const e = events[next++]; offs.push({ e, tok: e.inst.noteOn(start + e.at, e.p, e.v) }); }
+      offs = offs.filter(o => { if (o.e.off >= until) return true; o.e.inst.noteOff(start + o.e.off, o.tok); return false; });
+      for (const p of parts) p.inst.commit(ctx.currentTime);
+      if (ctx.currentTime - start > end + 0.8) me.stop();
+    };
+    me.timer = setInterval(tick, 90); tick();
+  } catch (e) { if (aud !== me) return; me.stop(); RW.toast(e.message, 'err'); }
+};
 // ▶ beside a sound: hear it without putting it on the track. Press again to stop.
-RW.previewButton = (name, sound) => {
+// `sound` gives back an instrument to try; `play(done)` plays something else and calls done when it ends.
+RW.previewButton = (name, sound, play) => {
   const b = h('button', { class: 'ib-play', type: 'button', title: 'Preview', 'aria-label': 'Preview ' + name, 'aria-pressed': 'false' }, RW.ic('play'));
   const set = on => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.replaceChildren(RW.ic(on ? 'stop' : 'play')); };
   b.onclick = () => {
     if (b.classList.contains('on')) { RW.auditionStop(); return; }
+    if (play) { RW.auditionStop(); set(true); play(() => set(false)); return; }
     const def = sound();
     if (!def) { RW.toast('That sound can’t be played', 'err'); return; }
     RW.auditionStop();
