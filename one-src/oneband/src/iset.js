@@ -385,7 +385,10 @@ RW.audition = async (def, done) => {
   try { await inst.ready; } catch (e) { me.stop(); RW.toast(e.message, 'err'); return; }
   if (aud !== me) return;
   const t = ctx.currentTime + 0.03;
-  if (def.kind === 'drums') [36, 42, 38, 42].forEach((p, i) => inst.noteOn(t + i * 0.16, p, 0.85));
+  if (def.kind === 'drums') { // kick, hat, snare, hat; a kit without those plays the pads it has
+    const have = (def.pads || []).map(p => p.pitch), usual = [36, 42, 38, 42].filter(p => !have.length || have.includes(p));
+    (usual.length ? usual : have.slice(0, 4)).forEach((p, i) => inst.noteOn(t + i * 0.16, p, 0.85));
+  }
   else if (def.mono || /bass|808|\bsub\b/i.test(def.name || '')) { // one note at a time, low for basses
     const root = /bass|808|\bsub\b/i.test(def.name || '') ? 36 : 60;
     [0, 7, 12, 7].forEach((step, i) => inst.noteOff(t + i * 0.32 + 0.3, inst.noteOn(t + i * 0.32, root + step, 0.8)));

@@ -91,6 +91,15 @@ const instSelect = (value, onchange) => {
   return s;
 };
 
+// The instrument a dropdown value stands for, given the part that will play it (used for importing and for ▶).
+const soundDef = (value, midi) => {
+  const cat = value.slice(0, value.indexOf(':')), nm = value.slice(value.indexOf(':') + 1);
+  if (cat === 'drums') return (nm === 'set' && RW.iset.drumDef(midi.notes, midi.program)) || RW.ui.drumDefFor(midi.notes, nm === 'set' ? 'Studio Kit' : nm);
+  const pre = cat === 'set' && RW.iset.find(nm);
+  if (pre) return RW.iset.presetDef(pre, midi.hasProgram ? midi.program : undefined);
+  return RW.makeDef(cat === 'set' ? 'builtin' : cat, cat === 'set' ? 'Grand Piano' : nm);
+};
+
 /* ---------- reading files ---------- */
 // Expand .zip files (BandLab's Library "Download Stems" and other bundles) into their entries.
 const expand = async files => {
@@ -186,7 +195,8 @@ BL.open = (initialFiles) => {
           : [{ label: 'Editable notes', value: 'track' }, { label: 'Editable notes, muted', value: 'muted' }, { label: 'Leave out', value: 'skip' }];
         const opts = h('div', { class: 'bl-opts' },
           h('label', null, 'Use as', RW.select(roles, it.role, v => { it.role = v; it.roleTouched = true; it.hint = ''; renderList(); analyse(); }, { 'aria-label': 'Use ' + it.name + ' as' })),
-          it.kind === 'midi' ? h('label', null, 'Sound', instSelect(it.inst, v => { it.inst = v; it.instTouched = true; analyse(); })) : null,
+          it.kind === 'midi' ? h('span', { class: 'bl-sound' }, h('label', null, 'Sound', instSelect(it.inst, v => { RW.auditionStop(); it.inst = v; it.instTouched = true; analyse(); })),
+            RW.previewButton(it.name, () => soundDef(it.inst, it.midi))) : null,
           h('label', null, 'Starts at bar', h('input', { class: 'num bl-bar', type: 'number', min: 1, step: 1, value: it.startBar, 'aria-label': 'Start bar for ' + it.name, onchange: e => { it.startBar = Math.max(1, Math.round(+e.target.value || 1)); } })));
         kids.push(opts);
         if (it.hint) kids.push(h('div', { class: 'bl-hint' }, it.hint));
@@ -312,10 +322,8 @@ BL.open = (initialFiles) => {
           tr.volume = 1; // stems already carry BandLab's mix levels
           if (it.role === 'ref') tr.mute = true;
         } else {
-          const [cat, nm] = [it.inst.slice(0, it.inst.indexOf(':')), it.inst.slice(it.inst.indexOf(':') + 1)];
-          const pre = cat === 'set' && RW.iset.find(nm);
-          const def = cat === 'drums' ? (nm === 'set' && RW.iset.drumDef(it.midi.notes, it.midi.program)) || ui.drumDefFor(it.midi.notes, nm === 'set' ? 'Studio Kit' : nm) : pre ? RW.iset.presetDef(pre, it.midi.hasProgram ? it.midi.program : undefined) : RW.makeDef(cat === 'set' ? 'builtin' : cat, cat === 'set' ? 'Grand Piano' : nm);
-          tr = RW.newTrack(cat === 'drums' ? 'drums' : 'inst', def, it.name);
+          const def = soundDef(it.inst, it.midi);
+          tr = RW.newTrack(it.inst.startsWith('drums:') ? 'drums' : 'inst', def, it.name);
           const end = Math.max(...it.midi.notes.map(n => n.t + n.d));
           const len = Math.max(bpb, Math.ceil(end / bpb - 1e-6) * bpb);
           tr.regions.push({ id: RW.uid('r_'), name: it.name, start, length: len, clipLen: len, notes: it.midi.notes.map(n => ({ ...n })) });
@@ -346,7 +354,7 @@ BL.open = (initialFiles) => {
     } finally { box.remove(); }
   };
 
-  const d = RW.dialog({ title: 'Import a song from BandLab', wide: true, body, onClose: () => watch.stop(), actions: [{ label: 'Cancel' }, { label: 'Import', primary: true, action: run }] });
+  const d = RW.dialog({ title: 'Import a song from BandLab', wide: true, body, onClose: () => { watch.stop(); RW.auditionStop(); }, actions: [{ label: 'Cancel' }, { label: 'Import', primary: true, action: run }] });
   // the whole dialog accepts dropped files
   const back = d.el.parentElement;
   back.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
