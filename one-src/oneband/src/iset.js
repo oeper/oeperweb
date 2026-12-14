@@ -375,18 +375,39 @@ IS.applyToSong = async quiet => {
 
 /* ---------- hearing a sound without a track ---------- */
 let aud = null;
-RW.audition = async def => {
+RW.auditionStop = () => { if (aud) aud.stop(); };
+RW.audition = async (def, done) => {
   const ctx = RW.audioCtx(); ctx.resume();
   if (aud) aud.stop();
   const g = ctx.createGain(); g.gain.value = 0.8; g.connect(ctx.destination);
-  const inst = RW.createInstrument(ctx, def, g), me = { stop() { if (aud === me) aud = null; clearTimeout(me.timer); inst.allOff(); inst.dispose(); setTimeout(() => { try { g.disconnect(); } catch { /* */ } }, 400); } };
+  const inst = RW.createInstrument(ctx, def, g), me = { stop() { if (me.over) return; me.over = true; if (aud === me) aud = null; clearTimeout(me.timer); inst.allOff(); inst.dispose(); setTimeout(() => { try { g.disconnect(); } catch { /* */ } }, 400); done && done(); } };
   aud = me;
-  await inst.ready;
+  try { await inst.ready; } catch (e) { me.stop(); RW.toast(e.message, 'err'); return; }
   if (aud !== me) return;
   const t = ctx.currentTime + 0.03;
   if (def.kind === 'drums') [36, 42, 38, 42].forEach((p, i) => inst.noteOn(t + i * 0.16, p, 0.85));
-  else [60, 64, 67].map((p, i) => inst.noteOff(t + 0.9, inst.noteOn(t + i * 0.11, p, 0.75)));
+  else if (def.mono || /bass|808|\bsub\b/i.test(def.name || '')) { // one note at a time, low for basses
+    const root = /bass|808|\bsub\b/i.test(def.name || '') ? 36 : 60;
+    [0, 7, 12, 7].forEach((step, i) => inst.noteOff(t + i * 0.32 + 0.3, inst.noteOn(t + i * 0.32, root + step, 0.8)));
+  } else {
+    const hold = (def.amp && def.amp.a > 0.25) ? 1.8 : 0.9; // slow pads need longer to be heard
+    [60, 64, 67].map((p, i) => inst.noteOff(t + hold, inst.noteOn(t + i * 0.11, p, 0.75)));
+  }
   me.timer = setTimeout(() => me.stop(), 2600);
+};
+// ▶ beside a sound: hear it without putting it on the track. Press again to stop.
+RW.previewButton = (name, sound) => {
+  const b = h('button', { class: 'ib-play', type: 'button', title: 'Preview', 'aria-label': 'Preview ' + name, 'aria-pressed': 'false' }, RW.ic('play'));
+  const set = on => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.replaceChildren(RW.ic(on ? 'stop' : 'play')); };
+  b.onclick = () => {
+    if (b.classList.contains('on')) { RW.auditionStop(); return; }
+    const def = sound();
+    if (!def) { RW.toast('That sound can’t be played', 'err'); return; }
+    RW.auditionStop();
+    set(true);
+    RW.audition(def, () => set(false));
+  };
+  return b;
 };
 
 /* ---------- interface ---------- */
@@ -464,8 +485,9 @@ IS.section = (tr, item) => {
   const list = h('div', { class: 'ib-set' });
   const on = p => d.assetId === p.asset && (d.bank ?? 0) === p.bank && (d.program ?? 0) === p.program;
   const notes = () => tr.regions.flatMap(r => r.notes || []);
-  const inst = (p, sub) => item(p.name, d.kind === 'sf2' && on(p), () => RW.instPanel.setDef(tr, IS.presetDef(p, infos.get(p.asset).gm && p.program < 128 ? p.program : undefined)), sub);
-  const kit = (k, sub) => item(k.preset ? k.preset.name : 'Drum kit', d.kind === 'drums' && (k.preset ? on(k.preset) : d.assetId === k.I.assetId), () => { const nd = kitDef(k, notes()); if (nd) RW.instPanel.setDef(tr, nd); else RW.toast('That kit has no sounds', 'err'); }, sub);
+  const defOfP = p => IS.presetDef(p, infos.get(p.asset).gm && p.program < 128 ? p.program : undefined);
+  const inst = (p, sub) => item(p.name, d.kind === 'sf2' && on(p), () => RW.instPanel.setDef(tr, defOfP(p)), sub, () => defOfP(p));
+  const kit = (k, sub) => item(k.preset ? k.preset.name : 'Drum kit', d.kind === 'drums' && (k.preset ? on(k.preset) : d.assetId === k.I.assetId), () => { const nd = kitDef(k, notes()); if (nd) RW.instPanel.setDef(tr, nd); else RW.toast('That kit has no sounds', 'err'); }, sub, () => kitDef(k, notes()));
   const fill = () => {
     const q = IS.q.trim().toLowerCase(), hit = p => !q || p.name.toLowerCase().includes(q), rows = [];
     if (mix && !q) {

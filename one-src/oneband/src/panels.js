@@ -160,17 +160,21 @@ I.setDef = (tr, def) => {
 };
 I.browser = tr => {
   const d = tr.instrument;
-  const item = (label, active, onclick, sub) => h('button', { class: 'ib-item' + (active ? ' on' : ''), type: 'button', onclick }, h('span', null, label), sub ? h('small', null, sub) : null);
+  // sound: makes the instrument to preview (rows that open a list have none)
+  const item = (label, active, onclick, sub, sound) => {
+    const b = h('button', { class: 'ib-item' + (active ? ' on' : ''), type: 'button', onclick }, h('span', null, label), sub ? h('small', null, sub) : null);
+    return sound ? h('div', { class: 'ib-row' }, b, RW.previewButton(label, sound)) : b;
+  };
   const sec = (title, ...kids) => h('div', { class: 'ib-sec' }, h('div', { class: 'ib-head' }, title), ...kids);
   const sfs = RW.assets.list('sf2');
   return h('div', { class: 'inst-browser' },
     RW.iset.section(tr, item),
-    sec('Synths', ...Object.keys(RW.SYNTH_PRESETS).map(n => item(n, d.kind === 'synth' && d.name === n, () => I.setDef(tr, RW.makeDef('synth', n))))),
-    sec('Sampled', ...Object.keys(RW.BUILTIN_PRESETS).map(n => item(n, d.kind === 'builtin' && d.name === n, () => I.setDef(tr, RW.makeDef('builtin', n))))),
-    sec('Drum kits', ...Object.keys(RW.DRUM_KITS).map(n => item(n, d.kind === 'drums' && d.name === n, () => I.setDef(tr, RW.makeDef('drums', n))))),
+    sec('Synths', ...Object.keys(RW.SYNTH_PRESETS).map(n => item(n, d.kind === 'synth' && d.name === n, () => I.setDef(tr, RW.makeDef('synth', n)), null, () => RW.makeDef('synth', n)))),
+    sec('Sampled', ...Object.keys(RW.BUILTIN_PRESETS).map(n => item(n, d.kind === 'builtin' && d.name === n, () => I.setDef(tr, RW.makeDef('builtin', n)), null, () => RW.makeDef('builtin', n)))),
+    sec('Drum kits', ...Object.keys(RW.DRUM_KITS).map(n => item(n, d.kind === 'drums' && d.name === n, () => I.setDef(tr, RW.makeDef('drums', n)), null, () => RW.makeDef('drums', n)))),
     sec('SoundFonts', ...sfs.map(m => item(m.name.replace(/\.sf[23]$/i, ''), d.kind === 'sf2' && d.assetId === m.id, () => RW.ui.sf2PresetDialog(m.id, tr), RW.fmtSize(m.size))),
       h('button', { class: 'btn small ib-add', type: 'button', onclick: () => RW.ui.loadSF2(tr) }, RW.ic('upload'), 'Load .sf2 / .sf3 SoundFont')),
-    sec('Your instruments', ...RW.library.items.map(it => item(it.name, false, () => I.setDef(tr, RW.normalizeDef(RW.clone(it.def))), it.def.kind))),
+    sec('Your instruments', ...RW.library.items.map(it => item(it.name, false, () => I.setDef(tr, RW.normalizeDef(RW.clone(it.def))), it.def.kind, () => RW.normalizeDef(RW.clone(it.def))))),
     sec('Build your own',
       h('button', { class: 'btn small ib-add', type: 'button', title: 'A folder or .zip with an .sfz file and its samples', onclick: () => RW.SFZ.dialog(tr) }, RW.ic('folder'), 'SFZ instrument'),
       h('button', { class: 'btn small ib-add', type: 'button', onclick: () => RW.ui.buildSamplerFromFiles(tr) }, RW.ic('upload'), 'Sampler from audio files'),

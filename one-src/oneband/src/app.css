@@ -283,6 +283,12 @@ kbd { font: 600 11px var(--font-mono); padding: 2px 6px; border-radius: 5px; bor
 .ib-set { display: flex; flex-direction: column; gap: 1px; max-height: 232px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .ib-set .ib-item { flex: none; }
 .ib-set .ib-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ib-row { display: flex; align-items: center; gap: 2px; flex: none; min-width: 0; }
+.ib-row .ib-item { flex: 1; min-width: 0; }
+.ib-play { flex: none; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
+.ib-play .ic { width: 14px; height: 14px; }
+.ib-play:hover { background: var(--panel-3); color: var(--fg); }
+.ib-play.on { background: var(--accent); color: var(--accent-ink); }
 .ib-sub { font-size: 11px; font-weight: 700; color: var(--faint); padding: 6px 8px 2px; }
 .ib-btns { display: flex; gap: 6px; }
 .ib-btns .btn { flex: 1; justify-content: center; }
