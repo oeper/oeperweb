@@ -40,7 +40,6 @@ PAGES = {
     'dbhosting': dict(name='discord bot hosting', icon='smart_toy', desc='host a Discord bot or build one without code.', keywords=['discord bot', 'bot hosting', 'bot maker', 'host a bot', 'dbhosting']),
     'chess': dict(name='chess', icon='chess', desc='play chess.', keywords=['chess game', 'play chess', 'checkmate']),
     'composer': dict(name='music composer', icon='piano', desc='a melody grid: place notes, add a harmony echo, play.', keywords=['melody', 'music maker', 'piano', 'compose']),
-    'qrmaker': dict(name='QR maker', icon='qr_code_2', desc='make QR codes for free, no sign-up.', keywords=['qr code', 'qr generator', 'qrcode']),
     'pdfcombiner': dict(name='PDF combiner', icon='merge', desc='merge several PDFs into one.', keywords=['merge pdf', 'combine pdf', 'join pdf']),
     'pdfsplitbysize': dict(name='PDF splitter', icon='call_split', desc='split a big PDF into smaller files by size.', keywords=['split pdf', 'pdf splitter', 'cut pdf']),
     'downloads': dict(name='downloads', icon='download', desc='files and software to download.', keywords=['download', 'software', 'assets', 'pock']),
@@ -58,7 +57,7 @@ PAGES = {
 
 # Extra entries that are not pages of their own (shortcuts into the One suite, epic AI downloads, ...)
 EXTRA = [
-    dict(name='one (office suite)', url='/one', icon='apps', desc='oneWord, oneSheet, oneSlide, oneIdea, oneDraw, oneBand, onePDF, oneLang and oneSite in one place.', keywords=['office', 'oneword', 'onesheet', 'oneslide', 'oneidea', 'onepdf', 'onedraw', 'onesite', 'oneband', 'music', 'daw', 'songs', 'bandlab', 'midi', 'word', 'excel', 'powerpoint', 'docs', 'documents', 'spreadsheet', 'slides', 'presentation', 'whiteboard', 'pdf editor', 'edit pdf', 'translate'], quick=9),
+    dict(name='one (office suite)', url='/one', icon='apps', desc='oneWord, oneSheet, oneSlide, oneIdea, oneDraw, oneBand, onePDF, oneLang, oneQR and oneSite in one place.', keywords=['office', 'oneword', 'onesheet', 'oneslide', 'oneidea', 'onepdf', 'onedraw', 'onesite', 'oneband', 'music', 'daw', 'songs', 'bandlab', 'midi', 'word', 'excel', 'powerpoint', 'docs', 'documents', 'spreadsheet', 'slides', 'presentation', 'whiteboard', 'pdf editor', 'edit pdf', 'translate'], quick=9),
     dict(name='oneLang (translator)', url='/one#open=lang', icon='translate', desc='translate text, documents, PDFs, images and websites in 130 languages.', keywords=['translate', 'translator', 'google translate', 'languages']),
     dict(name='epic AI for Android', url='/tools', icon='android', desc='the epic AI app: voice, phone control, photos, documents.', keywords=['epic ai apk', 'android app', 'epic ai android']),
     dict(name='epic AI browser extension', url='/docs', icon='extension', desc='epic AI in your browser: ask about a page or let it do tasks for you.', keywords=['browser extension', 'chrome extension', 'mcp', 'browser control']),

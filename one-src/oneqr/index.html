@@ -1,0 +1,80 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>oneQR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400..700&family=Roboto+Flex:opsz,wght@8..144,300..800&display=swap">
+<link rel="stylesheet" href="shared/m3.css?v=5">
+<link rel="stylesheet" href="qr.css?v=3">
+
+<div class="app" id="app">
+  <header class="titlebar">
+    <div class="logo" aria-hidden="true"><span class="ms">qr_code_2</span></div>
+    <span class="appname">oneQR</span>
+    <div class="docname">
+      <input id="docTitle" aria-label="Code name" value="Untitled code" autocomplete="off">
+      <span class="savestate" id="saveState">Saved</span>
+    </div>
+    <button class="tb-btn" data-act="new" title="New code (Ctrl+Alt+N)"><span class="ms" aria-hidden="true">add</span></button>
+    <button class="tb-btn" data-act="scan" title="Read a code from a picture"><span class="ms" aria-hidden="true">qr_code_scanner</span></button>
+    <button class="tb-btn" data-act="apps" title="Apps and Home"><span class="ms" aria-hidden="true">apps</span></button>
+    <button class="tb-btn" data-act="seed" title="App color"><span class="ms" aria-hidden="true">palette</span></button>
+  </header>
+
+  <nav class="tabs" id="tabs" role="tablist" aria-label="What the code holds"></nav>
+
+  <div class="work" id="work">
+    <section class="qpanel form" aria-label="Contents and design">
+      <h2 id="formTitle">Link</h2>
+      <div id="fields"></div>
+    </section>
+
+    <section class="qpanel look" aria-label="Design">
+      <h2>Design</h2>
+      <div class="presets" id="presets" role="group" aria-label="Ready-made looks"></div>
+      <div class="design">
+        <label class="swatch"><input type="color" id="fg"><span>Dots</span></label>
+        <label class="swatch"><input type="color" id="bg"><span>Background</span></label>
+        <label class="swatch"><input type="color" id="eyeColor"><span>Corners</span></label>
+        <label class="cbl"><input type="checkbox" class="cb" id="clear">No background</label>
+        <label class="field"><span class="field-label">Dot shape</span><select class="tf" id="dots"><option value="square">Square</option><option value="rounded">Rounded</option><option value="dots">Dots</option></select></label>
+        <label class="field"><span class="field-label">Corner shape</span><select class="tf" id="eyes"><option value="square">Square</option><option value="rounded">Rounded</option><option value="circle">Circle</option></select></label>
+        <label class="field"><span class="field-label">Error correction</span><select class="tf" id="ec"><option value="L">Low (7%)</option><option value="M">Medium (15%)</option><option value="Q">Quartile (25%)</option><option value="H">High (30%)</option></select></label>
+        <label class="field"><span class="field-label">Quiet border</span><input type="range" id="margin" min="0" max="8" step="1"></label>
+      </div>
+      <label class="field"><span class="field-label">Caption under the code</span><input class="tf" id="caption" maxlength="60" placeholder="Scan for our menu"></label>
+      <div class="logorow">
+        <button class="btn outlined" data-act="logo"><span class="ms" aria-hidden="true">add_photo_alternate</span><span id="logoLabel">Add a logo</span></button>
+        <button class="btn text" data-act="logoRemove" id="logoRemove" hidden>Remove</button>
+        <label class="field" id="logoSizeWrap" hidden><span class="field-label">Logo size</span><input type="range" id="logoSize" min="12" max="28" step="1"></label>
+      </div>
+    </section>
+
+    <section class="qpanel out" aria-label="Your code">
+      <div class="codebox" id="codebox"><div class="hint" id="hint"><span class="ms" aria-hidden="true">qr_code_2</span><span>Fill in the form to make your code</span></div><div id="code"></div></div>
+      <div class="checks" aria-live="polite">
+        <span class="chip" id="scanChip" hidden></span>
+        <span class="chip warn" id="warnChip" hidden></span>
+      </div>
+      <div class="actions" id="actions">
+        <button class="btn filled" data-act="png"><span class="ms" aria-hidden="true">download</span>PNG</button>
+        <button class="btn tonal" data-act="svg"><span class="ms" aria-hidden="true">shapes</span>SVG</button>
+        <button class="btn tonal" data-act="copy"><span class="ms" aria-hidden="true">content_copy</span>Copy picture</button>
+        <button class="btn tonal" data-act="copyText"><span class="ms" aria-hidden="true">notes</span>Copy text</button>
+        <button class="btn tonal" data-act="print"><span class="ms" aria-hidden="true">print</span>Print</button>
+      </div>
+      <label class="pngsize">PNG width <select class="tf" id="size"><option value="512">512 px</option><option value="1024">1024 px</option><option value="2048">2048 px</option><option value="4096">4096 px</option></select></label>
+      <details class="raw"><summary>What the code says</summary><pre id="raw"></pre></details>
+    </section>
+  </div>
+</div>
+
+<div id="printArea" aria-hidden="true"></div>
+<input type="file" id="openInput" accept=".oneqr,.json,application/json" hidden>
+<input type="file" id="logoInput" accept="image/*" hidden>
+<input type="file" id="scanInput" accept="image/*" hidden>
+
+<script src="shared/core.js?v=5"></script>
+<script src="js/qr.js?v=2"></script>
+<script src="js/app.js?v=2"></script>
+<script src="js/ai.js?v=1"></script>
