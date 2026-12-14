@@ -5,10 +5,13 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Net;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -23,7 +26,12 @@ namespace MultiScrcpy
 {
     class Device
     {
-        public string Serial, State, Model;
+        public string Serial, State, Model, Name, Hw, Link;
+    }
+
+    class Known
+    {
+        public string Name, Hw;
     }
 
     class Result
@@ -37,7 +45,7 @@ namespace MultiScrcpy
     static class Core
     {
         public static volatile string Scrcpy;
-        static readonly Dictionary<string, string> names = new Dictionary<string, string>();
+        static readonly Dictionary<string, Known> devicesKnown = new Dictionary<string, Known>();
         static string serverFor;
 
         public static string SettingsDir
@@ -245,38 +253,80 @@ namespace MultiScrcpy
                 var m = Regex.Match(line, @"^(\S+)\s+(device|unauthorized|offline|recovery|sideload|authorizing|connecting|no permissions)\b(.*)$");
                 if (!m.Success) continue;
                 var model = Regex.Match(m.Groups[3].Value, @"model:(\S+)");
-                result.Add(new Device { Serial = m.Groups[1].Value, State = m.Groups[2].Value, Model = model.Success ? model.Groups[1].Value.Replace('_', ' ') : "" });
+                var d = new Device { Serial = m.Groups[1].Value, State = m.Groups[2].Value, Model = model.Success ? model.Groups[1].Value.Replace('_', ' ') : "" };
+                if (d.State == "device") Learn(d);
+                Known known;
+                lock (devicesKnown) if (devicesKnown.TryGetValue(d.Serial, out known)) { d.Hw = known.Hw; d.Name = known.Name; }
+                result.Add(d);
+            }
+            // an address that went away may come back as another device
+            lock (devicesKnown)
+                foreach (var serial in new List<string>(devicesKnown.Keys))
+                    if (!result.Exists(d => d.Serial == serial)) devicesKnown.Remove(serial);
+            return result;
+        }
+
+        // asked once per connection: the hardware serial (the same over USB and Wi-Fi) and the name the owner gave the device
+        static void Learn(Device d)
+        {
+            lock (devicesKnown) if (devicesKnown.ContainsKey(d.Serial)) return;
+            var run = Shell(d.Serial, "echo hw=$(getprop ro.serialno); settings get global device_name; getprop ro.product.marketname", 4000);
+            if (run.Code != 0) return;
+            var known = new Known();
+            foreach (var raw in run.Out.Split('\n'))
+            {
+                var line = raw.Trim();
+                if (line.StartsWith("hw=")) known.Hw = line.Length > 3 ? line.Substring(3) : null;
+                else if (line.Length > 0 && line != "null" && known.Name == null) known.Name = line;
+            }
+            lock (devicesKnown) devicesKnown[d.Serial] = known;
+        }
+
+        // one entry per device, however many ways it is connected: the one in use, else USB, else the first
+        public static List<Device> Merge(List<Device> all, Func<string, bool> inUse)
+        {
+            var result = new List<Device>();
+            var groups = new Dictionary<string, List<Device>>();
+            foreach (var d in all)
+            {
+                var key = d.Hw ?? d.Serial;
+                if (!groups.ContainsKey(key)) groups[key] = new List<Device>();
+                groups[key].Add(d);
+            }
+            foreach (var links in groups.Values)
+            {
+                var ready = links.FindAll(d => d.State == "device");
+                var pick = ready.Find(d => inUse != null && inUse(d.Serial)) ?? ready.Find(d => Connection(d.Serial) == "USB") ?? (ready.Count > 0 ? ready[0] : links[0]);
+                var kinds = new List<string>();
+                foreach (var d in ready.Count > 0 ? ready : links)
+                    if (!kinds.Contains(Connection(d.Serial))) kinds.Add(Connection(d.Serial));
+                kinds.Sort();
+                pick.Link = string.Join("+", kinds.ToArray());
+                result.Add(pick);
             }
             return result;
         }
 
-        // the name the owner gave the device, else its shop name, asked once per device
-        public static void LearnName(Device d)
-        {
-            lock (names) if (names.ContainsKey(d.Serial)) return;
-            var run = Shell(d.Serial, "settings get global device_name; getprop ro.product.marketname", 4000);
-            if (run.Code != 0) return;
-            foreach (var raw in run.Out.Split('\n'))
-            {
-                var line = raw.Trim();
-                if (line.Length == 0 || line == "null") continue;
-                lock (names) names[d.Serial] = line;
-                return;
-            }
-        }
-
         public static string NameOf(Device d)
         {
-            string name;
-            lock (names) names.TryGetValue(d.Serial, out name);
-            if (name == null) return d.Model.Length > 0 ? d.Model : d.Serial;
-            return d.Model.Length > 0 && !string.Equals(name, d.Model, StringComparison.OrdinalIgnoreCase) ? name + " (" + d.Model + ")" : name;
+            if (d.Name == null) return d.Model.Length > 0 ? d.Model : d.Serial;
+            return d.Model.Length > 0 && !string.Equals(d.Name, d.Model, StringComparison.OrdinalIgnoreCase) ? d.Name + " (" + d.Model + ")" : d.Name;
         }
 
         public static string Connection(string serial)
         {
             if (serial.StartsWith("emulator-")) return "Emulator";
             return serial.IndexOf(':') >= 0 || serial.Contains("._adb") ? "Wi-Fi" : "USB";
+        }
+
+        // every scrcpy gets its own port: started together on the default one, their video streams can cross
+        public static int FreePort()
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            listener.Stop();
+            return port;
         }
 
         public static byte[] Screenshot(string serial)
@@ -320,6 +370,94 @@ namespace MultiScrcpy
         }
     }
 
+    // devices the owner made wireless: hardware serial -> address. Kept so they are reconnected, and switched on again after a restart.
+    static class Wireless
+    {
+        static readonly Dictionary<string, string> known = new Dictionary<string, string>();
+        static readonly Dictionary<string, DateTime> tried = new Dictionary<string, DateTime>();
+
+        public static void Load(Dictionary<string, string> settings)
+        {
+            string text;
+            if (!settings.TryGetValue("wireless", out text)) return;
+            foreach (var pair in text.Split('|'))
+            {
+                int at = pair.IndexOf('>');
+                if (at > 0) lock (known) known[pair.Substring(0, at)] = pair.Substring(at + 1);
+            }
+        }
+
+        public static string Save()
+        {
+            var parts = new List<string>();
+            lock (known) foreach (var pair in known) parts.Add(pair.Key + ">" + pair.Value);
+            return string.Join("|", parts.ToArray());
+        }
+
+        public static bool Has(string hw)
+        {
+            lock (known) return hw != null && known.ContainsKey(hw);
+        }
+
+        public static void Forget(string hw)
+        {
+            lock (known) known.Remove(hw);
+        }
+
+        // switches adb on over the network (needs the current connection to be up) and connects to it
+        public static string Enable(string serial, string hw)
+        {
+            var ip = Core.WifiAddress(serial);
+            if (ip == null) return "The device isn't on Wi-Fi.";
+            if (Core.Shell(serial, "getprop service.adb.tcp.port", 8000).Out.Trim() != "5555")
+            {
+                var switched = Core.OnDevice(serial, "tcpip 5555", 15000);
+                if (switched.Code != 0) return switched.All;
+                Thread.Sleep(2500);
+            }
+            var address = ip + ":5555";
+            var run = Core.Run("connect " + Core.Quote(address), 12000);
+            if (!run.All.Contains("connected to")) return "Couldn't connect to " + address + ". Are the PC and the device on the same network?";
+            lock (known) known[hw ?? serial] = address;
+            return null;
+        }
+
+        // called with the connected devices every round; busy = connections that are being viewed or recorded
+        public static bool Keep(List<Device> all, string[] busy)
+        {
+            var changed = false;
+            List<KeyValuePair<string, string>> pairs;
+            lock (known) pairs = new List<KeyValuePair<string, string>>(known);
+            foreach (var pair in pairs)
+            {
+                var links = all.FindAll(d => d.Hw == pair.Key);
+                if (links.Exists(d => d.State == "device" && Core.Connection(d.Serial) == "Wi-Fi")) continue;
+                DateTime last;
+                if (tried.TryGetValue(pair.Key, out last) && (DateTime.Now - last).TotalSeconds < 30) continue;
+                tried[pair.Key] = DateTime.Now;
+                var usb = links.Find(d => d.State == "device" && Core.Connection(d.Serial) == "USB");
+                if (usb != null)
+                {
+                    // plugged in but not reachable over Wi-Fi (it restarted, or its address changed)
+                    if (Array.IndexOf(busy, usb.Serial) < 0) { Enable(usb.Serial, pair.Key); changed = true; }
+                    continue;
+                }
+                var address = pair.Value;
+                var stale = all.Exists(d => d.Serial == address && d.State == "offline");
+                Task.Factory.StartNew(delegate
+                {
+                    try
+                    {
+                        if (stale) Core.Run("disconnect " + Core.Quote(address), 5000);
+                        Core.Run("connect " + Core.Quote(address), 12000);
+                    }
+                    catch { }
+                });
+            }
+            return changed;
+        }
+    }
+
     static class Native
     {
         [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
@@ -334,6 +472,7 @@ namespace MultiScrcpy
         static void Main(string[] args)
         {
             Core.LocateAtStart();
+            Wireless.Load(Core.LoadSettings());
             if (args.Length > 0 && args[0] == "--mcp")
             {
                 // programs started from here must not inherit the pipes the MCP client talks over

@@ -284,6 +284,8 @@ namespace MultiScrcpy
         readonly AutoResetEvent wake = new AutoResetEvent(false);
         List<Device> devices = new List<Device>();
         volatile bool closing;
+        volatile string[] busy = new string[0];
+        ToolStripButton wireless;
         string lastProblem, shownTerminal;
         int historyAt;
 
@@ -334,7 +336,7 @@ namespace MultiScrcpy
 
             Shown += delegate
             {
-                outer.SplitterDistance = LogicalToDeviceUnits(270);
+                outer.SplitterDistance = LogicalToDeviceUnits(330);
                 inner.SplitterDistance = Math.Max(inner.Width - LogicalToDeviceUnits(350), LogicalToDeviceUnits(200));
                 FitColumns();
                 Render(null);
@@ -364,11 +366,12 @@ namespace MultiScrcpy
             Tool("Captures", delegate { Process.Start("explorer.exe", Core.Quote(Core.CaptureDir)); });
             tools.Items.Add(new ToolStripSeparator());
             Tool("Info", ShowInfo);
-            Tool("Reboot", Reboot);
-            Tool("Go wireless", GoWireless);
+            wireless = Tool("Go wireless", GoWireless);
             Tool("Connect IP", ConnectIp);
             Tool("Terminal", delegate { inner.Panel2Collapsed = !inner.Panel2Collapsed; });
             Tool("MCP", ShowMcp);
+            tools.Items.Add(new ToolStripSeparator());
+            Tool("Reboot...", Reboot);
         }
 
         ToolStripButton Tool(string text, Action click)
@@ -397,7 +400,8 @@ namespace MultiScrcpy
             list.MultiSelect = true;
             list.BorderStyle = BorderStyle.None;
             list.Columns.Add("Device", 170);
-            list.Columns.Add("Status", 80);
+            list.Columns.Add("Link", 74);
+            list.Columns.Add("Status", 70);
             list.ItemActivate += delegate { ViewChosen(); };
             list.SelectedIndexChanged += delegate { SelectionChanged(); };
             list.Resize += delegate { FitColumns(); };
@@ -505,9 +509,10 @@ namespace MultiScrcpy
 
         void FitColumns()
         {
-            if (list.Columns.Count < 2) return;
-            list.Columns[1].Width = LogicalToDeviceUnits(80);
-            list.Columns[0].Width = Math.Max(80, list.ClientSize.Width - list.Columns[1].Width - 2);
+            if (list.Columns.Count < 3) return;
+            list.Columns[1].Width = LogicalToDeviceUnits(74);
+            list.Columns[2].Width = LogicalToDeviceUnits(70);
+            list.Columns[0].Width = Math.Max(80, list.ClientSize.Width - list.Columns[1].Width - list.Columns[2].Width - 2);
         }
 
         // ---------- watching devices ----------
@@ -521,13 +526,21 @@ namespace MultiScrcpy
                 try
                 {
                     now = Core.Devices();
-                    foreach (var d in now)
-                        if (d.State == "device") Core.LearnName(d);
+                    // switching a device to Wi-Fi restarts its connection: list again before showing anything
+                    if (Wireless.Keep(now, busy)) { wake.WaitOne(500); continue; }
                 }
                 catch (System.ComponentModel.Win32Exception) { problem = "scrcpy wasn't found.\nPress \"Find scrcpy...\", or \"Get scrcpy\" to download it."; }
                 catch (Exception e) { problem = e.Message; }
                 if (closing) break;
-                try { BeginInvoke((Action)delegate { devices = now; Render(problem); if (problem == null) ViewNew(); }); }
+                try
+                {
+                    BeginInvoke((Action)delegate
+                    {
+                        devices = Core.Merge(now, s => tiles.ContainsKey(s) || recordings.ContainsKey(s));
+                        Render(problem);
+                        if (problem == null) ViewNew();
+                    });
+                }
                 catch (InvalidOperationException) { break; }
                 wake.WaitOne(1500);
             }
@@ -536,10 +549,9 @@ namespace MultiScrcpy
         // starts viewing devices that have just appeared (not the ones already there when the app opened)
         void ViewNew()
         {
-            var ready = devices.FindAll(d => d.State == "device").ConvertAll(d => d.Serial);
-            seen.IntersectWith(devices.ConvertAll(d => d.Serial));
-            foreach (var serial in ready)
-                if (seen.Add(serial) && scanned && autoView.Checked) Start(serial);
+            seen.IntersectWith(devices.ConvertAll(d => d.Hw ?? d.Serial));
+            foreach (var d in devices.FindAll(x => x.State == "device"))
+                if (seen.Add(d.Hw ?? d.Serial) && scanned && autoView.Checked) Start(d.Serial);
             scanned = true;
         }
 
@@ -560,13 +572,14 @@ namespace MultiScrcpy
                 foreach (ListViewItem x in list.Items) if ((string)x.Tag == d.Serial) item = x;
                 if (item == null)
                 {
-                    item = new ListViewItem(new[] { "", "" }) { Tag = d.Serial };
+                    item = new ListViewItem(new[] { "", "", "" }) { Tag = d.Serial };
                     list.Items.Add(item);
                 }
                 Set(item, 0, Core.NameOf(d));
-                Set(item, 1, recordings.ContainsKey(d.Serial) ? "Recording" : tiles.ContainsKey(d.Serial) ? "Viewing"
+                Set(item, 1, d.Link);
+                Set(item, 2, recordings.ContainsKey(d.Serial) ? "Recording" : tiles.ContainsKey(d.Serial) ? "Viewing"
                     : d.State == "device" ? "Ready" : d.State == "unauthorized" ? "Allow on device" : d.State);
-                item.ToolTipText = Core.Connection(d.Serial) + "  " + d.Serial;
+                item.ToolTipText = d.Link + "  " + d.Serial;
             }
             list.ShowItemToolTips = true;
             list.EndUpdate();
@@ -603,6 +616,9 @@ namespace MultiScrcpy
 
         void SelectionChanged()
         {
+            var inUse = new List<string>(tiles.Keys);
+            inUse.AddRange(recordings.Keys);
+            busy = inUse.ToArray();
             var d = Active();
             view.Enabled = Core.Scrcpy != null && devices.Exists(x => Ready(x.Serial));
             viewAll.Enabled = view.Enabled;
@@ -610,6 +626,7 @@ namespace MultiScrcpy
             foreach (ToolStripItem item in tools.Items)
                 if (item.Text != "Captures" && item.Text != "Connect IP" && item.Text != "Terminal" && item.Text != "MCP") item.Enabled = d != null;
             record.Text = d != null && recordings.ContainsKey(d.Serial) ? "■ Stop recording" : "Record";
+            wireless.Text = d != null && Wireless.Has(d.Hw ?? d.Serial) ? "Stop wireless" : "Go wireless";
             foreach (var tile in tiles.Values) tile.Active = d != null && tile.Serial == d.Serial;
             ShowTerminal(d);
         }
@@ -656,7 +673,7 @@ namespace MultiScrcpy
             if (Core.Scrcpy == null || !Ready(serial)) return;
             var device = devices.Find(d => d.Serial == serial);
             var args = new StringBuilder("-s " + Core.Quote(serial) + " --window-title " + Core.Quote("multiscrcpy:" + serial)
-                + " --window-borderless --window-x=-32000 --window-y=-32000");
+                + " --window-borderless --window-x=-32000 --window-y=-32000 --port=" + Core.FreePort());
             if (screenOff.Checked) args.Append(" --turn-screen-off");
             if (awake.Checked) args.Append(" --stay-awake");
             if (mute.Checked) args.Append(" --no-audio");
@@ -830,7 +847,7 @@ namespace MultiScrcpy
                 return;
             }
             var path = Path.Combine(Core.CaptureDir, Core.FileName(Core.NameOf(d)) + ".mp4");
-            var info = Core.Hidden(Core.Scrcpy, "-s " + Core.Quote(d.Serial) + " --no-window --no-playback --no-control --record=" + Core.Quote(path));
+            var info = Core.Hidden(Core.Scrcpy, "-s " + Core.Quote(d.Serial) + " --no-window --no-playback --no-control --port=" + Core.FreePort() + " --record=" + Core.Quote(path));
             info.WorkingDirectory = Path.GetDirectoryName(Core.Scrcpy);
             var process = new Process { StartInfo = info, EnableRaisingEvents = true };
             process.Exited += delegate
@@ -891,7 +908,7 @@ namespace MultiScrcpy
         {
             var d = Active();
             if (d == null) return;
-            if (MessageBox.Show(this, "Reboot " + Core.NameOf(d) + "?", Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            if (MessageBox.Show(this, "Reboot " + Core.NameOf(d) + "?", Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
             Background(delegate { Core.OnDevice(d.Serial, "reboot", 15000); return "Rebooting " + Core.NameOf(d); });
         }
 
@@ -908,21 +925,27 @@ namespace MultiScrcpy
         {
             var d = Active();
             if (d == null) return;
-            if (Core.Connection(d.Serial) != "USB") { status.Text = "Pick a device that is plugged in with USB."; return; }
-            if (MessageBox.Show(this, "Let " + Core.NameOf(d) + " be reached over Wi-Fi?\n\nadb then listens on your network (port 5555) until the device restarts. Do this on networks you trust.",
+            var id = d.Hw ?? d.Serial;
+            if (Wireless.Has(id))
+            {
+                Wireless.Forget(id);
+                SaveOptions();
+                status.Text = "Turning wireless off...";
+                // "usb" closes the network port on the device
+                Background(delegate { Core.OnDevice(d.Serial, "usb", 15000); wake.Set(); return "Wireless is off for " + Core.NameOf(d) + "."; });
+                return;
+            }
+            if (MessageBox.Show(this, "Let " + Core.NameOf(d) + " be reached over Wi-Fi?\n\nadb then listens on your network (port 5555). Only computers the device has approved can connect."
+                    + " multiscrcpy reconnects to it by itself; after the device restarts, plug it in once. Do this on networks you trust.",
                     Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             status.Text = "Switching to Wi-Fi...";
+            var name = Core.NameOf(d);
             Background(delegate
             {
-                var address = Core.WifiAddress(d.Serial);
-                if (address == null) return "The device isn't on Wi-Fi.";
-                var run = Core.OnDevice(d.Serial, "tcpip 5555", 15000);
-                if (run.Code != 0) return run.All;
-                Thread.Sleep(2500);
-                run = Core.Run("connect " + address + ":5555", 20000);
+                var problem = Wireless.Enable(d.Serial, id);
                 wake.Set();
-                return run.All + ". You can unplug the cable now.";
-            });
+                return problem ?? name + " is wireless now. You can unplug the cable.";
+            }, SaveOptions);
         }
 
         void ShowApps()
@@ -995,7 +1018,7 @@ namespace MultiScrcpy
                 }, null));
                 button("Uninstall", p =>
                 {
-                    if (MessageBox.Show(dialog, "Uninstall " + p + "?\nIts data on the device is deleted too.", Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
+                    if (MessageBox.Show(dialog, "Uninstall " + p + "?\nIts data on the device is deleted too.", Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
                     run(delegate { return p + ": " + Core.OnDevice(d.Serial, "uninstall " + p, 60000).All; }, null);
                 });
                 buttons.Controls.Add(system);
@@ -1078,7 +1101,8 @@ namespace MultiScrcpy
                 { "screenOff", screenOff.Checked ? "1" : "0" },
                 { "awake", awake.Checked ? "1" : "0" },
                 { "mute", mute.Checked ? "1" : "0" },
-                { "autoView", autoView.Checked ? "1" : "0" }
+                { "autoView", autoView.Checked ? "1" : "0" },
+                { "wireless", Wireless.Save() }
             });
         }
 

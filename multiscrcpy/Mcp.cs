@@ -112,11 +112,8 @@ namespace MultiScrcpy
             if (name == "list_devices")
             {
                 var lines = new List<string>();
-                foreach (var d in Core.Devices())
-                {
-                    if (d.State == "device") Core.LearnName(d);
-                    lines.Add(d.Serial + "  " + Core.NameOf(d) + "  " + Core.Connection(d.Serial) + "  " + d.State);
-                }
+                foreach (var d in Core.Merge(Core.Devices(), null))
+                    lines.Add(d.Serial + "  " + Core.NameOf(d) + "  " + d.Link + "  " + d.State);
                 return Say(lines.Count == 0 ? "No devices connected." : string.Join("\n", lines.ToArray()));
             }
             var serial = Serial(a);
@@ -201,7 +198,7 @@ namespace MultiScrcpy
                     // recorded by scrcpy: some devices ship without screenrecord
                     if (Core.Scrcpy == null) throw new Exception("scrcpy wasn't found.");
                     var target = Path.Combine(Core.CaptureDir, Core.FileName(serial) + ".mp4");
-                    var info = Core.Hidden(Core.Scrcpy, "-s " + Core.Quote(serial) + " --no-window --no-playback --no-control --time-limit=" + seconds + " --record=" + Core.Quote(target));
+                    var info = Core.Hidden(Core.Scrcpy, "-s " + Core.Quote(serial) + " --no-window --no-playback --no-control --port=" + Core.FreePort() + " --time-limit=" + seconds + " --record=" + Core.Quote(target));
                     info.RedirectStandardOutput = true;
                     info.RedirectStandardError = true;
                     using (var process = Process.Start(info))
@@ -219,14 +216,16 @@ namespace MultiScrcpy
 
         static string Serial(Dictionary<string, object> a)
         {
-            var ready = Core.Devices().FindAll(d => d.State == "device");
+            var all = Core.Devices();
+            var ready = all.FindAll(d => d.State == "device");
             var wanted = Text(a, "serial", "");
             if (wanted.Length > 0)
             {
                 if (!ready.Exists(d => d.Serial == wanted)) throw new Exception("That device isn't connected.");
                 return wanted;
             }
-            if (ready.Count == 1) return ready[0].Serial;
+            var one = Core.Merge(ready, null);
+            if (one.Count == 1) return one[0].Serial;
             throw new Exception(ready.Count == 0 ? "No devices connected." : "Several devices are connected: pass serial (see list_devices).");
         }
 
