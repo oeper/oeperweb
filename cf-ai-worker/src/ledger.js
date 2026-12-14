@@ -34,6 +34,10 @@ export const DEFAULT_CONFIG = {
   // Nano Banana 2.1 through Cloudflare's billing: they cost real money instead of neurons, so only oeper+ gets them, a few a day, and everyone together
   // is capped (premiumGlobal; 0 turns them off). free / plus = pictures per person per day (the best ones are part of those, not extra).
   images: { free: 4, plus: 15, plusPremium: 3, budget: 2000, premiumGlobal: 20 },
+  // Models that cost real money (Gemini 4 Hydrogen), in US dollars per `days`. Members: only time bought with a product key counts (promo codes and owner
+  // grants give no allowance), and only while `members` is on. memberUsd must stay well under what a month of oeper+ earns: RM189 a year is about
+  // US$3.80 a month, and $10 of credits costs $10.50. owners = one allowance shared by all site owners.
+  hydro: { members: false, memberUsd: 2, ownerUsd: 5, days: 30 },
   // What oeper+ costs, in Malaysian ringgit, for plus.html to show (nothing can be bought yet: it is given out with codes and keys).
   shop: { month: { days: 30, priceMYR: 20.99 }, year: { days: 365, priceMYR: 189 } },
   // What the model costs, in neurons per million tokens (Cloudflare's price list for @cf/google/gemma-4-26b-a4b-it).
@@ -331,16 +335,19 @@ export class Ledger extends DurableObject {
       rates: { ...DEFAULT_CONFIG.rates, ...(c.rates || {}) },
       images: { ...DEFAULT_CONFIG.images, ...(c.images || {}) },
       shop: { ...DEFAULT_CONFIG.shop, ...(c.shop || {}) },
+      hydro: { ...DEFAULT_CONFIG.hydro, ...(c.hydro || {}) },
       products: Object.keys(c.products || {}).length ? c.products : DEFAULT_CONFIG.products,
     };
   }
   async #user(email) { return (await this.ctx.storage.get('user:' + email)) || { plusUntil: 0, bonus: 0, history: [] }; }
 
-  async #applyGrant(email, grant, label, source) {
+  async #applyGrant(email, grant, label, source, sold) {
     const now = Date.now();
     const user = await this.#user(email);
     if (grant.plusDays === -1) user.plusUntil = -1;
     else if (grant.plusDays > 0 && user.plusUntil !== -1) user.plusUntil = Math.max(now, user.plusUntil || 0) + grant.plusDays * DAY_MS;
+    // time that was bought (a product key), kept apart from free time: only this earns an allowance on the paid models
+    if (sold && grant.plusDays > 0) user.paidUntil = Math.max(now, user.paidUntil || 0) + grant.plusDays * DAY_MS;
     user.bonus = (user.bonus || 0) + grant.bonusTokens;
     if (grant.boostPercent > 0) {
       const live = user.boostUntil > now;
@@ -413,7 +420,8 @@ export class Ledger extends DurableObject {
     await this.ctx.storage.put(key, used + fromDaily);
     if (user && total > fromDaily) { user.bonus = Math.max(0, (user.bonus || 0) - (total - fromDaily)); await this.ctx.storage.put('user:' + email, user); }
     const rt = modelRates && modelRates.inPerM > 0 && modelRates.outPerM > 0 ? modelRates : cfg.rates;
-    const neurons = inTokens * rt.inPerM / 1e6 + outTokens * rt.outPerM / 1e6;
+    // a model paid for in dollars takes nothing from the shared neuron pool
+    const neurons = modelRates && modelRates.noPool ? 0 : inTokens * rt.inPerM / 1e6 + outTokens * rt.outPerM / 1e6;
     await this.ctx.storage.put('pool:' + day, ((await this.ctx.storage.get('pool:' + day)) || 0) + neurons);
     const stat = (await this.ctx.storage.get('stat:' + day)) || {};
     const who = email ? 'signedIn' : 'guests';
@@ -508,6 +516,43 @@ export class Ledger extends DurableObject {
     };
   }
 
+  // ── models that cost real money ──
+  // Money is reserved BEFORE a call and corrected after it, so calls running at the same time can't both slip under the cap, and a call that never
+  // reports back stays charged.
+
+  async #hydro(email, owner) {
+    const now = Date.now(), cfg = await this.#config(), h = cfg.hydro;
+    if (!email) return null;
+    if (!owner) {
+      const user = await this.#user(email);
+      if (!h.members || !(user.paidUntil > now) || planOf(user, now) !== 'plus') return null;
+    }
+    const key = owner ? 'hydro:owners' : 'hydro:u:' + email;
+    let row = await this.ctx.storage.get(key);
+    if (!row || now >= row.start + h.days * DAY_MS) row = { start: now, spent: 0 };
+    return { key, row, cap: owner ? h.ownerUsd : h.memberUsd };
+  }
+  /** May this person see the paid models at all? */
+  async hydroAllowed(email, owner) { return !!(await this.#hydro(email, owner)); }
+  async hydroReserve(email, owner, usd) {
+    const s = await this.#hydro(email, owner);
+    if (!s || !(usd >= 0)) return { ok: false };
+    if (s.row.spent + usd > s.cap) return { ok: false, spent: s.row.spent, cap: s.cap };
+    s.row.spent += usd;
+    await this.ctx.storage.put(s.key, s.row);
+    return { ok: true, key: s.key, spent: s.row.spent, cap: s.cap };
+  }
+  /** Replaces what was reserved by what the call really cost. */
+  async hydroSettle(key, reserved, actual) {
+    const row = await this.ctx.storage.get(key);
+    if (!row || !(actual >= 0)) return;
+    row.spent = Math.max(0, row.spent - reserved + actual);
+    await this.ctx.storage.put(key, row);
+    const day = dayOf(), stat = (await this.ctx.storage.get('stat:' + day)) || {};
+    stat.hydroUsd = (stat.hydroUsd || 0) + actual;
+    await this.ctx.storage.put('stat:' + day, stat);
+  }
+
   // ── redeeming ──
 
   /** [phoneOk]: the person has a verified phone (or is an owner); a code that gives oeper+ is refused without it. */
@@ -536,7 +581,7 @@ export class Ledger extends DurableObject {
     if (rec.maxUses > 0 && rec.uses >= rec.maxUses) return bad('used_up', rec.kind === 'key' ? 'That key has already been used.' : 'That code has been used up.');
     if (await this.ctx.storage.get('redeem:' + email + ':' + code)) return bad('already', "You've already used that code.");
     if (rec.grant.plusDays !== 0 && !phoneOk) return { ok: false, reason: 'phone', error: 'Verify your phone number to get oeper+.' };
-    const user = await this.#applyGrant(email, rec.grant, rec.kind === 'key' ? rec.code.slice(0, -4) + '••••' : rec.code, source);
+    const user = await this.#applyGrant(email, rec.grant, rec.kind === 'key' ? rec.code.slice(0, -4) + '••••' : rec.code, source, rec.kind === 'key');
     rec.uses++;
     await this.ctx.storage.put({ ['code:' + code]: rec, ['redeem:' + email + ':' + code]: now });
     return { ok: true, kind: rec.kind, grant: rec.grant, summary: describeGrant(rec.grant), ...userView(user, now) };
@@ -656,6 +701,7 @@ export class Ledger extends DurableObject {
     const email = String(rawEmail || '').trim().toLowerCase();
     const user = await this.#user(email);
     user.plusUntil = 0;
+    user.paidUntil = 0;
     await this.ctx.storage.put('user:' + email, user);
     return { email, ...userView(user) };
   }

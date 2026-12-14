@@ -91,8 +91,9 @@ const MAX_ATTACHED_DOC_MESSAGE_CHARS = 40000;
 // as soon as self-context + a few remembered facts pushed the base
 // ~3.5k-char system prompt over 4000 ("A message is too long" errors
 // "sometimes" — exactly for signed-in users with enough context to add).
-// 16000 chars is ~4k tokens, trivial against the 256k context window.
-const MAX_SYSTEM_MESSAGE_CHARS = 16000;
+// 32000 chars is ~8k tokens, still small against the 256k context window. (Was 16000 until 2026-12-09: the Android app's
+// own instructions + settings list + memory file went over it and every new chat failed with "A message is too long".)
+const MAX_SYSTEM_MESSAGE_CHARS = 32000;
 // Vision messages (ai.html's image attach) carry a base64 data URI instead
 // of plain text — sized for one resized image with comfortable margin, not
 // a whole conversation's worth.
@@ -211,7 +212,7 @@ function normalizeToolCalls(acc) {
     if (used.has(i)) return;
     const id = tc.id || `call_${i}`, raw = (tc.arguments || '').trim() || '{}';
     let ok = true; try { JSON.parse(raw); } catch { ok = false; }
-    if (ok) { out.push(call(id, tc.name, raw)); return; }
+    if (ok) { out.push(tc.extra ? { ...call(id, tc.name, raw), extra_content: tc.extra } : call(id, tc.name, raw)); return; }
     const parts = splitJsonObjects(raw).filter(p => { try { JSON.parse(p); return true; } catch { return false; } });
     if (!parts.length) { out.push(call(id, tc.name, '{}')); return; }
     // Parallel calls sometimes arrive as ONE call holding every argument object
@@ -299,6 +300,7 @@ async function streamOneRound(upstream, send, quiet, tally) {
           if (tc.id && toolCallAcc[idx] && toolCallAcc[idx].id && toolCallAcc[idx].id !== tc.id) idx = toolCallAcc.length;
           if (!toolCallAcc[idx]) toolCallAcc[idx] = { id: '', name: '', arguments: '' };
           if (tc.id) toolCallAcc[idx].id = tc.id;
+          if (tc.extra_content) toolCallAcc[idx].extra = tc.extra_content;   // Gemini's thought signature: it has to go back with the call
           if (tc.function) {
             if (tc.function.name) toolCallAcc[idx].name = tc.function.name;
             if (tc.function.arguments) { toolCallAcc[idx].arguments += tc.function.arguments; tally.outChars += tc.function.arguments.length; }
@@ -429,7 +431,10 @@ function withPolicies(messages, search, region, mode) {
   return out;
 }
 
-function streamToolLoop(env, initialMessages, tools, quiet, meter, thinkForce, who, region, chosen, clientNames, lastPicture) {
+// What a call to a dollar-priced model costs.
+const usdCost = (price, inTokens, outTokens) => (inTokens * price.inPerM + outTokens * price.outPerM) / 1e6;
+
+function streamToolLoop(env, initialMessages, tools, quiet, meter, thinkForce, who, region, chosen, clientNames, lastPicture, budget) {
   const encoder = new TextEncoder();
   return new ReadableStream({
     async start(controller) {
@@ -451,18 +456,36 @@ function streamToolLoop(env, initialMessages, tools, quiet, meter, thinkForce, w
           const lastRound = round === MAX_TOOL_ROUNDS;
           const roundTools = lastRound ? null : (tools || TOOLS);
           const tally = { outChars: 0, usage: null };
+          // a model that costs money: hold the most this call can cost first; nothing left means Gemma answers instead
+          let held = null;
+          if (activeModel.usd) {
+            const most = usdCost(activeModel.usd, estimateInputTokens(workingMessages, roundTools) * 1.25, MAX_TOKENS);
+            let r = null;
+            try { r = budget ? await budget.reserve(most) : null; } catch (err) { console.log('ledger could not reserve:', err && err.message); }
+            if (r && r.ok) held = { key: r.key, usd: most };
+            else {
+              activeModel = { key: DEFAULT_MODEL, ...MODELS[DEFAULT_MODEL] };
+              send({ model: { key: activeModel.key, label: activeModel.label, fellBack: true } });
+              if (round === 0) send({ choices: [{ delta: { content: "*This month's Gemini allowance is used up, so Gemma is answering.*\n\n" } }] });
+              workingMessages = workingMessages.map(m => (m.tool_calls ? { ...m, tool_calls: m.tool_calls.map(({ extra_content, ...c }) => c) } : m));
+            }
+          }
+          const params = activeModel.usd ? { stream_options: { include_usage: true } }
+            : chosen && chosen.usd && !think ? { chat_template_kwargs: { enable_thinking: false } } : thinkParams;
           tokensIn += estimateInputTokens(workingMessages, roundTools); // replaced below by the real number when the model reports one
           let upstream, round_;
           try {
             const callArgs = lastRound
-              ? { messages: workingMessages, stream: true, max_tokens: MAX_TOKENS, ...thinkParams }
-              : { messages: workingMessages, tools: roundTools, stream: true, max_tokens: MAX_TOKENS, ...thinkParams };
+              ? { messages: workingMessages, stream: true, max_tokens: MAX_TOKENS, ...params }
+              : { messages: workingMessages, tools: roundTools, stream: true, max_tokens: MAX_TOKENS, ...params };
             try {
               upstream = await env.AI.run(activeModel.id, callArgs);
             } catch (err) {
               // a bigger model that will not run here (paid-only, down, ...): answer with Gemma instead of failing the chat
               if (activeModel.id === MODEL) throw err;
               console.log('model ' + activeModel.id + ' failed, using Gemma:', err && err.message);
+              if (held) { try { await budget.settle(held.key, held.usd, 0); } catch {} held = null; }   // it never ran, so it cost nothing
+              delete callArgs.stream_options;
               activeModel = { key: DEFAULT_MODEL, ...MODELS[DEFAULT_MODEL] };
               send({ model: { key: activeModel.key, label: activeModel.label, fellBack: true } });
               upstream = await env.AI.run(MODEL, { ...callArgs, ...(think ? {} : { chat_template_kwargs: { enable_thinking: false } }) });
@@ -473,6 +496,11 @@ function streamToolLoop(env, initialMessages, tools, quiet, meter, thinkForce, w
             if (tally.usage && tally.usage.prompt_tokens) tokensIn += tally.usage.prompt_tokens - estimateInputTokens(workingMessages, roundTools);
             tokensOut += tally.usage && tally.usage.completion_tokens ? tally.usage.completion_tokens : Math.ceil(tally.outChars / CHARS_PER_TOKEN);
             roundsRun++; if (tally.usage && tally.usage.completion_tokens) exactRounds++;
+            // the real price when the model reports its tokens (thinking is billed as output); otherwise the whole hold stays charged
+            if (held) {
+              const u = tally.usage, real = u && u.prompt_tokens ? usdCost(activeModel.usd, u.prompt_tokens, Math.max(u.completion_tokens || 0, (u.total_tokens || 0) - u.prompt_tokens)) : held.usd;
+              try { await budget.settle(held.key, held.usd, real); } catch (err) { console.log('ledger could not settle:', err && err.message); }
+            }
           }
           const { finishedWithToolCalls, toolCalls, assistantContent } = round_;
           // an answer that admits doubt, with nothing looked up this turn: say so and make it check (once)
@@ -1044,13 +1072,20 @@ async function handleChat(request, env) {
   const region = regionOf(request);
   // a bigger model only for oeper+ / owners, only for normal text chats (phone-control steps, pictures and other quiet calls stay on Gemma)
   const hasPicture = messages.some(m => Array.isArray(m.content));
-  let chosen = body.quiet !== true && !hasPicture ? pickModel(body.model, canPlus) : pickModel(null, false);
+  // a model that costs money also needs an allowance from the ledger (owners share one; members only for time they bought)
+  let canPaid = false, budget = null;
+  if (who && env.LEDGER && body.quiet !== true && !hasPicture && MODELS[body.model] && MODELS[body.model].paid) {
+    const owner = OWNER_EMAILS.includes(who.email), led = ledgerOf(env);
+    try { canPaid = await led.hydroAllowed(who.email, owner); } catch (err) { console.log('ledger unavailable, no paid model:', err && err.message); }
+    budget = { reserve: usd => led.hydroReserve(who.email, owner, usd), settle: (key, held, real) => led.hydroSettle(key, held, real) };
+  }
+  let chosen = body.quiet !== true && !hasPicture ? pickModel(body.model, canPlus, canPaid) : pickModel(null, false);
   // Gemma hedges on "what do you think / yes or no" questions however the prompt is worded (measured 2026-12-07); when the person did not pick another model, those turns go to a model that answers
   if (chosen.key === DEFAULT_MODEL && body.quiet !== true && !hasPicture && wantsStraightAnswer(messages)) chosen = pickModel(STRAIGHT_MODEL, true);
   const serverTools = [...TOOLS, ...(body.oneTools === true ? ONE_TOOLS : []), ...(body.botTools === true ? BOT_TOOLS : []), ...(body.imageTools === true && who && body.quiet !== true ? IMAGE_TOOLS : []), ...(body.googleTools === true && who && body.quiet !== true && googleConfigured(env) ? GOOGLE_TOOLS : []), ...(who && env.LEDGER && body.quiet !== true && body.taskTools !== false ? TASK_TOOLS : [])];
   const clientTools = agent ? cleanClientTools(body.clientTools, new Set(serverTools.map(t => t.name))) : [];
   const clientNames = clientTools.length ? new Set(clientTools.map(t => t.name)) : null;
-  const stream = streamToolLoop(env, body.quiet !== true ? withPolicies(messages, !!env.BRAVE_API_KEY, region, body.mode) : messages, [...serverTools, ...clientTools], body.quiet === true, meter, body.think === true ? true : body.think === false ? false : undefined, who, region, chosen, clientNames, typeof body.lastPicture === 'string' ? body.lastPicture : null);
+  const stream = streamToolLoop(env, body.quiet !== true ? withPolicies(messages, !!env.BRAVE_API_KEY, region, body.mode) : messages, [...serverTools, ...clientTools], body.quiet === true, meter, body.think === true ? true : body.think === false ? false : undefined, who, region, chosen, clientNames, typeof body.lastPicture === 'string' ? body.lastPicture : null, budget);
 
   return new Response(stream, {
     status: 200,
@@ -1710,12 +1745,16 @@ export default {
 
     // the models a person may pick from (locked ones need oeper+); the picker in each app shows these
     if (url.pathname === '/api/models' && request.method === 'GET') {
-      let canPlus = false;
+      let canPlus = false, canPaid = false;
       try {
         const user = await userFromRequest(request, env);
-        if (user) { canPlus = await ownerUnlimited(env, user); if (!canPlus && env.LEDGER) { const me = await ledgerOf(env).me(user.email, 'x'); canPlus = !!(me && me.plan === 'plus'); } }
+        if (user) {
+          canPlus = await ownerUnlimited(env, user);
+          if (!canPlus && env.LEDGER) { const me = await ledgerOf(env).me(user.email, 'x'); canPlus = !!(me && me.plan === 'plus'); }
+          if (env.LEDGER) canPaid = await ledgerOf(env).hydroAllowed(user.email, OWNER_EMAILS.includes(user.email));
+        }
       } catch {}
-      return json({ models: modelList(canPlus), modes: MODES, default: DEFAULT_MODEL }, 200, request);
+      return json({ models: modelList(canPlus, canPaid), modes: MODES, default: DEFAULT_MODEL }, 200, request);
     }
     // health for the status page and the apps: is the limits ledger reachable, does the everyday model answer, is web search set up.
     // The model check costs a few neurons, so its result is reused for 5 minutes per worker instance.
