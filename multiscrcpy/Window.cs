@@ -1,4 +1,4 @@
-// The window: device list, the scrcpy screens placed inside it, toolbar and adb terminal.
+// The window: device list, the scrcpy screens placed inside it, toolbar and adb terminal. Where they sit: Dock.cs.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -95,44 +95,55 @@ namespace MultiScrcpy
         }
     }
 
+    // one device's screen: the scrcpy window sits in Host; zoomed in, Host is bigger than the tile and scrolls
     class Tile : Panel
     {
         public readonly string Serial;
         public readonly HostPanel Host = new HostPanel();
-        public readonly Label Title = new Label();
+        public string PaneId;
+        public double Zoom = 1;          // 1 = fit, 0 = actual size
+        public Size Video;
         public Process Process;
         public DateTime Started = DateTime.Now;
         public bool Stopped;
         public int Attempt;
         public readonly Queue<string> Log = new Queue<string>();
 
-        public Tile(string serial, string name, Action select, Action close)
+        public Tile(string serial, Action select)
         {
             Serial = serial;
             BackColor = Color.Black;
-            var header = new Panel { Dock = DockStyle.Top, Height = LogicalToDeviceUnits(26) };
-            Title.Dock = DockStyle.Fill;
-            Title.TextAlign = ContentAlignment.MiddleLeft;
-            Title.ForeColor = Color.White;
-            Title.AutoEllipsis = true;
-            Title.Text = "  " + name;
-            Title.Click += delegate { select(); };
-            var x = new Label { Dock = DockStyle.Right, Width = LogicalToDeviceUnits(30), Text = "✕", TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.White, Cursor = Cursors.Hand };
-            x.Click += delegate { close(); };
-            header.Controls.Add(Title);
-            header.Controls.Add(x);
             Host.Dock = DockStyle.Fill;
             Host.Clicked = select;
             var waiting = new Label { Dock = DockStyle.Fill, Text = "Connecting...", ForeColor = Color.Gray, TextAlign = ContentAlignment.MiddleCenter };
             Host.Controls.Add(waiting);
             Controls.Add(Host);
-            Controls.Add(header);
-            Active = false;
         }
 
-        public bool Active
+        public void SetZoom(double zoom)
         {
-            set { Controls[1].BackColor = value ? Color.FromArgb(38, 92, 170) : Color.FromArgb(48, 50, 54); }
+            Zoom = zoom;
+            ApplyZoom();
+        }
+
+        void ApplyZoom()
+        {
+            if (Zoom == 1)
+            {
+                AutoScroll = false;
+                Host.Dock = DockStyle.Fill;
+                return;
+            }
+            Host.Dock = DockStyle.None;
+            AutoScroll = true;
+            var size = Zoom == 0 && !Video.IsEmpty ? Video : new Size((int)(Width * Math.Max(1, Zoom)), (int)(Height * Math.Max(1, Zoom)));
+            Host.Bounds = new Rectangle(AutoScrollPosition.X + Math.Max(0, (Width - size.Width) / 2), AutoScrollPosition.Y + Math.Max(0, (Height - size.Height) / 2), size.Width, size.Height);
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            if (Zoom != 1) ApplyZoom();
         }
 
         // puts the scrcpy window inside this tile; false = not yet, try again
@@ -265,8 +276,8 @@ namespace MultiScrcpy
     {
         readonly ListView list = new ListView();
         readonly Label empty = new Label();
-        readonly Panel stage = new Panel();
-        readonly Label hint = new Label();
+        readonly DockManager dock;
+        readonly Label terminalTitle = new Label();
         readonly Panel terminalHolder = new Panel();
         readonly Label prompt = new Label();
         readonly TextBox commandBox = new TextBox();
@@ -279,7 +290,6 @@ namespace MultiScrcpy
         readonly HashSet<string> seen = new HashSet<string>();
         bool scanned;
         readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer();
-        SplitContainer outer, inner;
         ToolStripButton record;
 
         readonly Dictionary<string, Tile> tiles = new Dictionary<string, Tile>();
@@ -303,53 +313,66 @@ namespace MultiScrcpy
             ClientSize = new Size(1180, 720);
             MinimumSize = new Size(820, 480);
             StartPosition = FormStartPosition.CenterScreen;
-            AllowDrop = true;
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             BuildToolbar();
-            var left = BuildSidebar();
-            var right = BuildTerminal();
-
-            stage.Dock = DockStyle.Fill;
-            stage.BackColor = Color.FromArgb(16, 17, 20);
-            hint.Dock = DockStyle.Fill;
-            hint.ForeColor = Color.Gray;
-            hint.TextAlign = ContentAlignment.MiddleCenter;
-            hint.Text = "Double-click a device to view it here.\nDrop an APK on this window to install it.";
-            stage.Controls.Add(hint);
-            stage.Resize += delegate { Arrange(); };
-
-            inner = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel2 };
-            inner.Panel1.Controls.Add(stage);
-            inner.Panel2.Controls.Add(right);
-            outer = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1 };
-            outer.Panel1.Controls.Add(left);
-            outer.Panel2.Controls.Add(inner);
-            outer.Panel2.Controls.Add(tools);
+            dock = new DockManager(this);
+            var devicesPanel = BuildSidebar();
+            var terminalPanel = BuildTerminal();
 
             statusStrip.Items.Add(status);
             status.Spring = true;
             status.TextAlign = ContentAlignment.MiddleLeft;
-            Controls.Add(outer);
+            Controls.Add(dock.Area);
+            Controls.Add(tools);
             Controls.Add(statusStrip);
             ResumeLayout(false);
 
             LoadOptions();
+            dock.ToolbarMoved = PlaceToolbar;
+            dock.NewWindow = TakeDrops;
+            TakeDrops(this);
+            PlaceToolbar();
+            var listHandle = list.Handle;   // the selection has to work even while the device list is hidden
+            dock.Add(new Pane { Id = "devices", Title = () => "Devices", Content = devicesPanel, Close = () => dock.Hide("devices") });
+            dock.Add(new Pane { Id = "terminal", Title = () => "adb terminal", Content = terminalPanel, Close = () => dock.Hide("terminal") });
+
             tick.Interval = 100;
             tick.Tick += delegate { OnTick(); };
 
+            Load += delegate
+            {
+                var w = dock.Layout.Main;
+                var bounds = new Rectangle(w.X, w.Y, w.Width, w.Height);
+                if (bounds.Width >= MinimumSize.Width && bounds.Height >= MinimumSize.Height && DockManager.Reachable(bounds)) Bounds = bounds;
+                if (w.Full) WindowState = FormWindowState.Maximized;
+            };
             Shown += delegate
             {
-                outer.SplitterDistance = LogicalToDeviceUnits(330);
-                inner.SplitterDistance = Math.Max(inner.Width - LogicalToDeviceUnits(350), LogicalToDeviceUnits(200));
+                dock.Refresh();
                 FitColumns();
                 Render(null);
                 tick.Start();
                 new Thread(Watch) { IsBackground = true }.Start();
             };
             FormClosing += delegate { Shutdown(); };
-            DragEnter += delegate(object s, DragEventArgs e) { if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
-            DragDrop += delegate(object s, DragEventArgs e) { Send((string[])e.Data.GetData(DataFormats.FileDrop)); };
+        }
+
+        // APKs and files can be dropped on the main window and on any floating one
+        void TakeDrops(Form window)
+        {
+            window.AllowDrop = true;
+            window.DragEnter += delegate(object s, DragEventArgs e) { if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
+            window.DragDrop += delegate(object s, DragEventArgs e) { Send((string[])e.Data.GetData(DataFormats.FileDrop)); };
+        }
+
+        void PlaceToolbar()
+        {
+            var where = dock.Layout.Toolbar;
+            bool side = where == "Left" || where == "Right";
+            tools.LayoutStyle = side ? ToolStripLayoutStyle.VerticalStackWithOverflow : ToolStripLayoutStyle.Flow;
+            if (!side) ((FlowLayoutSettings)tools.LayoutSettings).WrapContents = true;
+            tools.Dock = where == "Left" ? DockStyle.Left : where == "Right" ? DockStyle.Right : where == "Bottom" ? DockStyle.Bottom : DockStyle.Top;
         }
 
         // ---------- building the window ----------
@@ -372,7 +395,11 @@ namespace MultiScrcpy
             Tool("Info", ShowInfo);
             wireless = Tool("Go wireless", GoWireless);
             Tool("Connect IP", ConnectIp);
-            Tool("Terminal", delegate { inner.Panel2Collapsed = !inner.Panel2Collapsed; });
+            Tool("Terminal", delegate { dock.Toggle("terminal"); });
+            var layout = new ToolStripDropDownButton("Layout") { DisplayStyle = ToolStripItemDisplayStyle.Text };
+            layout.DropDownItems.Add("...");
+            layout.DropDownOpening += delegate { dock.FillMenu(layout.DropDownItems); };
+            tools.Items.Add(layout);
             Tool("MCP", ShowMcp);
             tools.Items.Add(new ToolStripSeparator());
             Tool("Reboot...", Reboot);
@@ -407,6 +434,13 @@ namespace MultiScrcpy
             list.Columns.Add("Link", 74);
             list.Columns.Add("Status", 70);
             list.ItemActivate += delegate { ViewChosen(); };
+            // clicking a viewed device brings its tab forward
+            list.MouseClick += delegate
+            {
+                var d = Active();
+                Tile tile;
+                if (d != null && tiles.TryGetValue(d.Serial, out tile)) dock.Show(tile.PaneId);
+            };
             list.SelectedIndexChanged += delegate { SelectionChanged(); };
             list.Resize += delegate { FitColumns(); };
             empty.Dock = DockStyle.Fill;
@@ -458,8 +492,11 @@ namespace MultiScrcpy
 
         Control BuildTerminal()
         {
-            var top = new Panel { Dock = DockStyle.Top, Height = 30, Padding = new Padding(6, 3, 3, 3) };
-            var title = new Label { Dock = DockStyle.Fill, Text = "adb terminal", TextAlign = ContentAlignment.MiddleLeft };
+            var top = new Panel { Dock = DockStyle.Top, BackColor = SystemColors.Control, Height = 30, Padding = new Padding(6, 3, 3, 3) };
+            var title = terminalTitle;
+            title.Dock = DockStyle.Fill;
+            title.TextAlign = ContentAlignment.MiddleLeft;
+            title.AutoEllipsis = true;
             var clear = new Button { Dock = DockStyle.Right, Text = "Clear", Width = 58 };
             var interrupt = new Button { Dock = DockStyle.Right, Text = "Stop", Width = 58 };
             clear.Click += delegate { var t = CurrentTerminal(); if (t != null) t.Box.Clear(); };
@@ -483,7 +520,7 @@ namespace MultiScrcpy
             line.Controls.Add(commandBox);
             line.Controls.Add(prompt);
 
-            var panel = new Panel { Dock = DockStyle.Fill };
+            var panel = new Panel { Dock = DockStyle.Fill, BackColor = SystemColors.Control };
             panel.Controls.Add(terminalHolder);
             panel.Controls.Add(line);
             panel.Controls.Add(top);
@@ -611,6 +648,7 @@ namespace MultiScrcpy
                 x.Selected = (string)x.Tag == serial;
                 if (x.Selected) x.Focused = true;
             }
+            SelectionChanged();
         }
 
         bool Ready(string serial)
@@ -628,10 +666,13 @@ namespace MultiScrcpy
             viewAll.Enabled = view.Enabled;
             stop.Enabled = tiles.Count > 0;
             foreach (ToolStripItem item in tools.Items)
-                if (item.Text != "Captures" && item.Text != "Connect IP" && item.Text != "Terminal" && item.Text != "MCP") item.Enabled = d != null;
+                if (item.Text != "Captures" && item.Text != "Connect IP" && item.Text != "Terminal" && item.Text != "Layout" && item.Text != "MCP") item.Enabled = d != null;
             record.Text = d != null && recordings.ContainsKey(d.Serial) ? "■ Stop recording" : "Record";
             wireless.Text = d != null && Wireless.Has(d.Hw ?? d.Serial) ? "Stop wireless" : "Go wireless";
-            foreach (var tile in tiles.Values) tile.Active = d != null && tile.Serial == d.Serial;
+            Tile shownTile;
+            dock.Focused = d != null && tiles.TryGetValue(d.Serial, out shownTile) ? shownTile.PaneId : null;
+            dock.Invalidate();
+            terminalTitle.Text = d != null ? Core.NameOf(d) : "No device";
             ShowTerminal(d);
         }
 
@@ -687,7 +728,7 @@ namespace MultiScrcpy
             if (awake.Checked) args.Append(" --stay-awake");
             if (mute.Checked) args.Append(" --no-audio");
 
-            var tile = new Tile(serial, Core.NameOf(device), delegate { Select(serial); }, delegate { Stop(serial); });
+            var tile = new Tile(serial, delegate { Select(serial); });
             var info = Core.Hidden(Core.Scrcpy, args.ToString());
             info.WorkingDirectory = Path.GetDirectoryName(Core.Scrcpy);
             info.RedirectStandardOutput = true;
@@ -696,6 +737,8 @@ namespace MultiScrcpy
             DataReceivedEventHandler log = delegate(object s, DataReceivedEventArgs e)
             {
                 if (e.Data == null) return;
+                var video = Regex.Match(e.Data, @"Texture.*?(\d+)x(\d+)");
+                if (video.Success) tile.Video = new Size(int.Parse(video.Groups[1].Value), int.Parse(video.Groups[2].Value));
                 lock (tile.Log)
                 {
                     tile.Log.Enqueue(e.Data);
@@ -724,23 +767,37 @@ namespace MultiScrcpy
                 return;
             }
             tiles[serial] = tile;
-            stage.Controls.Add(tile);
-            Arrange();
+            // the pane is named after the device, not the connection, so it comes back to the same place
+            tile.PaneId = "screen:" + (device.Hw ?? serial);
+            if (dock.Panes.ContainsKey(tile.PaneId)) tile.PaneId = "screen:" + serial;
+            var name = Core.NameOf(device);
+            dock.Add(new Pane
+            {
+                Id = tile.PaneId, Content = tile,
+                Title = () => (recordings.ContainsKey(serial) ? "● " : "") + name,
+                Close = () => Stop(serial),
+                Selected = () => Select(serial),
+                Menu = items => ZoomMenu(items, tile),
+                Shape = () => tile.Video
+            });
             Render(lastProblem);
         }
 
-        void Arrange()
+        void ZoomMenu(ToolStripItemCollection items, Tile tile)
         {
-            hint.Visible = tiles.Count == 0;
-            if (tiles.Count == 0 || stage.Width < 50) return;
-            int columns = tiles.Count <= 3 ? tiles.Count : (int)Math.Ceiling(Math.Sqrt(tiles.Count));
-            int rows = (tiles.Count + columns - 1) / columns;
-            int gap = 4, w = (stage.Width - gap * (columns + 1)) / columns, h = (stage.Height - gap * (rows + 1)) / rows, i = 0;
-            foreach (var tile in tiles.Values)
+            var zoom = new ToolStripMenuItem("Zoom");
+            Action<string, double, bool> add = delegate(string text, double value, bool on)
             {
-                tile.SetBounds(gap + (i % columns) * (w + gap), gap + (i / columns) * (h + gap), w, h);
-                i++;
-            }
+                var item = new ToolStripMenuItem(text) { Checked = on };
+                item.Click += delegate { tile.SetZoom(value); };
+                zoom.DropDownItems.Add(item);
+            };
+            double now = Math.Max(1, tile.Zoom);
+            add("Fit", 1, tile.Zoom == 1);
+            add("Actual size", 0, tile.Zoom == 0);
+            add("Zoom in", Math.Min(4, now * 1.25), false);
+            add("Zoom out", now / 1.25 <= 1.01 ? 1 : now / 1.25, false);
+            items.Add(zoom);
         }
 
         // picks up each new scrcpy window, keeps them sized (scrcpy resizes itself when a device rotates) and prints terminal output
@@ -770,9 +827,8 @@ namespace MultiScrcpy
             int code = 0;
             try { code = tile.Process.ExitCode; } catch { }
             tile.Host.Child = IntPtr.Zero;
-            stage.Controls.Remove(tile);
+            dock.Remove(tile.PaneId);
             tile.Dispose();
-            Arrange();
             Render(lastProblem);
             if (code == CrashCode && !tile.Stopped && tile.Attempt < OwnWindow)
             {
@@ -934,7 +990,7 @@ namespace MultiScrcpy
             var d = Active();
             if (d == null) return;
             var terminal = TerminalFor(d.Serial);
-            inner.Panel2Collapsed = false;
+            dock.Show("terminal");
             Background(delegate { terminal.Write("\n" + Core.Info(d.Serial) + "\n"); return null; });
         }
 
@@ -1128,6 +1184,7 @@ namespace MultiScrcpy
             closing = true;
             tick.Stop();
             SaveOptions();
+            dock.Close();
             wake.Set();
             foreach (var r in recordings.Values) Win32.Interrupt(r);
             foreach (var tile in tiles.Values) { tile.Stopped = true; try { tile.Process.Kill(); } catch { } }
