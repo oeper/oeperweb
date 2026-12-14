@@ -77,7 +77,7 @@ changed before importing. M4A stems depend on the browser's AAC decoder, so WAV 
 ## Find a song
 
 **Find a song** (File, New song, Add track) searches BitMidi and Wikimedia Commons from the browser and copies a MIDI
-result into the studio. MuseScore, Online Sequencer and BandLab block automated reading, so there are buttons that open
+result into the studio. MidiWorld can't be read from a page, and MuseScore, Online Sequencer and BandLab block automated reading, so there are buttons that open
 their search; the person uses the site's own download and the folder watcher picks the file up.
 
 ## epic AI
