@@ -1,7 +1,27 @@
 {
   "version": 1,
-  "updated": "2026-12-05",
+  "updated": "2026-12-14",
   "modules": [
+    {
+      "id": "vpn",
+      "name": "Personal VPN",
+      "tagline": "Your own VPN through home, for your own devices.",
+      "description": "Browse from anywhere as if you were at home. Runs sing-box with two disguised protocols: VLESS+REALITY over TCP (looks like a visit to an ordinary HTTPS site) and Hysteria2 over UDP (backup, often faster). Strict networks can spot and block plain WireGuard and OpenVPN; these are much harder to single out. Needs a home connection with a public IP: on your router, forward both TCP and UDP port 443 to this device's port 8443. The module's log shows two links to add in a VPN app (v2rayNG or Hiddify on Android, v2rayN or Hiddify on computers, Streisand or Shadowrocket on iPhone). Install the app and test it before you travel. Don't send this traffic through a Cloudflare tunnel: their terms forbid it.",
+      "category": "Security",
+      "author": "Searver",
+      "homepage": "https://sing-box.sagernet.org",
+      "license": "GPL-3.0",
+      "params": [
+        {"key": "HOST", "label": "Home address", "default": "auto", "hint": "a DDNS name is best; auto = your current public IP"},
+        {"key": "PUBLIC_PORT", "label": "Port on the router", "default": "443", "hint": "the outside port you forward"},
+        {"key": "SNI", "label": "Site to look like", "default": "www.nvidia.com", "hint": "a big HTTPS site; not every site works"},
+        {"key": "LAN", "label": "Allow reaching home devices", "default": "no", "hint": "yes or no"}
+      ],
+      "install": "apk add --no-cache sing-box openssl\nmkdir -p keys\n[ -s keys/uuid ] || sing-box generate uuid > keys/uuid\n[ -s keys/reality ] || sing-box generate reality-keypair > keys/reality\n[ -s keys/shortid ] || openssl rand -hex 8 > keys/shortid\n[ -s keys/hy2 ] || openssl rand -hex 16 > keys/hy2\n[ -s keys/obfs ] || openssl rand -hex 16 > keys/obfs\n[ -s keys/cert.pem ] || openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 -subj \"/CN=$SNI\" -keyout keys/key.pem -out keys/cert.pem 2>/dev/null\nchmod 600 keys/*\ncat > run.sh <<'RUN'\nset -e\nUUID=$(cat keys/uuid)\nPRIV=$(sed -n 's/^PrivateKey: *//p' keys/reality)\nPUB=$(sed -n 's/^PublicKey: *//p' keys/reality)\nSID=$(cat keys/shortid)\nHY=$(cat keys/hy2)\nOBFS=$(cat keys/obfs)\nPIN=$(openssl x509 -noout -fingerprint -sha256 -in keys/cert.pem | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f')\nADDR=\"$HOST\"\nif [ \"$ADDR\" = auto ]; then\n  ADDR=$(wget -qO- -T 10 https://api.ipify.org || true)\n  [ -n \"$ADDR\" ] || ADDR=YOUR-HOME-ADDRESS\nfi\n# unless asked otherwise, people on the VPN can't reach the home network or this device\nRULES='{\"action\":\"resolve\"},{\"ip_is_private\":true,\"action\":\"reject\"}'\n[ \"$LAN\" = yes ] && RULES=''\ncat > config.json <<JSON\n{\n  \"log\": {\"level\": \"warn\", \"timestamp\": true},\n  \"dns\": {\"servers\": [{\"type\": \"local\", \"tag\": \"local\"}]},\n  \"inbounds\": [\n    {\"type\": \"vless\", \"tag\": \"reality\", \"listen\": \"::\", \"listen_port\": $PORT,\n     \"users\": [{\"uuid\": \"$UUID\", \"flow\": \"xtls-rprx-vision\"}],\n     \"tls\": {\"enabled\": true, \"server_name\": \"$SNI\",\n             \"reality\": {\"enabled\": true, \"handshake\": {\"server\": \"$SNI\", \"server_port\": 443},\n                         \"private_key\": \"$PRIV\", \"short_id\": [\"$SID\"]}}},\n    {\"type\": \"hysteria2\", \"tag\": \"hy2\", \"listen\": \"::\", \"listen_port\": $PORT,\n     \"users\": [{\"password\": \"$HY\"}],\n     \"obfs\": {\"type\": \"salamander\", \"password\": \"$OBFS\"},\n     \"tls\": {\"enabled\": true, \"server_name\": \"$SNI\", \"certificate_path\": \"keys/cert.pem\", \"key_path\": \"keys/key.pem\"}}\n  ],\n  \"outbounds\": [{\"type\": \"direct\", \"tag\": \"direct\"}],\n  \"route\": {\"default_domain_resolver\": \"local\", \"final\": \"direct\", \"rules\": [$RULES]}\n}\nJSON\nchmod 600 config.json\nsing-box check -c config.json\nprintf '%s\\n%s\\n' \\\n  \"vless://$UUID@$ADDR:$PUBLIC_PORT?encryption=none&flow=xtls-rprx-vision&security=reality&sni=$SNI&fp=chrome&pbk=$PUB&sid=$SID&type=tcp#Home-REALITY\" \\\n  \"hysteria2://$HY@$ADDR:$PUBLIC_PORT/?obfs=salamander&obfs-password=$OBFS&sni=$SNI&insecure=1&pinSHA256=$PIN#Home-Hysteria2\" > links.txt\nchmod 600 links.txt\necho \"VPN server listening on port $PORT (TCP and UDP). Keep these two links private.\"\necho \"Add both to your VPN app (also saved in $MODULE_DIR/links.txt):\"\ncat links.txt\nexec sing-box run -c config.json\nRUN\n",
+      "start": "exec sh run.sh",
+      "port": 8443, "ramMb": 60, "diskMb": 60,
+      "notes": "Keys stay the same when you reinstall. Removing the module deletes them, and the old links stop working."
+    },
     {
       "id": "website",
       "name": "Static website",
