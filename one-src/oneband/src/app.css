@@ -429,7 +429,7 @@ kbd { font: 600 11px var(--font-mono); padding: 2px 6px; border-radius: 5px; bor
 .toast { background: var(--inverse-surface); color: var(--inverse-on-surface); border: 1px solid transparent; border-radius: 8px; padding: 12px 16px; font-size: 13px; box-shadow: var(--elev3); transition: opacity .3s, transform .3s; text-align: center; }
 .toast.err { border-color: var(--rec); }
 .toast.out { opacity: 0; transform: translateY(6px); }
-.busy { position: fixed; inset: 0; z-index: 250; display: grid; place-content: center; justify-items: center; gap: 12px; background: rgba(5, 7, 10, .55); color: #fff; font-weight: 600; }
+.busy-cover { position: fixed; inset: 0; z-index: 250; display: grid; place-content: center; justify-items: center; gap: 12px; background: rgba(5, 7, 10, .55); color: #fff; font-weight: 600; }
 .spinner { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, .25); border-top-color: var(--accent); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -574,7 +574,7 @@ a.linkish { display: inline; }
 .modal { animation: rise-in .22s var(--ease-out); }
 .toast { animation: rise-in .22s var(--ease-out); }
 .dock-panel { animation: fade-in .16s ease-out; }
-.busy { animation: fade-in .2s ease-out; }
+.busy-cover { animation: fade-in .2s ease-out; }
 @keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(.97); } }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes rise-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }

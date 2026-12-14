@@ -586,7 +586,7 @@ ui.flatNotes = tr => {
   return out;
 };
 const renderBusy = async (label, fn) => {
-  const box = h('div', { class: 'busy', role: 'status' }, h('div', { class: 'spinner' }), h('span', null, label));
+  const box = h('div', { class: 'busy-cover', role: 'status' }, h('div', { class: 'spinner' }), h('span', null, label));
   document.body.append(box);
   await new Promise(r => setTimeout(r, 30));
   try { return await fn(); } catch (e) { console.error(e); RW.toast('Export failed: ' + (e.message || e), 'err'); } finally { box.remove(); }

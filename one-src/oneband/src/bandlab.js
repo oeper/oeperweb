@@ -297,7 +297,7 @@ BL.open = (initialFiles) => {
     const use = st.items.filter(i => i.status === 'ready' && i.role !== 'skip');
     if (!use.length) { RW.toast('Add your BandLab files first', 'err'); return false; }
     const bpm = RW.clamp(+st.bpm || 120, 20, 300);
-    const box = h('div', { class: 'busy', role: 'status' }, h('div', { class: 'spinner' }), h('span', null, 'Building your song…'));
+    const box = h('div', { class: 'busy-cover', role: 'status' }, h('div', { class: 'spinner' }), h('span', null, 'Building your song…'));
     document.body.append(box);
     try {
       for (const it of use) if (it.kind === 'audio' && !it.assetId) it.assetId = await RW.assets.addDecoded(it.file, it.raw, it.buf);

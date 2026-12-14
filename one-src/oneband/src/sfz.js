@@ -246,7 +246,7 @@ const pool = async (list, n, fn) => {
 };
 const busy = label => {
   const txt = h('span', null, label);
-  const box = h('div', { class: 'busy', role: 'status' }, h('div', { class: 'spinner' }), txt);
+  const box = h('div', { class: 'busy-cover', role: 'status' }, h('div', { class: 'spinner' }), txt);
   document.body.append(box);
   return { set: s => { txt.textContent = s; }, close: () => box.remove() };
 };
