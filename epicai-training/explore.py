@@ -186,10 +186,15 @@ def main():
         """Same rule as TrainingData.record on the phone: up to 4 clickable, unambiguous, sensibly sized buttons per screen."""
         nonlocal count
         W, H = png_size(shot)
-        labels = {}
+        named = {}
         for n in nodes:
-            labels[n.label.lower()] = labels.get(n.label.lower(), 0) + 1
-        picks = [n for n in nodes if n.clickable and not n.editable and not n.password and 2 <= len(n.label) <= 40 and labels[n.label.lower()] == 1
+            named.setdefault(n.label.lower(), []).append(n)
+
+        def unique(n):
+            # a row's own text (not tappable, inside the row) is the same thing as the row, not a second one with that name
+            return all(o is n or (not o.clickable and o.l >= n.l and o.t >= n.t and o.r <= n.r and o.b <= n.b) for o in named[n.label.lower()])
+
+        picks = [n for n in nodes if n.clickable and not n.editable and not n.password and 2 <= len(n.label) <= 40 and unique(n)
                  and (sig, n.label) not in recorded and n.l >= 0 and n.t >= 0 and n.r <= W and n.b <= H and n.r - n.l >= 24 and n.b - n.t >= 24
                  and (n.r - n.l) * (n.b - n.t) < W * H * 0.4]
         random.shuffle(picks)
