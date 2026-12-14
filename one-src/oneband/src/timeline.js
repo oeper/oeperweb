@@ -40,6 +40,11 @@ A.mount = (el) => {
   A.scroll.addEventListener('dragleave', () => A.scroll.classList.remove('dropping'));
   A.scroll.addEventListener('drop', e => { e.preventDefault(); A.scroll.classList.remove('dropping'); A.handleDrop(e); });
   new ResizeObserver(() => { A.drawRuler(); A.drawAutos(); }).observe(A.scroll);
+  // the playhead line can be grabbed anywhere in the lanes (region trim handles and buttons still win)
+  A.scroll.addEventListener('pointerdown', e => { if (e.button === 0 && A.nearPlayhead(e.target, e.clientX, e.clientY, e.pointerType === 'mouse' ? 5 : 12)) A.dragPlayhead(e); }, true);
+  A.scroll.addEventListener('pointermove', e => A.scroll.classList.toggle('near-ph', !e.buttons && A.nearPlayhead(e.target, e.clientX, e.clientY, 5)));
+  A.scroll.addEventListener('pointerleave', () => A.scroll.classList.remove('near-ph'));
+  A.scroll.addEventListener('touchstart', e => { const t = e.touches[0]; if (e.touches.length === 1 && A.nearPlayhead(e.target, t.clientX, t.clientY, 12)) e.preventDefault(); }, { passive: false });
   A.render();
 };
 A.setZoom = (z, anchorBeat, anchorPx) => {
@@ -69,8 +74,9 @@ A.render = (opts = {}) => {
   const corner = h('div', { class: 'arr-corner' },
     h('button', { class: 'btn small primary add-track', type: 'button', onclick: () => RW.ui.addTrackDialog() }, RW.ic('plus'), 'Add track'),
     h('span', { class: 'track-count' }, P.tracks.length + (P.tracks.length === 1 ? ' track' : ' tracks')));
-  A.rulerCv = h('canvas', { class: 'ruler', 'aria-label': 'Timeline ruler: click to move the playhead, drag across the top half to set the loop' });
-  const rulerLane = h('div', { class: 'ruler-lane', style: { width: W + 'px' } }, A.rulerCv);
+  A.rulerCv = h('canvas', { class: 'ruler', 'aria-label': 'Timeline ruler: click or drag to move the playhead, drag across the top half to set the loop' });
+  A.handleEl = h('div', { class: 'ph-handle', title: 'Drag to move the playhead', onpointerdown: e => { if (e.button === 0) A.dragPlayhead(e); } });
+  const rulerLane = h('div', { class: 'ruler-lane', style: { width: W + 'px' } }, A.rulerCv, A.handleEl);
   inner.append(h('div', { class: 'arr-row ruler-row', style: { height: RULER_H + 'px' } }, corner, rulerLane));
   A.bindRuler(A.rulerCv);
   // tracks
@@ -592,10 +598,47 @@ A.positionLoop = () => {
   A.loopShade.style.width = Math.max(0, (L.end - L.start) * ppb) + 'px';
   A.loopShade.hidden = !L.on;
 };
+A.playheadBeat = () => Math.max(0, A.scrubBeat ?? (RW.engine && RW.engine.playing ? RW.engine.position : RW.state.playhead));
 A.positionPlayhead = (beat) => {
   if (!A.playheadEl) return;
-  const b = beat ?? (RW.engine && RW.engine.playing ? RW.engine.position : RW.state.playhead);
-  A.playheadEl.style.transform = `translateX(${HEAD_W + Math.max(0, b) * A.ppb()}px)`;
+  const x = Math.max(0, A.scrubBeat ?? beat ?? A.playheadBeat()) * A.ppb();
+  A.playheadEl.style.transform = `translateX(${HEAD_W + x}px)`;
+  A.playheadEl.style.visibility = x < A.scroll.scrollLeft - 1 ? 'hidden' : ''; // scrolled under the track headers
+  if (A.handleEl) A.handleEl.style.transform = `translateX(${x}px)`;
+};
+A.nearPlayhead = (target, cx, cy, slop) => {
+  if (!A.playheadEl || RW.state.recording || target.closest('.rg-h, .ruler-row, .auto-row, button, input, select, .knob')) return false;
+  const sc = A.scroll, r = sc.getBoundingClientRect(), x = cx - r.left, at = A.playheadBeat() * A.ppb() - sc.scrollLeft;
+  if (at < -1 || x > sc.clientWidth || cy - r.top > sc.clientHeight) return false; // off screen, or on a scrollbar
+  return Math.abs(x - HEAD_W - at) <= slop;
+};
+// Drag the playhead: it snaps like a ruler click, scrolls the song at the edges, and playback resumes from where it's dropped.
+A.dragPlayhead = e => {
+  if (RW.state.recording) return;
+  e.preventDefault(); e.stopPropagation();
+  const sc = A.scroll, id = e.pointerId, x0 = e.clientX;
+  const beatAt = cx => (cx - sc.getBoundingClientRect().left - HEAD_W + sc.scrollLeft) / A.ppb();
+  const grab = beatAt(x0) - A.playheadBeat(); // so it doesn't jump when grabbed off-centre
+  let x = x0, moved = false, raf = 0;
+  const apply = () => { A.scrubBeat = Math.max(0, A.snap(beatAt(x) - grab)); RW.ui.seek(A.scrubBeat, true); };
+  const edge = () => {
+    const r = sc.getBoundingClientRect(), lo = r.left + HEAD_W + 28, hi = r.left + sc.clientWidth - 28;
+    const v = x > hi ? x - hi : x < lo && sc.scrollLeft > 0 ? x - lo : 0;
+    if (v && moved) { sc.scrollLeft += RW.clamp(v, -60, 60) * 0.4; apply(); }
+    raf = requestAnimationFrame(edge);
+  };
+  const mv = ev => { if (ev.pointerId !== id) return; x = ev.clientX; if (Math.abs(x - x0) > 2) moved = true; if (moved) apply(); };
+  const up = ev => {
+    if (ev.pointerId !== id) return;
+    window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+    cancelAnimationFrame(raf);
+    const b = A.scrubBeat;
+    A.scrubBeat = null; A.dragging = false; sc.classList.remove('scrubbing');
+    if (b != null && RW.engine.playing) RW.ui.seek(b);
+  };
+  A.dragging = true; sc.classList.add('scrubbing');
+  window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  raf = requestAnimationFrame(edge);
 };
 // Follow the playhead like a tape: once it reaches 70% of the view the song scrolls under it continuously
 // (no page jumps); when it jumps back (loop, seek) the view glides there. Pauses for a moment after the
