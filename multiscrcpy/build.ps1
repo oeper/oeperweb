@@ -44,4 +44,16 @@ $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
     /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /r:System.Xml.dll Core.cs Window.cs Dock.cs Mcp.cs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Remove-Item multiscrcpy.ico
+
+# for Epicenter (epicenter/index.json): its icon, and the version + checksum of this build
+[IO.File]::WriteAllBytes("$PSScriptRoot\icon.png", $images[3][1])
+$version = [version](Get-Item multiscrcpy.exe).VersionInfo.FileVersion
+$manifest = [ordered]@{
+    versionCode = $version.Major * 10000 + $version.Minor * 100 + $version.Build
+    versionName = $version.ToString(3)
+    size        = (Get-Item multiscrcpy.exe).Length
+    sha256      = (Get-FileHash multiscrcpy.exe -Algorithm SHA256).Hash.ToLower()
+    notes       = 'Layout like Android Studio: drag tabs to split, group, float, zoom and save layouts.'
+}
+[IO.File]::WriteAllText("$PSScriptRoot\update.json", (ConvertTo-Json $manifest))
 Get-Item multiscrcpy.exe | Select-Object Name, Length

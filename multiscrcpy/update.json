@@ -1,0 +1,7 @@
+{
+    "versionCode":  10000,
+    "versionName":  "1.0.0",
+    "size":  128512,
+    "sha256":  "473c0df6fafa632d7febfe9f27974a83517c00cec77fb48712f31b7e43294bb7",
+    "notes":  "Layout like Android Studio: drag tabs to split, group, float, zoom and save layouts."
+}

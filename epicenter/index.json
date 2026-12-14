@@ -141,6 +141,29 @@
       ]
     },
     {
+      "id": "dev.oeper.multiscrcpy",
+      "name": "multiscrcpy",
+      "summary": "See and control your Android devices on your Windows PC, several at once, with an adb terminal built in.",
+      "description": "multiscrcpy shows every connected Android phone and tablet inside one window, over USB or Wi-Fi. Arrange the screens, device list and terminal however you like: split, tab, float, zoom and save layouts. It also takes screenshots, records, installs APKs, manages apps and works as an MCP server for AI tools. You need scrcpy installed: multiscrcpy uses your own copy and does not include it.",
+      "icon": "https://oeper.dev/multiscrcpy/icon.png",
+      "categories": [
+        "developer",
+        "tools"
+      ],
+      "homepage": "https://oeper.dev/tools",
+      "author": "oeper",
+      "assets": [
+        {
+          "platform": "windows",
+          "format": "portable",
+          "label": "Portable",
+          "arch": "universal",
+          "url": "https://oeper.dev/multiscrcpy/multiscrcpy.exe",
+          "manifest": "https://oeper.dev/multiscrcpy/update.json"
+        }
+      ]
+    },
+    {
       "id": "dev.oeper.epicai.wear",
       "name": "epic AI for Wear OS (beta)",
       "summary": "Ask epic AI from your watch. For Wear OS watches only, not for phones.",
