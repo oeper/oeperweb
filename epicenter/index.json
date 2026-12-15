@@ -239,7 +239,7 @@
       "summary": "Make and sequence haptic effects and vibration patterns on your phone.",
       "description": "Hapgen is a haptic studio for your phone. Build a pattern from the motor's built-in effects (tick, click, thud, rise, fall and more) plus buzzes and ramps you draw yourself, drag bars on a timeline to retime them or change their strength, or switch on Record and tap out a rhythm. Start from 12 starter feels such as Correct, Wrong, Streak up and Heartbeat, loop a pattern, then export it as Kotlin code or share it as JSON. Needs a phone with a vibration motor; strength control and the built-in effects depend on the motor.",
       "icon": "https://oeper.dev/hapgen.png?v=1",
-      "screenshots": ["https://oeper.dev/epicenter/shots/hapgen-1.webp?v=1", "https://oeper.dev/epicenter/shots/hapgen-2.webp?v=1", "https://oeper.dev/epicenter/shots/hapgen-3.webp?v=1"],
+      "screenshots": ["https://oeper.dev/epicenter/shots/hapgen-1.webp?v=2", "https://oeper.dev/epicenter/shots/hapgen-2.webp?v=1", "https://oeper.dev/epicenter/shots/hapgen-3.webp?v=1"],
       "categories": [
         "tools",
         "developer"
