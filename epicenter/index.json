@@ -255,6 +255,29 @@
           "arch": "universal"
         }
       ]
+    },
+    {
+      "id": "dev.oeper.epickey",
+      "package": "dev.oeper.epickey",
+      "name": "epickey",
+      "summary": "A keyboard laid out like Gboard, with its own glide typing and a vocabulary you can export and import.",
+      "description": "epickey is a keyboard that looks and behaves like Gboard, with the parts that annoyed people changed. It has its own glide typing decoder that reads the shape of your swipe, where it starts and ends, and how likely each word is. Suggestions and auto-correction fix one-letter slips, backspace after a glide removes the whole word, and the layout, long-press accents, symbols and emoji pages work the way you expect. The words it learns stay on your phone and you can save them as a word list, a Gboard-style dictionary zip or a JSON backup, and load them into any other keyboard. To bring words from Gboard, export its Personal dictionary and import the zip here, or import Android's own personal dictionary. Light and dark themes follow the system. Not included yet: other languages, voice typing, the clipboard and translate toolbar, themes and backgrounds, one-handed mode, GIFs and emoji search.",
+      "icon": "https://oeper.dev/epickey.png?v=1",
+      "screenshots": ["https://oeper.dev/epicenter/shots/epickey-1.webp?v=1", "https://oeper.dev/epicenter/shots/epickey-2.webp?v=1", "https://oeper.dev/epicenter/shots/epickey-3.webp?v=1"],
+      "categories": [
+        "tools"
+      ],
+      "author": "oeper",
+      "assets": [
+        {
+          "platform": "android",
+          "format": "apk",
+          "url": "https://oeper.dev/download/epickey.apk",
+          "manifest": "https://github.com/oeper/releases/releases/download/epickey-latest/update.json",
+          "minSdk": 26,
+          "arch": "universal"
+        }
+      ]
     }
   ]
 }

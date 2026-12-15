@@ -15,6 +15,7 @@ const FILES = {
   'epic-ai-wear.apk': ['https://github.com/oeper/releases/releases/download/epicai-wear-latest/EpicAI-Wear.apk', 'EpicAI-Wear.apk', 'application/vnd.android.package-archive'],
   'quickinvoice.apk': ['https://github.com/oeper/releases/releases/download/quickinvoice-latest/QuickInvoice.apk', 'QuickInvoice.apk', 'application/vnd.android.package-archive'],
   'hapgen.apk': ['https://github.com/oeper/releases/releases/download/hapgen-latest/Hapgen.apk', 'Hapgen.apk', 'application/vnd.android.package-archive'],
+  'epickey.apk': ['https://github.com/oeper/releases/releases/download/epickey-latest/Epickey.apk', 'Epickey.apk', 'application/vnd.android.package-archive'],
   'epic-ai-windows.exe': [DESKTOP + 'epic-AI-Setup.exe', 'epic-AI-Setup.exe', 'application/vnd.microsoft.portable-executable'],
   'epic-ai-windows-portable.exe': [DESKTOP + 'epic-AI-Portable.exe', 'epic-AI-Portable.exe', 'application/vnd.microsoft.portable-executable'],
   // one universal Tauri build runs on Apple silicon and Intel; the two old names stay so existing links keep working
