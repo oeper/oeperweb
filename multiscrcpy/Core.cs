@@ -19,8 +19,8 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("multiscrcpy")]
 [assembly: AssemblyDescription("View and control connected Android devices with scrcpy and adb")]
 [assembly: AssemblyCompany("oeper.dev")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace MultiScrcpy
 {
@@ -473,6 +473,7 @@ namespace MultiScrcpy
         {
             Core.LocateAtStart();
             Wireless.Load(Core.LoadSettings());
+            UsbNet.Load(Core.LoadSettings());
             if (args.Length > 0 && args[0] == "--mcp")
             {
                 // programs started from here must not inherit the pipes the MCP client talks over

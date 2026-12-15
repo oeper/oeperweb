@@ -1,7 +1,7 @@
 {
-    "versionCode":  10000,
-    "versionName":  "1.0.0",
-    "size":  128512,
-    "sha256":  "473c0df6fafa632d7febfe9f27974a83517c00cec77fb48712f31b7e43294bb7",
-    "notes":  "Layout like Android Studio: drag tabs to split, group, float, zoom and save layouts."
+    "versionCode":  10100,
+    "versionName":  "1.1.0",
+    "size":  136192,
+    "sha256":  "c3e163c70ada2d5d711217d72940ab74b0f296aac03f82d0aed823a7073d0ae5",
+    "notes":  "Internet over USB: switch it on for each device (gnirehtet reverse tethering)."
 }

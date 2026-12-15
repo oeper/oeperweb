@@ -41,7 +41,7 @@ $out.Flush()
 
 $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 & $csc /nologo /target:winexe /platform:anycpu /optimize+ /out:multiscrcpy.exe /win32icon:multiscrcpy.ico `
-    /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /r:System.Xml.dll Core.cs Window.cs Dock.cs Mcp.cs
+    /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /r:System.Xml.dll Core.cs Window.cs Dock.cs Mcp.cs Net.cs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Remove-Item multiscrcpy.ico
 
@@ -53,7 +53,7 @@ $manifest = [ordered]@{
     versionName = $version.ToString(3)
     size        = (Get-Item multiscrcpy.exe).Length
     sha256      = (Get-FileHash multiscrcpy.exe -Algorithm SHA256).Hash.ToLower()
-    notes       = 'Layout like Android Studio: drag tabs to split, group, float, zoom and save layouts.'
+    notes       = 'Internet over USB: switch it on for each device (gnirehtet reverse tethering).'
 }
 [IO.File]::WriteAllText("$PSScriptRoot\update.json", (ConvertTo-Json $manifest))
 Get-Item multiscrcpy.exe | Select-Object Name, Length

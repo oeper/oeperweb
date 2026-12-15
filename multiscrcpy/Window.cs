@@ -299,7 +299,7 @@ namespace MultiScrcpy
         List<Device> devices = new List<Device>();
         volatile bool closing;
         volatile string[] busy = new string[0];
-        ToolStripButton wireless;
+        ToolStripButton wireless, usbNet;
         string lastProblem, shownTerminal;
         int historyAt;
 
@@ -394,6 +394,7 @@ namespace MultiScrcpy
             tools.Items.Add(new ToolStripSeparator());
             Tool("Info", ShowInfo);
             wireless = Tool("Go wireless", GoWireless);
+            usbNet = Tool("USB internet", ToggleUsbNet);
             Tool("Connect IP", ConnectIp);
             Tool("Terminal", delegate { dock.Toggle("terminal"); });
             var layout = new ToolStripDropDownButton("Layout") { DisplayStyle = ToolStripItemDisplayStyle.Text };
@@ -569,6 +570,7 @@ namespace MultiScrcpy
                     now = Core.Devices();
                     // switching a device to Wi-Fi restarts its connection: list again before showing anything
                     if (Wireless.Keep(now, busy)) { wake.WaitOne(500); continue; }
+                    UsbNet.Keep(now);
                 }
                 catch (System.ComponentModel.Win32Exception) { problem = "scrcpy wasn't found.\nPress \"Find scrcpy...\", or \"Get scrcpy\" to download it."; }
                 catch (Exception e) { problem = e.Message; }
@@ -619,7 +621,7 @@ namespace MultiScrcpy
                 Set(item, 0, Core.NameOf(d));
                 Set(item, 1, d.Link);
                 Set(item, 2, recordings.ContainsKey(d.Serial) ? "Recording" : tiles.ContainsKey(d.Serial) ? "Viewing"
-                    : d.State == "device" ? "Ready" : d.State == "unauthorized" ? "Allow on device" : d.State);
+                    : d.State == "device" ? (UsbNet.Has(d.Hw ?? d.Serial) ? "Ready · net" : "Ready") : d.State == "unauthorized" ? "Allow on device" : d.State);
                 item.ToolTipText = d.Link + "  " + d.Serial;
             }
             list.ShowItemToolTips = true;
@@ -669,6 +671,7 @@ namespace MultiScrcpy
                 if (item.Text != "Captures" && item.Text != "Connect IP" && item.Text != "Terminal" && item.Text != "Layout" && item.Text != "MCP") item.Enabled = d != null;
             record.Text = d != null && recordings.ContainsKey(d.Serial) ? "■ Stop recording" : "Record";
             wireless.Text = d != null && Wireless.Has(d.Hw ?? d.Serial) ? "Stop wireless" : "Go wireless";
+            usbNet.Text = d != null && UsbNet.Has(d.Hw ?? d.Serial) ? "USB internet: on" : "USB internet: off";
             Tile shownTile;
             dock.Focused = d != null && tiles.TryGetValue(d.Serial, out shownTile) ? shownTile.PaneId : null;
             dock.Invalidate();
@@ -994,6 +997,35 @@ namespace MultiScrcpy
             Background(delegate { terminal.Write("\n" + Core.Info(d.Serial) + "\n"); return null; });
         }
 
+        void ToggleUsbNet()
+        {
+            var d = Active();
+            if (d == null) return;
+            var id = d.Hw ?? d.Serial;
+            if (UsbNet.Has(id))
+            {
+                status.Text = "Turning USB internet off...";
+                Background(delegate { var problem = UsbNet.Disable(d.Serial, id); return problem ?? "USB internet is off for " + Core.NameOf(d) + "."; }, SaveOptions);
+                return;
+            }
+            if (UsbNet.Exe == null)
+            {
+                using (var open = new OpenFileDialog { Title = "Find gnirehtet.exe", Filter = "gnirehtet.exe|gnirehtet.exe" })
+                {
+                    if (open.ShowDialog(this) != DialogResult.OK) { status.Text = "USB internet needs gnirehtet (github.com/Genymobile/gnirehtet). Download it, then press this again."; return; }
+                    UsbNet.Exe = open.FileName;
+                }
+            }
+            status.Text = "Turning USB internet on...";
+            var name = Core.NameOf(d);
+            Background(delegate
+            {
+                var problem = UsbNet.Enable(d.Serial, id);
+                wake.Set();
+                return problem ?? name + " now uses this PC's internet through the cable.";
+            }, SaveOptions);
+        }
+
         void GoWireless()
         {
             var d = Active();
@@ -1175,7 +1207,9 @@ namespace MultiScrcpy
                 { "awake", awake.Checked ? "1" : "0" },
                 { "mute", mute.Checked ? "1" : "0" },
                 { "autoView", autoView.Checked ? "1" : "0" },
-                { "wireless", Wireless.Save() }
+                { "wireless", Wireless.Save() },
+                { "usbnet", UsbNet.Save() },
+                { "gnirehtet", UsbNet.Exe ?? "" }
             });
         }
 
@@ -1189,6 +1223,7 @@ namespace MultiScrcpy
             foreach (var r in recordings.Values) Win32.Interrupt(r);
             foreach (var tile in tiles.Values) { tile.Stopped = true; try { tile.Process.Kill(); } catch { } }
             foreach (var t in terminals.Values) t.Stop();
+            UsbNet.Shutdown(null);
         }
     }
 }

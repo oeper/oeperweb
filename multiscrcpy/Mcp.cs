@@ -92,6 +92,7 @@ namespace MultiScrcpy
                 Tool("list_devices", "Connected Android devices and their serials.", true, ""),
                 Tool("screenshot", "See the device's screen.", true, ""),
                 Tool("device_info", "Model, Android version, battery, screen size, free storage and Wi-Fi address.", true, ""),
+                Tool("usb_internet", "Give the device internet through the USB cable (reverse tethering with gnirehtet). Leave enable out to see the state.", false, "", "enable:boolean:true to turn on, false to turn off"),
                 Tool("ui_elements", "List what is on screen (text, descriptions, ids) with the coordinates of each element.", true, ""),
                 Tool("tap", "Tap the screen.", false, "x,y", "x:number:screenshot pixels", "y:number:screenshot pixels", "long_press:boolean:hold instead of tapping"),
                 Tool("swipe", "Swipe or scroll.", false, "x1,y1,x2,y2", "x1:number:start x", "y1:number:start y", "x2:number:end x", "y2:number:end y", "duration_ms:number:default 300"),
@@ -121,6 +122,14 @@ namespace MultiScrcpy
             {
                 case "screenshot": return Picture(serial);
                 case "device_info": return Say(Core.Info(serial));
+                case "usb_internet":
+                    {
+                        var d = Core.Merge(Core.Devices(), null).Find(x => x.Serial == serial);
+                        var id = d != null && d.Hw != null ? d.Hw : serial;
+                        if (!a.ContainsKey("enable")) return Say("USB internet is " + (UsbNet.Has(id) ? "on" : "off") + " for " + serial + ".");
+                        var problem = Flag(a, "enable") ? UsbNet.Enable(serial, id) : UsbNet.Disable(serial, id);
+                        return Say(problem ?? (Flag(a, "enable") ? "On: the device uses this PC's internet through the cable." : "Off."));
+                    }
                 case "ui_elements": return Say(Elements(serial));
                 case "tap":
                 {
