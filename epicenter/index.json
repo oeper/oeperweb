@@ -224,6 +224,29 @@
           "url": "https://github.com/oeper/traffic-lights/raw/refs/heads/main/traffic-light.pock.zip"
         }
       ]
+    },
+    {
+      "id": "dev.oeper.hapgen",
+      "package": "dev.oeper.hapgen",
+      "name": "Hapgen",
+      "summary": "Make and sequence haptic effects and vibration patterns on your phone.",
+      "description": "Hapgen is a haptic studio for your phone. Build a pattern from the motor's built-in effects (tick, click, thud, rise, fall and more) plus buzzes and ramps you draw yourself, drag bars on a timeline to retime them or change their strength, or switch on Record and tap out a rhythm. Start from 12 starter feels such as Correct, Wrong, Streak up and Heartbeat, loop a pattern, then export it as Kotlin code or share it as JSON. Needs a phone with a vibration motor; strength control and the built-in effects depend on the motor.",
+      "icon": "https://oeper.dev/hapgen.png?v=1",
+      "categories": [
+        "tools",
+        "developer"
+      ],
+      "author": "oeper",
+      "assets": [
+        {
+          "platform": "android",
+          "format": "apk",
+          "url": "https://oeper.dev/download/hapgen.apk",
+          "manifest": "https://github.com/oeper/releases/releases/download/hapgen-latest/update.json",
+          "minSdk": 31,
+          "arch": "universal"
+        }
+      ]
     }
   ]
 }
