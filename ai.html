@@ -1068,6 +1068,21 @@ const PicStore = (() => {
   };
 })();
 function picSrc(rec) { return 'data:' + (rec.mime || 'image/jpeg') + ';base64,' + rec.data; }
+// A picture the person attached when the file server could not take the upload: shrunk to a 1024 px JPEG, kept in this browser (PicStore) and sent to the model from there.
+// The message only holds {id, w, h}; on another device the picture is not there, so it is simply left out of what the model gets.
+async function keepAttachedPicture(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('could not read that picture')); i.src = url; });
+    const k = Math.min(1, 1024 / Math.max(im.naturalWidth, im.naturalHeight));
+    const w = Math.max(1, Math.round(im.naturalWidth * k)), h = Math.max(1, Math.round(im.naturalHeight * k));
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(im, 0, 0, w, h);
+    const id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    await PicStore.put({ id, mime: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.85).split(',')[1], w, h });
+    return { id, w, h };
+  } finally { URL.revokeObjectURL(url); }
+}
 function picNode(p, rec) {
   const box = document.createElement('div');
   const src = picSrc(rec);
@@ -1119,7 +1134,7 @@ function rateMessage(index, v, wrap) {
   wrap.querySelectorAll('[data-rate-msg]').forEach(b => b.classList.toggle('on', +b.dataset.rateMsg === m.rating));
   if (m.rating === 1 && getCurrentUser()) workerCall('POST', '/api/feedback', { kind: 'rating', message: '👍 Helpful answer', app: 'site' }).catch(() => {});
 }
-function addMessageEl(role, content, imageUrl, index, docLinks, botLinks, images) {
+function addMessageEl(role, content, imageUrl, index, docLinks, botLinks, images, localPic) {
   document.getElementById('chatEmpty')?.remove();
   const wrap = document.createElement('div');
   wrap.className = 'msg ' + role;
@@ -1131,7 +1146,7 @@ function addMessageEl(role, content, imageUrl, index, docLinks, botLinks, images
   wrap.innerHTML = `
     ${role === 'user' ? '' : `<div class="msg-avatar">${EPIC_MARK_SVG}</div>`}
     <div class="msg-col">
-      ${imageUrl ? `<img class="msg-attach-img" src="${escHtml(imageUrl)}" alt="">` : ''}
+      ${imageUrl ? `<img class="msg-attach-img" src="${escHtml(imageUrl)}" alt="">` : localPic ? '<img class="msg-attach-img" data-local-pic alt="" style="display:none">' : ''}
       <div class="msg-bubble"></div>
       ${docLinks && docLinks.length ? `<div class="doc-links">${docLinks.map(d => `<a class="doc-link-chip" href="${escHtml(oneDocUrl(d.id))}" target="_blank" rel="noopener"><span class="material-symbols-rounded">description</span>Open “${escHtml(d.title)}” in oneWord</a>`).join('')}</div>` : ''}
       ${botLinks && botLinks.length ? `<div class="doc-links">${botLinks.map(botChipHtml).join('')}</div>` : ''}
@@ -1154,6 +1169,7 @@ function addMessageEl(role, content, imageUrl, index, docLinks, botLinks, images
   }
   else if (content) renderAssistantContent(bubble, '', content, true);
   if (images && images.length) images.forEach(p => fillPicSlot(wrap.querySelector(`[data-pic="${CSS.escape(p.id)}"]`), p));
+  if (localPic) PicStore.get(localPic.id).then(rec => { const im = wrap.querySelector('[data-local-pic]'); if (rec && im) { im.src = picSrc(rec); im.style.display = ''; } });
   wrap.querySelector('[data-save-one]')?.addEventListener('click', () => saveReplyToOne(index));
   wrap.querySelector('[data-edit-msg]')?.addEventListener('click', () => editMessage(index));
   wrap.querySelector('[data-regen-msg]')?.addEventListener('click', () => regenerateResponse(index));
@@ -1175,7 +1191,7 @@ function renderChatFromHistory() {
   if (!chat.messages.length) {
     messagesEl.innerHTML = EMPTY_STATE_HTML;
   } else {
-    chat.messages.forEach((m, i) => addMessageEl(m.role, m.content, m.imageUrl, i, m.docLinks, m.botLinks, m.images));
+    chat.messages.forEach((m, i) => addMessageEl(m.role, m.content, m.imageUrl, i, m.docLinks, m.botLinks, m.images, m.localPic));
   }
   requestAnimationFrame(() => { messagesEl.style.opacity = '1'; });
 }
@@ -2148,6 +2164,11 @@ async function toWireMessages(msgs, summary) {
         { type: 'image_url', image_url: { url: dataUrl } },
       ] };
     }
+    if (m.localPic) {
+      const rec = await PicStore.get(m.localPic.id);
+      if (rec) return { role: m.role, content: [{ type: 'text', text: shortenForWire(m.content || '') }, { type: 'image_url', image_url: { url: picSrc(rec) } }] };
+      return { role: m.role, content: shortenForWire((m.content || '') + '\n[the person attached a picture here, but it is not available on this device]') };
+    }
     if (m.images && m.images.length) return { role: m.role, content: shortenForWire((m.content || '') + '\n[you drew ' + m.images.length + ' picture' + (m.images.length > 1 ? 's' : '') + ' here: ' + m.images.map(p => '"' + String(p.prompt || '').slice(0, 200) + '"').join(' ; ') + ']') };
     return { role: m.role, content: shortenForWire(m.content) };
   }));
@@ -2208,7 +2229,7 @@ async function sendMessage() {
     return;
   }
 
-  let imageUrl = null;
+  let imageUrl = null, localPic = null;
   const fileToUpload = pendingImageFile;
   pendingImageFile = null;
   attachPreview.style.display = 'none';
@@ -2235,9 +2256,10 @@ async function sendMessage() {
       try {
         imageUrl = await uploadAnonImage(fileToUpload);
       } catch (err) {
-        if (err.cancelled) { placeholderImg.remove(); uploadingBubble.remove(); }
-        else { uploadingBubble.textContent = 'Could not upload image: ' + err.message; uploadingBubble.classList.add('error'); }
-        return;
+        if (err.cancelled) { placeholderImg.remove(); uploadingBubble.remove(); return; }
+        // the file server is down or unreachable: keep the picture in this browser and send it to the model from there
+        try { localPic = await keepAttachedPicture(fileToUpload); }
+        catch { uploadingBubble.textContent = 'Could not upload image: ' + err.message; uploadingBubble.classList.add('error'); return; }
       }
     } else {
       addMessageEl('user', text);
@@ -2254,7 +2276,7 @@ async function sendMessage() {
     // no-op when signed out) and only for messages without an image (a real
     // imageUrl string is a valid Firestore value) — which is exactly the
     // reported pattern.
-    const userMsg = imageUrl ? { role: 'user', content: text, imageUrl } : { role: 'user', content: text };
+    const userMsg = imageUrl ? { role: 'user', content: text, imageUrl } : localPic ? { role: 'user', content: text, localPic } : { role: 'user', content: text };
     chat.messages.push(userMsg);
     if (chat.title === 'new chat' && text) chat.title = text.slice(0, 40) + (text.length > 40 ? '…' : '');
     chat.updatedAt = Date.now();
