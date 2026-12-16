@@ -11,7 +11,7 @@
 <meta property="og:url" content="https://oeper.dev/ai">
 <meta property="og:type" content="website">
 <link rel="icon" href="./epicai-icon.svg" type="image/svg+xml">
-<script src="./shared/theme-boot.js?v=22" data-cfasync="false"></script>
+<script src="./shared/theme-boot.js?v=23" data-cfasync="false"></script>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -834,8 +834,10 @@ function renderModelSelect() {
     options.push({ value: m.id, label: m.label || m.id });
   }
   modelDropdown.setOptions(options, true);
-  if (!options.some(o => o.value === prevValue)) modelDropdown.setValue('');
+  // only drop a saved choice once the worker's list has really arrived: the first paints (before it did) used to reset a saved pick like Claude Haiku to the default on every page load
+  if (modelsLoaded && !options.some(o => o.value === prevValue)) modelDropdown.setValue('');
 }
+let modelsLoaded = false;
 
 onSnapshot(doc(db, 'config', 'aiModels'), snap => {
   configuredModels = (snap.exists() && snap.data().models) || [];
@@ -869,6 +871,7 @@ async function loadLiveModels() {
     // the worker's own list (Gemma for everyone, bigger models for oeper+): locked ones stay visible so people see what oeper+ gives
     liveModels = (data.models || []).filter(m => m.key !== 'gemma').map(m => ({ id: m.key, label: m.label + (m.locked ? ' (oeper+)' : '') + (m.note ? ' - ' + m.note : '') }));
     configuredModels = [];
+    modelsLoaded = true;
   } catch {}
   renderModelSelect();
 }

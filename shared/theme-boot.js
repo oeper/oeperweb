@@ -910,8 +910,11 @@
   // Loaded on demand; without WebGL2 or if it fails, the CSS frost stays.
   // Bump its ?v= here (and this file's everywhere) when it is rebuilt.
   var liquid = null, liquidWanted = false;
+  // Not on touch screens (2026-12-16): on the owner's Android Chrome the drawn glass came out with torn, smeared edges on the chips and
+  // see-through panels, so phones and tablets keep the CSS frost until that is understood. Desktop is unchanged.
+  var touchOnly = window.matchMedia && window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches;
   function liquidGlass(on) {
-    liquidWanted = on;
+    liquidWanted = on && !touchOnly;
     function run() {
       if (!liquidWanted && !liquid) return;
       liquid = liquid || import('/shared/liquid-glass.js?v=2');
@@ -958,7 +961,8 @@
   glassStyle.textContent = GLASS_SELECTORS.join(',\n') +
     ' {\n  backdrop-filter: var(--oe-glass-blur, none);\n  -webkit-backdrop-filter: var(--oe-glass-blur, none);\n}';
   // Menus and sheets open over text, so on the glass themes they get a much stronger frost and a firmer tint.
-  var GLASS_MENUS = '.oe-create-drawer, .oe-profile-menu-sheet, .oe-notif-dropdown, .oe-nav-search-dropdown, .oe-dropdown-list, .chat-row-menu, .oe-menu, .sort-dropdown, .kebab-menu';
+  // (dialogs that open over a page of text: .memory-box is epic AI's share / memory / settings box, whose surface colour is see-through on these themes)
+  var GLASS_MENUS = '.oe-create-drawer, .oe-profile-menu-sheet, .oe-notif-dropdown, .oe-nav-search-dropdown, .oe-dropdown-list, .chat-row-menu, .oe-menu, .sort-dropdown, .kebab-menu, .memory-box';
   glassStyle.textContent += '\n:root[data-oe-glass] :is(' + GLASS_MENUS + ') {\n  background-color: var(--oe-menu-bg);\n' +
     '  backdrop-filter: blur(22px) saturate(1.4);\n  -webkit-backdrop-filter: blur(22px) saturate(1.4);\n' +
     '  border: 1px solid rgba(var(--md-sys-color-outline-rgb), 0.2);\n}';
