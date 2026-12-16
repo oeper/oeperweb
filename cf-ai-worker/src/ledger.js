@@ -34,7 +34,7 @@ export const DEFAULT_CONFIG = {
   // Nano Banana 2.1 through Cloudflare's billing: they cost real money instead of neurons, so only oeper+ gets them, a few a day, and everyone together
   // is capped (premiumGlobal; 0 turns them off). free / plus = pictures per person per day (the best ones are part of those, not extra).
   images: { free: 4, plus: 15, plusPremium: 3, budget: 2000, premiumGlobal: 20 },
-  // Models that cost real money (Gemini 4 Hydrogen), in US dollars per `days`. Members: only time bought with a product key counts (promo codes and owner
+  // Models that cost real money (Claude Haiku 5.5), in US dollars per `days`. Members: only time bought with a product key counts (promo codes and owner
   // grants give no allowance), and only while `members` is on. memberUsd must stay well under what a month of oeper+ earns: RM189 a year is about
   // US$3.80 a month, and $10 of credits costs $10.50. owners = one allowance shared by all site owners.
   hydro: { members: false, memberUsd: 2, ownerUsd: 5, days: 30 },

@@ -55,15 +55,12 @@ await led.adminRevokePlus('buyer');
 assert.equal(await led.hydroAllowed('buyer', false), false);
 
 // the other routes that pick a model can never land on a paid one
-assert.equal(pickModel('hydrogen', true).key, 'gemma');
-assert.equal(pickModel('hydrogen', true, true).key, 'hydrogen');
-assert.ok(!modelList(true).some(m => m.key === 'hydrogen'));
-assert.ok(modelList(true, true).some(m => m.key === 'hydrogen'));
-// Haiku 5.5 is paid and picture-capable like Hydrogen, and cheaper
+assert.equal(pickModel('hydrogen', true, true).key, 'gemma');   // Hydrogen was removed: a stale client lands on Gemma
+assert.ok(!('hydrogen' in MODELS));
+// Haiku 5.5 is the paid, picture-capable model
 assert.equal(pickModel('haiku', true).key, 'gemma');
 assert.equal(pickModel('haiku', true, true).key, 'haiku');
 assert.ok(pickModel('haiku', true, true).vision);
 assert.ok(!modelList(true).some(m => m.key === 'haiku'));
 assert.ok(modelList(true, true).some(m => m.key === 'haiku'));
-assert.ok(MODELS.haiku.usd.inPerM < MODELS.hydrogen.usd.inPerM);
 console.log('hydro caps ok');
