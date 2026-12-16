@@ -482,8 +482,14 @@ function streamToolLoop(env, initialMessages, tools, quiet, meter, thinkForce, w
             const callArgs = lastRound
               ? { messages: workingMessages, stream: true, max_tokens: MAX_TOKENS, ...params }
               : { messages: workingMessages, tools: roundTools, stream: true, max_tokens: MAX_TOKENS, ...params };
+            // `compat` models (Anthropic's) are answered in OpenAI's format only when the call says `max_completion_tokens`; with `max_tokens`
+            // the gateway speaks Anthropic's own format (other event shapes) and refuses system messages, tools and pictures as written here (7003). Tools need OpenAI's wrapper too.
+            const modelArgs = activeModel.compat ? (() => {
+              const { max_tokens, tools: nativeTools, ...rest } = callArgs;
+              return { ...rest, max_completion_tokens: max_tokens, ...(nativeTools ? { tools: nativeTools.map(t => (t.type === 'function' ? t : { type: 'function', function: t })) } : {}) };
+            })() : callArgs;
             try {
-              upstream = await env.AI.run(activeModel.id, callArgs);
+              upstream = await env.AI.run(activeModel.id, modelArgs);
             } catch (err) {
               // a bigger model that will not run here (paid-only, down, ...): answer with Gemma instead of failing the chat
               if (activeModel.id === MODEL) throw err;

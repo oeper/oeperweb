@@ -13,8 +13,9 @@ export const MODELS = {
   // `vision` = may also answer chats that carry pictures (Gemma otherwise): for a paid model that is still only for people the allowance lets in.
   // (Gemini 4 Hydrogen, 'google/gemini-4-hydrogen' at $1.50 / $7.50 per 1M, was here until 2026-12-16; the owner chose to drop it as too dear next to Haiku. It is in git history.)
   // Anthropic's small model through the AI Gateway credits ($0.10 / $0.50 per 1M for prompts up to 100k tokens, 5x above that; epic AI prompts stay far below).
-  // Gateway name written with a dot (anthropic/claude-haiku-5.5) per a third-party model list; not yet confirmed against Cloudflare's own catalog or run live.
-  haiku: { id: 'anthropic/claude-haiku-5.5', label: 'Claude Haiku 5.5', note: "Anthropic's fast model, good with pictures. Has a monthly allowance.", plus: true, paid: true, vision: true, rates: { inPerM: 0, outPerM: 0, noPool: true }, usd: { inPerM: 0.1, outPerM: 0.5 } },
+  // Gateway name with a dot (anthropic/claude-haiku-5.5) confirmed live 2026-12-16 through env.AI.run (the dashed name is "not found"). `compat`: the call must use
+  // `max_completion_tokens` and OpenAI-wrapped tools (see modelArgs in index.js), else the gateway answers in Anthropic's own format or fails with 7003.
+  haiku: { id: 'anthropic/claude-haiku-5.5', label: 'Claude Haiku 5.5', note: "Anthropic's fast model, good with pictures. Has a monthly allowance.", plus: true, paid: true, vision: true, compat: true, rates: { inPerM: 0, outPerM: 0, noPool: true }, usd: { inPerM: 0.1, outPerM: 0.5 } },
   // Checked 2026-12-04 and left out: GLM 5.3 and DeepSeek V4.1 Flash need the Workers Paid plan (the chat would fall back to Gemma); Kimi K2.x, GLM 5.2 / 5.3 Flash,
   // DeepSeek V4 (Flash/Pro) and Nemotron 3 were deprecated on 2026-11-20. Add GLM 5.3 (@cf/zai-org/glm-5.3, 127273 / 400000 neurons per M) here after upgrading.
 };
