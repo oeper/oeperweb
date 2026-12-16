@@ -1,7 +1,7 @@
 // The dollar caps on paid models (ledger.js). Run: node test/hydro.test.mjs
 import { readFileSync, writeFileSync, rmSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { pickModel, modelList } from '../src/models.js';
+import { pickModel, modelList, MODELS } from '../src/models.js';
 
 const tmp = new URL('../src/.ledger.test.tmp.mjs', import.meta.url);
 writeFileSync(tmp, readFileSync(new URL('../src/ledger.js', import.meta.url), 'utf8')
@@ -59,4 +59,11 @@ assert.equal(pickModel('hydrogen', true).key, 'gemma');
 assert.equal(pickModel('hydrogen', true, true).key, 'hydrogen');
 assert.ok(!modelList(true).some(m => m.key === 'hydrogen'));
 assert.ok(modelList(true, true).some(m => m.key === 'hydrogen'));
+// Haiku 5.5 is paid and picture-capable like Hydrogen, and cheaper
+assert.equal(pickModel('haiku', true).key, 'gemma');
+assert.equal(pickModel('haiku', true, true).key, 'haiku');
+assert.ok(pickModel('haiku', true, true).vision);
+assert.ok(!modelList(true).some(m => m.key === 'haiku'));
+assert.ok(modelList(true, true).some(m => m.key === 'haiku'));
+assert.ok(MODELS.haiku.usd.inPerM < MODELS.hydrogen.usd.inPerM);
 console.log('hydro caps ok');

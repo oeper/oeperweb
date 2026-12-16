@@ -467,9 +467,10 @@ function streamToolLoop(env, initialMessages, tools, quiet, meter, thinkForce, w
             try { r = budget ? await budget.reserve(most) : null; } catch (err) { console.log('ledger could not reserve:', err && err.message); }
             if (r && r.ok) held = { key: r.key, usd: most };
             else {
+              const wasLabel = activeModel.label;
               activeModel = { key: DEFAULT_MODEL, ...MODELS[DEFAULT_MODEL] };
               send({ model: { key: activeModel.key, label: activeModel.label, fellBack: true } });
-              if (round === 0) send({ choices: [{ delta: { content: "*This month's Gemini allowance is used up, so Gemma is answering.*\n\n" } }] });
+              if (round === 0) send({ choices: [{ delta: { content: "*This month's allowance for " + wasLabel + " is used up, so Gemma is answering.*\n\n" } }] });
               workingMessages = workingMessages.map(m => (m.tool_calls ? { ...m, tool_calls: m.tool_calls.map(({ extra_content, ...c }) => c) } : m));
             }
           }
@@ -1077,12 +1078,14 @@ async function handleChat(request, env) {
   const hasPicture = messages.some(m => Array.isArray(m.content));
   // a model that costs money also needs an allowance from the ledger (owners share one; members only for time they bought)
   let canPaid = false, budget = null;
-  if (who && env.LEDGER && body.quiet !== true && !hasPicture && MODELS[body.model] && MODELS[body.model].paid) {
+  if (who && env.LEDGER && body.quiet !== true && MODELS[body.model] && MODELS[body.model].paid && (!hasPicture || MODELS[body.model].vision)) {
     const owner = OWNER_EMAILS.includes(who.email), led = ledgerOf(env);
     try { canPaid = await led.hydroAllowed(who.email, owner); } catch (err) { console.log('ledger unavailable, no paid model:', err && err.message); }
     budget = { reserve: usd => led.hydroReserve(who.email, owner, usd), settle: (key, held, real) => led.hydroSettle(key, held, real) };
   }
-  let chosen = body.quiet !== true && !hasPicture ? pickModel(body.model, canPlus, canPaid) : pickModel(null, false);
+  // pictures stay on Gemma unless the picked model is a paid one marked `vision` that this person's allowance covers
+  let chosen = body.quiet !== true ? pickModel(body.model, canPlus, canPaid) : pickModel(null, false);
+  if (hasPicture && !chosen.vision) chosen = pickModel(null, false);
   // Gemma hedges on "what do you think / yes or no" questions however the prompt is worded (measured 2026-12-07); when the person did not pick another model, those turns go to a model that answers
   if (chosen.key === DEFAULT_MODEL && body.quiet !== true && !hasPicture && wantsStraightAnswer(messages)) chosen = pickModel(STRAIGHT_MODEL, true);
   const serverTools = [...TOOLS, ...(body.oneTools === true ? ONE_TOOLS : []), ...(body.botTools === true ? BOT_TOOLS : []), ...(body.imageTools === true && who && body.quiet !== true ? IMAGE_TOOLS : []), ...(body.googleTools === true && who && body.quiet !== true && googleConfigured(env) ? GOOGLE_TOOLS : []), ...(who && env.LEDGER && body.quiet !== true && body.taskTools !== false ? TASK_TOOLS : [])];

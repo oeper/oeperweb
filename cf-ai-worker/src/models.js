@@ -10,7 +10,11 @@ export const MODELS = {
   'glm-flash': { id: '@cf/zai-org/glm-4.7-flash', label: 'GLM 4.7 Flash', note: 'Quick and light.', plus: true, rates: { inPerM: 5500, outPerM: 36400 } },
   // Google's model through Cloudflare's AI Gateway: real money from prepaid AI Gateway credits (USD per million tokens in `usd`), no neurons (`noPool`).
   // `paid` = only people the ledger gives a dollar allowance (owners, and members who redeemed a product key; see hydroReserve in ledger.js).
-  hydrogen: { id: 'google/gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', note: "Google's newest. Has a monthly allowance.", plus: true, paid: true, rates: { inPerM: 0, outPerM: 0, noPool: true }, usd: { inPerM: 1.5, outPerM: 7.5 } },
+  // `vision` = may also answer chats that carry pictures (Gemma otherwise): for a paid model that is still only for people the allowance lets in.
+  hydrogen: { id: 'google/gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', note: "Google's newest. Has a monthly allowance.", plus: true, paid: true, vision: true, rates: { inPerM: 0, outPerM: 0, noPool: true }, usd: { inPerM: 1.5, outPerM: 7.5 } },
+  // Anthropic's small model through the same AI Gateway credits ($0.10 / $0.50 per 1M for prompts up to 100k tokens, 5x above that; epic AI prompts stay far below).
+  // Gateway name written with a dot (anthropic/claude-haiku-5.5) per a third-party model list; not yet confirmed against Cloudflare's own catalog or run live.
+  haiku: { id: 'anthropic/claude-haiku-5.5', label: 'Claude Haiku 5.5', note: "Anthropic's fast model, good with pictures. Has a monthly allowance.", plus: true, paid: true, vision: true, rates: { inPerM: 0, outPerM: 0, noPool: true }, usd: { inPerM: 0.1, outPerM: 0.5 } },
   // Checked 2026-12-04 and left out: GLM 5.3 and DeepSeek V4.1 Flash need the Workers Paid plan (the chat would fall back to Gemma); Kimi K2.x, GLM 5.2 / 5.3 Flash,
   // DeepSeek V4 (Flash/Pro) and Nemotron 3 were deprecated on 2026-11-20. Add GLM 5.3 (@cf/zai-org/glm-5.3, 127273 / 400000 neurons per M) here after upgrading.
 };
