@@ -17,7 +17,7 @@ const NEUTRAL_MOUTH = [40, 421, 140, 454.333, 240, 454.333, 340, 421];
 // back = overshoot ease (a pop), then = [emotion, ms] it settles into by itself.
 const DEFS = {
   neutral: { L: line(42, 40, 42, 260), M: NEUTRAL_MOUTH },
-  thinking: { L: line(56, 73, 56, 243), R: line(330.5, 12.5, 330.5, 192.5), M: [151.1, 442.3, 200.6, 431.7, 260, 418.6, 338.5, 388.4], T: [337.3, 388.1, 330.7, 410, 322.4, 436.3, 299, 472], mw: 56 },
+  thinking: { L: line(56, 73, 56, 243), R: line(330.5, 12.5, 330.5, 192.5), M: [151.1, 442.3, 200.6, 431.7, 260, 418.6, 338.5, 388.4], T: [337.3, 388.1, 330.7, 410, 322.4, 436.3, 299, 472], mw: 56, x: ['dots'] },
   listening: { L: line(42, 10, 42, 285), M: line(150, 445, 230, 445), mw: 56, wob: { y: 3, ms: 1400 } },
   speaking: { L: line(42, 40, 42, 260), M: [60, 415, 140, 470, 240, 470, 320, 415], mw: 66, loopM: { to: [150, 425, 160, 495, 220, 495, 230, 425], ms: 320 } },
   excited: { L: [-6, 172, 15.6, 62.9, 68.4, 62.9, 90, 172], R: [385, 172, 363.4, 62.9, 310.6, 62.9, 289, 172], ew: 56, M: [10, 385, 120, 505, 260, 505, 370, 385], mw: 84, wob: { y: 14, ms: 340 }, x: ['spark'], back: true },
@@ -51,7 +51,7 @@ const st = { name: 'neutral', cur: [...POSES.neutral], from: [...POSES.neutral],
 
 export const faceMarkup = cls => `<svg class="epic-face ${cls || ''}" viewBox="-40 -50 461 576" aria-hidden="true"><g class="ef-body"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">`
   + '<path class="ef-l"/><path class="ef-r"/><path class="ef-m"/><path class="ef-t"/></g>'
-  + '<g class="ef-x ef-dots" fill="currentColor"><circle cx="140" cy="-14" r="15"/><circle cx="190" cy="-14" r="15"/><circle cx="240" cy="-14" r="15"/></g>'
+  + '<g class="ef-x ef-dots" fill="currentColor"><circle cx="478" cy="235" r="20"/><circle cx="536" cy="235" r="20"/><circle cx="594" cy="235" r="20"/></g>'
   + '<g class="ef-x ef-zzz" fill="currentColor" font-family="system-ui,sans-serif" font-weight="800"><text x="290" y="70" font-size="70">z</text><text x="330" y="10" font-size="56">z</text><text x="362" y="-36" font-size="42">z</text></g>'
   + '<g class="ef-x ef-xeyes" fill="none" stroke="currentColor" stroke-width="34" stroke-linecap="round"><path d="M20.5 99L88.6 189.4M99.8 110.1L9.4 178.2M312.7 140.1L380.7 230.4M391.9 151.2L301.5 219.3"/></g>'
   + '<g class="ef-x ef-spark" fill="none" stroke="currentColor" stroke-width="14" stroke-linecap="round"><path d="M-12 40h40M8 20v40M372 20h40M392 0v40M368 300h36M386 282v36"/></g>'
@@ -71,7 +71,7 @@ function style() {
   const s = document.createElement('style');
   s.textContent = `.epic-face{display:block;overflow:visible}.epic-face .ef-x{opacity:0;transform-box:fill-box;transform-origin:center}
 .epic-face .ef-dots circle{transform-box:fill-box;transform-origin:center;animation:efDot 1.2s ease-in-out infinite}.epic-face .ef-dots circle:nth-child(2){animation-delay:.18s}.epic-face .ef-dots circle:nth-child(3){animation-delay:.36s}
-@keyframes efDot{0%,100%{transform:translateY(0);opacity:.45}40%{transform:translateY(-14px);opacity:1}}
+@keyframes efDot{0%,100%{transform:translateY(0);opacity:.45}40%{transform:translateY(-30px);opacity:1}}
 .epic-face .ef-zzz text{animation:efZ 2.4s ease-in-out infinite;transform-box:fill-box}.epic-face .ef-zzz text:nth-child(2){animation-delay:.5s}.epic-face .ef-zzz text:nth-child(3){animation-delay:1s}
 @keyframes efZ{0%{transform:translate(-10px,10px);opacity:0}30%{opacity:1}100%{transform:translate(12px,-16px);opacity:0}}
 .epic-face .ef-spark path{animation:efSpark .9s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}@keyframes efSpark{from{transform:scale(.7) rotate(-8deg);opacity:.5}to{transform:scale(1.1) rotate(8deg);opacity:1}}
@@ -177,11 +177,11 @@ export function staticFaceSvg(name) {
   const w = (a, id, sw, op) => `<path id="${id}" d="${dPath(a)}" stroke-width="${f(sw)}"${op === 0 ? ' opacity="0"' : ''}/>`;
   const on = n => d.x && d.x.includes(n);
   const extra = [];
-  if (on('dots')) extra.push('<g id="dots" fill="#111" stroke="none"><circle cx="140" cy="-14" r="15"/><circle cx="190" cy="-14" r="15"/><circle cx="240" cy="-14" r="15"/></g>');
+  if (on('dots')) extra.push('<g id="dots" fill="#111" stroke="none"><circle cx="478" cy="235" r="20"/><circle cx="536" cy="235" r="20"/><circle cx="594" cy="235" r="20"/></g>');
   if (on('zzz')) extra.push('<g id="zzz" fill="#111" stroke="none" font-family="sans-serif" font-weight="800"><text x="290" y="70" font-size="70">z</text><text x="330" y="10" font-size="56">z</text><text x="362" y="-36" font-size="42">z</text></g>');
   if (on('xeyes')) extra.push('<path id="x-eyes" d="M20.5 99L88.6 189.4M99.8 110.1L9.4 178.2M312.7 140.1L380.7 230.4M391.9 151.2L301.5 219.3" stroke-width="34"/>');
   if (on('spark')) extra.push('<path id="sparks" d="M-12 40h40M8 20v40M372 20h40M392 0v40M368 300h36M386 282v36" stroke-width="14"/>');
   if (on('q')) extra.push('<text id="question" x="158" y="175" font-size="120" font-weight="800" font-family="sans-serif" fill="#111" stroke="none">?</text>');
   const body = `<g fill="none" stroke="#111" stroke-linecap="round" stroke-linejoin="round">${d.hide ? '' : w(p.slice(0, 8), 'eye-left', p[24]) + w(p.slice(8, 16), 'eye-right', p[24])}${w(p.slice(16, 24), 'mouth', p[25])}${p[42] ? w(p.slice(34, 42), 'mouth', p[25]) : ''}${extra.join('')}</g>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 501 606" width="501" height="606"><g transform="translate(0 ${f(p[28])}) rotate(${f(p[27])} 190 230)">${body}</g></svg>\n`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 701 606" width="701" height="606"><g transform="translate(0 ${f(p[28])}) rotate(${f(p[27])} 190 230)">${body}</g></svg>\n`;
 }
