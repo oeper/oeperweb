@@ -99,6 +99,7 @@ body.mac.side-closed #top { padding-left: 82px; }
 .msg.assistant { display: flex; gap: 14px; align-items: flex-start; }
 .msg.assistant .mark { width: 28px; height: 28px; border-radius: 50%; background: var(--surface-2); color: var(--primary); display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px; }
 .msg.assistant .mark svg { width: 15px; height: 15px; }
+.msg.assistant .mark .epic-face { width: 15px; height: 19px; overflow: visible; }
 .msg.assistant .col { flex: 1; min-width: 0; }
 .msg.assistant .bubble { line-height: 1.62; word-wrap: break-word; }
 .pic { margin-top: 10px; display: inline-block; max-width: min(100%, 520px); }

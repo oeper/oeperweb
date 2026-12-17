@@ -11,6 +11,7 @@ import { applySection, PROFILE_MAX, GET_TO_KNOW, factTimeline, factAge } from '.
 import * as sh from './shelf.js';
 import { slashExpand, slashSuggest } from './ai-slash.js';
 import { mountInbox } from './ai-inbox.js';
+import { faceMarkup, stillFaceMarkup, mountFace, setEmotion, flashEmotion, currentEmotion } from './epic-face.js';
 // the Claude-style parts (desktop only): side panes, projects, tools on this computer, plugins, pages
 import * as desk from './desk.js';
 import * as layout from './layout.js';
@@ -27,6 +28,14 @@ const D = window.epicDesktop;
 const $ = id => document.getElementById(id);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const MARK = '<svg viewBox="0 0 381 486" aria-hidden="true"><g fill="currentColor"><rect x="2" width="80" height="300" rx="40"/><rect x="297" width="80" height="300" rx="40"/></g><path d="M40 421C140 454.333 240 454.333 340 421" fill="none" stroke="currentColor" stroke-width="80" stroke-linecap="round"/></svg>';
+// The only face that changes: the one beside the newest answer (every other answer shows the still face).
+function liveFace(wrap) {
+  const av = wrap && wrap.querySelector('.mark'); if (!av || av.querySelector('[data-live]')) return;
+  document.querySelectorAll('#messages .mark .epic-face[data-live]').forEach(f => { f.outerHTML = stillFaceMarkup('face-msg'); });
+  av.innerHTML = faceMarkup('face-msg');
+  const f = av.querySelector('.epic-face'); f.dataset.live = '1'; mountFace(f);
+}
+const endFace = b => { if (b && b.classList.contains('error')) flashEmotion('dead', 4200); else setEmotion('neutral'); };
 const KEYS = { chats: 'oe-ai-chats', cur: 'oe-ai-current-chat', settings: 'epic-desktop-settings' };
 const SUGGESTIONS = [
   ['Explain something simply', 'Explain something simply: how do vaccines work?'],
@@ -191,7 +200,7 @@ async function fillPic(slot, p) {
   else slot.innerHTML = '<div class="pic-missing">This picture is saved on the device where it was made.' + (p.prompt ? ' It was drawn from: “' + escHtml(String(p.prompt).slice(0, 160)) + '”' : '') + '</div>';
 }
 function assistantEl(m, i, last) {
-  const wrap = el('div', 'msg assistant', `<div class="mark">${MARK}</div><div class="col"><div class="bubble"></div></div>`);
+  const wrap = el('div', 'msg assistant', `<div class="mark">${stillFaceMarkup('face-msg')}</div><div class="col"><div class="bubble"></div></div>`);
   const bubble = wrap.querySelector('.bubble');
   if (m.steps && m.steps.length && !m.error) {
     // a reply that used tools: its text and its tool steps in the order they happened
@@ -253,6 +262,7 @@ function renderChat(keepScroll) {
     box.appendChild(w);
   } else {
     c.messages.forEach((m, i) => box.appendChild(m.role === 'user' ? userEl(m, i) : assistantEl(m, i, i === c.messages.length - 1)));
+    if (c.messages[c.messages.length - 1].role === 'assistant') liveFace([...box.querySelectorAll('.msg.assistant')].pop());
   }
   if (keepScroll && !following) { ownScrollUntil = performance.now() + 80; scroller.scrollTop = was; } else jumpToEnd();
 }
@@ -272,9 +282,22 @@ async function regenerate(i) {
 
 // ── sending ──
 function setSending(on) {
+  if (on && currentEmotion() !== 'working') setEmotion('thinking');
   const b = $('sendBtn'); b.classList.toggle('stop', on); b.querySelector('.ms').textContent = on ? 'stop' : 'arrow_upward'; b.title = on ? 'Stop' : 'Send';
 }
 function autoGrow() { const t = $('input'); t.style.height = 'auto'; t.style.height = Math.min(200, t.scrollHeight) + 'px'; }
+// the face beside the newest answer: listening while you type, sleepy after 90 s of nothing, waking when you touch the window
+{
+  let typing = 0, idle = 0;
+  const calm = () => { clearTimeout(idle); idle = setTimeout(() => { if (!controller && currentEmotion() === 'neutral') setEmotion('sleepy'); }, 90000); };
+  const touch = () => { if (currentEmotion() === 'sleepy') setEmotion('waking'); calm(); };
+  for (const ev of ['pointerdown', 'keydown', 'touchstart']) document.addEventListener(ev, touch, { passive: true });
+  $('input').addEventListener('input', () => {
+    if (['neutral', 'listening', 'waking'].includes(currentEmotion())) setEmotion('listening');
+    clearTimeout(typing); typing = setTimeout(() => { if (!controller && currentEmotion() === 'listening') setEmotion('neutral'); }, 1600);
+  });
+  calm();
+}
 
 // easter egg: ask epic AI to solve Cicada 3301 and it thinks for ten seconds, then the chat is gone (a chat with earlier messages only loses the question)
 const CICADA = /\b(solve|crack|decode|decrypt|decipher|finish|complete|beat|figure out)\b[\s\S]{0,60}\bcicada\s*3301\b|\bcicada\s*3301\b[\s\S]{0,60}\b(solve|crack|decode|decrypt|decipher|solution|answer)\b/i;
@@ -304,7 +327,7 @@ async function send(opts = {}) {
     const c = ensureChat(), fresh = !c.messages.length;
     c.messages.push({ role: 'user', content: text }); renderChat();
     c.messages.pop();   // shown, never saved
-    $('messages').appendChild(el('div', 'msg assistant', `<div class="mark">${MARK}</div><div class="col"><div class="bubble thinking"></div></div>`));
+    $('messages').appendChild(el('div', 'msg assistant', `<div class="mark">${stillFaceMarkup('face-msg')}</div><div class="col"><div class="bubble thinking"></div></div>`));
     try { await new Promise(r => setTimeout(r, 10000)); } finally { setSending(false); }
     if (fresh) deleteChat(c.id);
     if (fresh) newChat(); else renderChat();
@@ -333,10 +356,10 @@ async function send(opts = {}) {
 
 // Deep research (oeper+ / owners): the steps run in ai-research.js (a copy of shared/ai-research.js); this shows progress and saves the report as a normal reply.
 async function sendResearch(c, topic) {
-  controller = new AbortController(); setSending(true); following = true;
-  const wrap = el('div', 'msg assistant', `<div class="mark">${MARK}</div><div class="col"><div class="status"></div><div class="bubble thinking"></div></div>`);
+  controller = new AbortController(); setSending(true); setEmotion('working'); following = true;
+  const wrap = el('div', 'msg assistant', `<div class="mark">${stillFaceMarkup('face-msg')}</div><div class="col"><div class="status"></div><div class="bubble thinking"></div></div>`);
   const bubble = wrap.querySelector('.bubble'), statusEl = wrap.querySelector('.status');
-  $('messages').appendChild(wrap); follow();
+  $('messages').appendChild(wrap); liveFace(wrap); follow();
   const show = md => { bubble.classList.remove('thinking'); renderAnswer(bubble, '', md, false); follow(); };
   let plan = null, report = '', lastPaint = 0;
   const prior = c.messages.slice(-3, -1).map(m => (m.role === 'user' ? 'Person: ' : 'epic AI: ') + String(m.content || '').slice(0, 500)).join('\n');
@@ -360,7 +383,7 @@ async function sendResearch(c, topic) {
     bubble.classList.remove('thinking'); statusEl.textContent = '';
     if (err.name === 'AbortError') { if (report) renderAnswer(bubble, '', report, true); else bubble.textContent = '(stopped)'; }
     else { bubble.textContent = err.plus ? 'Deep research is part of oeper+.' : (err.message || 'Deep research failed.'); bubble.classList.add('error'); }
-  } finally { controller = null; setSending(false); }
+  } finally { controller = null; setSending(false); endFace(bubble); }
 }
 
 const sessionNote = () => `[Session: you are the epic AI desktop app on the person's ${info.platform === 'darwin' ? 'Mac' : 'Windows PC'}, in your own window. You cannot see their screen unless a screenshot is attached to their message.]`;
@@ -371,10 +394,10 @@ async function sendToModel(c, { retried = false } = {}) {
   const lastUser = [...c.messages].reverse().find(m => m.role === 'user');
   const canLook = settings.screen !== 'off' && !retried && lastUser && !shots.has(lastUser) && !lastUser.imageUrl;
   const box = $('messages');
-  const wrap = el('div', 'msg assistant', `<div class="mark">${MARK}</div><div class="col"><div class="status"></div><div class="bubble thinking"></div></div>`);
+  const wrap = el('div', 'msg assistant', `<div class="mark">${stillFaceMarkup('face-msg')}</div><div class="col"><div class="status"></div><div class="bubble thinking"></div></div>`);
   const col = wrap.querySelector('.col'), statusEl = wrap.querySelector('.status');
   let bubble = wrap.querySelector('.bubble');
-  box.appendChild(wrap); follow();
+  box.appendChild(wrap); liveFace(wrap); follow();
   let reasoning = '', content = '', timedOut = false, lastActivity = Date.now(), lastPaint = 0, paintTimer = null, sawText = false, busyWithTools = false;
   const asksScreen = t => canLook && t.trim() && ('<<screen>>'.startsWith(t.trim()) || t.trim().startsWith('<<screen>>'));
   const paint = () => {
@@ -428,7 +451,7 @@ async function sendToModel(c, { retried = false } = {}) {
         },
         onDelta: (cn, rs) => {
           content = cn; reasoning = rs;
-          if (!sawText) { sawText = true; bubble.classList.remove('thinking'); statusEl.textContent = ''; }
+          if (!sawText) { sawText = true; setEmotion('speaking'); bubble.classList.remove('thinking'); statusEl.textContent = ''; }
           const gap = Math.min(600, 100 + Math.floor((rs.length + cn.length) / 150));
           const wait = gap - (Date.now() - lastPaint);
           if (wait <= 0) paint(); else if (!paintTimer) paintTimer = setTimeout(paint, wait);
@@ -476,7 +499,7 @@ async function sendToModel(c, { retried = false } = {}) {
     else if (err.name === 'AbortError') { if (!content) bubble.textContent = '(stopped)'; }
     else { bubble.textContent = content || (err.isLimit ? err.message : 'Could not reach epic AI: ' + err.message); bubble.classList.add('error'); }
   } finally {
-    clearInterval(watchdog); controller = null; setSending(false);
+    clearInterval(watchdog); controller = null; setSending(false); endFace(bubble);
   }
   // it could not tell what the message refers to: look at the screen (asking first unless allowed) and ask again, once
   if (!failed && canLook && !rounds && answer.trim().startsWith('<<screen>>')) {
