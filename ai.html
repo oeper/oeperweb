@@ -506,6 +506,8 @@
   .epic-mark { width: 1em; height: 1em; display: block; flex-shrink: 0; }
   .header h1 { background: none; -webkit-text-fill-color: currentColor; color: var(--md-sys-color-on-surface); font-size: 1.4rem; font-weight: 500; letter-spacing: 0; gap: 10px; }
   .header h1 .epic-mark { width: 26px; height: 26px; }
+  .header h1 .epic-face { width: 30px; height: 37px; flex: none; }
+  .chat-empty .face-big { width: 76px; height: 95px; margin: 0 0 14px 4px; color: var(--md-sys-color-on-surface); animation: riseIn .5s cubic-bezier(.2,.8,.2,1) both; }
   .header-icon-btn { background: transparent; }
   .header-icon-btn:hover { background: var(--md-sys-color-surface-variant); }
   .chat-empty { align-items: flex-start; justify-content: center; text-align: left; gap: 2px; min-height: 40vh; }
@@ -680,6 +682,7 @@ import { codeBlockHtml, copyToClipboard, injectCodeBlockStyles } from './shared/
 import { escHtml, parseAiMarkdown, splitThinking } from './shared/ai-markdown.js?v=9';
 import { hydrateDiagrams, DIAGRAM_PROMPT } from './shared/ai-diagrams.js?v=2';
 import { ACTIVITY_PROMPT, foldActivities } from './shared/ai-activity.js?v=5';
+import { faceMarkup, mountFace, setEmotion, flashEmotion, currentEmotion } from './shared/epic-face.js?v=2';
 import { googleConnectedCached, googleStatus } from './shared/google-link.js?v=1';
 import { call as workerCall } from './shared/codes-api.js?v=2';
 import { readFileForAI, FILE_ACCEPT, isImage } from './shared/ai-files.js?v=1';
@@ -978,7 +981,8 @@ localStorage.setItem(CURRENT_CHAT_KEY, currentChatId);
 function getCurrentChat() { return chats.find(c => c.id === currentChatId); }
 
 const messagesEl = document.getElementById('chatMessages');
-const EMPTY_STATE_HTML = '<div class="chat-empty" id="chatEmpty"><div class="hello">Hello</div><div class="hello-sub">How can I help you today?</div><div class="chip-row"><button type="button" class="sugg" data-q="Explain something simply: how do vaccines work?">Explain something simply</button><button type="button" class="sugg" data-q="Help me write a short, friendly email asking my teacher for an extension.">Help me write something</button><button type="button" class="sugg" data-q="Show me a bar chart of the five largest planets by diameter, interactive.">Draw me a chart</button><button type="button" class="sugg" data-q="Give me a plan for a productive day.">Plan my day</button></div></div>';
+{ const h1 = document.querySelector('.header h1'); if (h1) { h1.insertAdjacentHTML('afterbegin', faceMarkup('face-head')); mountFace(h1.querySelector('.epic-face')); } }
+const EMPTY_STATE_HTML = '<div class="chat-empty" id="chatEmpty">' + faceMarkup('face-big') + '<div class="hello">Hello</div><div class="hello-sub">How can I help you today?</div><div class="chip-row"><button type="button" class="sugg" data-q="Explain something simply: how do vaccines work?">Explain something simply</button><button type="button" class="sugg" data-q="Help me write a short, friendly email asking my teacher for an extension.">Help me write something</button><button type="button" class="sugg" data-q="Show me a bar chart of the five largest planets by diameter, interactive.">Draw me a chart</button><button type="button" class="sugg" data-q="Give me a plan for a productive day.">Plan my day</button></div></div>';
 const EPIC_MARK_SVG = '<svg class="epic-mark" viewBox="0 0 381 486" aria-hidden="true"><g fill="currentColor"><rect x="2" width="80" height="300" rx="40"/><rect x="297" width="80" height="300" rx="40"/></g><path d="M40 421C140 454.333 240 454.333 340 421" fill="none" stroke="currentColor" stroke-width="80" stroke-linecap="round"/></svg>';
 const inputEl = document.getElementById('chatInput');
 const sendBtn = document.getElementById('sendBtn');
@@ -1265,6 +1269,7 @@ function renderChatFromHistory() {
   } else {
     chat.messages.forEach((m, i) => addMessageEl(m.role, m.content, m.imageUrl, i, m.docLinks, m.botLinks, m.images, m.localPic));
   }
+  messagesEl.querySelectorAll('.epic-face').forEach(mountFace);
   requestAnimationFrame(() => { messagesEl.style.opacity = '1'; });
 }
 
@@ -2171,6 +2176,7 @@ inputEl.addEventListener('input', autoGrow);
 }
 
 function setSending(sending) {
+  if (sending && currentEmotion() !== 'working') setEmotion('thinking');
   if (sending) {
     sendBtn.classList.add('stop');
     sendBtn.title = 'Stop';
@@ -2331,7 +2337,7 @@ async function sendMessage() {
         if (err.cancelled) { placeholderImg.remove(); uploadingBubble.remove(); return; }
         // the file server is down or unreachable: keep the picture in this browser and send it to the model from there
         try { localPic = await keepAttachedPicture(fileToUpload); }
-        catch { uploadingBubble.textContent = 'Could not upload image: ' + err.message; uploadingBubble.classList.add('error'); return; }
+        catch { uploadingBubble.textContent = 'Could not upload image: ' + err.message; uploadingBubble.classList.add('error'); flashEmotion('dead', 4200); return; }
       }
     } else {
       addMessageEl('user', text);
@@ -2375,6 +2381,7 @@ async function sendMessage() {
 
 // Deep research (oeper+ / owners): plan, read many pages, write a cited report. The steps run in shared/ai-research.js; this shows the progress and saves the report as a normal reply.
 async function sendResearch(chat, topic) {
+  setEmotion('working');
   const bubble = addMessageEl('assistant', '');
   bubble.classList.add('thinking');
   controller = new AbortController();
@@ -2404,6 +2411,7 @@ async function sendResearch(chat, topic) {
     else { bubble.textContent = err.plus ? 'Deep research is part of oeper+.' : (err.message || 'Deep research failed.'); bubble.classList.add('error'); }
   } finally {
     controller = null;
+    if (bubble.classList.contains('error')) flashEmotion('dead', 4200); else if (report) flashEmotion('happy', 2400); else setEmotion('neutral');
   }
 }
 
@@ -2508,7 +2516,7 @@ async function sendToModel(chat) {
           if (delta.reasoning_content) reasoningBuf += delta.reasoning_content;
           if (delta.content) contentBuf += delta.content;
           if (delta.reasoning_content || delta.content) {
-            if (first) { bubble.classList.remove('thinking'); first = false; }
+            if (first) { bubble.classList.remove('thinking'); first = false; setEmotion('speaking'); }
             // Re-parsing the whole answer for every token is what froze the page on long replies, so a render happens at most every
             // 100 ms (a bit less often as the answer grows); the final render below always runs.
             const gap = Math.min(600, 100 + Math.floor((reasoningBuf.length + contentBuf.length) / 150));
@@ -2531,12 +2539,16 @@ async function sendToModel(chat) {
       if (!contentBuf) bubble.textContent = '(stopped)';
     } else {
       bubble.textContent = contentBuf || (err.isLimit ? err.message : 'Could not reach the model: ' + err.message);
-      bubble.classList.add('error');
+      bubble.classList.add('error'); bubble._limit = !!err.isLimit;
     }
   } finally {
     clearInterval(watchdog);
     controller = null;
     setSending(false);
+    // the face's reaction: dead when the request failed, sorry when a limit was hit, happy after an answer, otherwise back to normal
+    if (bubble.classList.contains('error')) flashEmotion(bubble._limit ? 'sorry' : 'dead', 4200);
+    else if (contentBuf) flashEmotion('happy', 2400);
+    else setEmotion('neutral');
     // the desktop app: tell the person when the answer is ready while they are in another window
     if (window.epicDesktop && contentBuf && !document.hasFocus() && !bubble.classList.contains('error')) {
       try {
@@ -2573,6 +2585,20 @@ sendBtn.addEventListener('click', () => {
   if (controller) { controller.abort(); return; }
   sendMessage();
 });
+
+// The face notices typing (listening), falls asleep when nothing happens for 90 s and wakes up when touched.
+{
+  let typing = 0, idle = 0;
+  const calm = () => { clearTimeout(idle); idle = setTimeout(() => { if (!controller && currentEmotion() === 'neutral') setEmotion('sleepy'); }, 90000); };
+  const touch = () => { if (currentEmotion() === 'sleepy') setEmotion('waking'); calm(); };
+  ['pointerdown', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, touch, { passive: true }));
+  inputEl.addEventListener('input', () => {
+    if (controller) return;
+    if (['neutral', 'happy', 'listening', 'waking'].includes(currentEmotion())) setEmotion('listening');
+    clearTimeout(typing); typing = setTimeout(() => { if (!controller && currentEmotion() === 'listening') setEmotion('neutral'); }, 1600);
+  });
+  calm();
+}
 
 inputEl.addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) {
