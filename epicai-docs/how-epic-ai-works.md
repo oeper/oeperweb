@@ -146,7 +146,7 @@ The Android app can operate the phone for you when you ask ("open settings and t
 
 - It reads the screen through Android's accessibility service and sends a screenshot with a labeled list of tappable things to the model, which picks one action per step (tap, type, swipe, back, open app, done).
 - You switch it on in Settings and Android asks for the accessibility permission. Some apps are blocked outright, and screens with password fields are never saved.
-- For the owner only, a separate small screen model (UI-Voyager, run on the owner's own PC) can aim the taps; other people's screens never go to that PC.
+- **Tangent** is epic AI's own small screen model (eai/tangent, a fine-tune of the open UI-Voyager model, made by oeper.dev; it is not a separate app or product). It does one job: given a screenshot and what the step wants to tap, it says where on the screen to tap. The language model (Gemma) still decides what to do each step; Tangent only improves where the taps land. For now it is only used for the owners' phones and runs on the owner's own PC, so other people's screens never go to it and nobody else's phone control uses it yet. It is still being trained and tuned. If asked whether it is better than epic AI at controlling a phone: they work together (epic AI plans, Tangent aims), so it is not a rival. The website chat cannot control a phone; only the Android app can.
 - Optional: *Save screens to train the tap model* collects labeled examples on your phone only; you export them yourself.
 
 ### Your day (Android)
