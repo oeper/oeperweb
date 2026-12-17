@@ -974,7 +974,7 @@ $('modelBtn').addEventListener('click', e => {
   const cur = $('modelPick').value; menu.innerHTML = '';
   for (const m of modelList.items || []) {
     const row = el('button', '', ''); row.setAttribute('role', 'menuitemradio'); row.setAttribute('aria-checked', String(m.key === cur));
-    row.innerHTML = `<span class="mm-text"><span>epic AI ${escHtml(shortModel(m.label))}</span><span class="mm-note">${escHtml(m.note || '')}</span></span>${m.locked ? '<span class="mm-lock">oeper+</span>' : m.key === cur ? '<span class="ms">check</span>' : ''}`;
+    row.innerHTML = `<span class="mm-text"><span>${escHtml(shortModel(m.label))}</span><span class="mm-note">${escHtml(m.note || '')}</span></span>${m.locked ? '<span class="mm-lock">oeper+</span>' : m.key === cur ? '<span class="ms">check</span>' : ''}`;
     row.addEventListener('click', () => {
       closeModelMenu();
       if (m.locked) { D.openExternal('https://oeper.dev/plus'); return; }

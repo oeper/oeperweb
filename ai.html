@@ -929,7 +929,7 @@ function openModelMenu() {
   for (const c of modelChoices()) {
     const row = document.createElement('button'); row.type = 'button'; row.setAttribute('role', 'menuitemradio'); row.setAttribute('aria-checked', String(c.id === cur));
     const t = document.createElement('span'); t.className = 'mm-text';
-    const n = document.createElement('span'); n.className = 'mm-name'; n.textContent = 'epic AI ' + c.short; t.appendChild(n);
+    const n = document.createElement('span'); n.className = 'mm-name'; n.textContent = c.short; t.appendChild(n);
     const sub = c.note; if (sub) { const d = document.createElement('span'); d.className = 'mm-note'; d.textContent = sub; t.appendChild(d); }
     row.appendChild(t);
     if (c.locked) { const l = document.createElement('span'); l.className = 'mm-lock'; l.textContent = 'oeper+'; row.appendChild(l); }
