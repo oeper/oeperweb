@@ -1113,16 +1113,14 @@ async function handleChat(request, env) {
 // ── Usage allowance, codes and keys (see ledger.js) ─────────────────────────
 const ledgerOf = env => env.LEDGER.get(env.LEDGER.idFromName('main'));
 
-const tokensText = n => n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n);
 function limitMessage(r) {
   const when = 'It resets at midnight UTC.';
   if (r.reason === 'pool') return r.plan === 'plus'
     ? `epic AI has used all of today's capacity. ${when}`
     : `epic AI is busy: everyone together has used up most of today's capacity, and what is left is kept for oeper+. ${when}`;
   if (r.reason === 'messages') return `You've used today's ${r.messageLimit} free messages. Sign in to keep chatting. ${when}`;
-  if (r.plan === 'guest') return `You've used today's ${tokensText(r.limit)} tokens for guests. Sign in for more. ${when}`;
-  if (r.plan === 'plus') return `You've used today's ${tokensText(r.limit)} tokens. ${when}`;
-  return `You've used today's ${tokensText(r.limit)} tokens. ${when}`;
+  if (r.plan === 'guest') return `You've used today's ${r.limit} neurons for guests. Sign in for more. ${when}`;
+  return `You've used today's ${Number(r.limit).toLocaleString('en-US')} neurons. ${when}`;
 }
 
 async function readBody(request) { try { return await request.json(); } catch { return {}; } }
@@ -1136,7 +1134,7 @@ async function ownerUnlimited(env, user) {
 
 // ── epic AI developer API ──────────────────────────────────────────────
 // A key (eai_...) lets a script call epic AI as its owner: POST /api/v1/chat {messages, model?, mode?, stream?} with `Authorization: Bearer eai_...`.
-// It is counted against the owner's own daily tokens like the app is, plus a cap per key (DEV_KEY_DAILY_TOKENS). Keys are made/listed/revoked with the normal sign-in
+// It is counted against the owner's own daily neurons like the app is, plus a cap per key (DEV_KEY_DAILY_TOKENS). Keys are made/listed/revoked with the normal sign-in
 // (POST/GET /api/dev/keys, POST /api/dev/keys/revoke); only the SHA-256 of a key is stored, the key is shown once.
 const DEV_KEY_DAILY_TOKENS = 200000, DEV_KEYS_MAX = 5;
 async function handleDevKeys(request, env, url) {

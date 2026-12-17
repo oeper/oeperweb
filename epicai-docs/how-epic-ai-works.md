@@ -47,15 +47,15 @@ All of them talk to the same backend, so your account, plan, usage meter, chats 
 ## 3. What happens to a message
 
 1. **Your device builds the request.** It sends your recent messages plus a *system message* made on the device: what oeper.dev is, today's date and your time zone, your memory file (if learning is on), snippets from your other chats that match what you typed (if learning is on), and the list of tools the device wants to offer. Very long old messages are shortened and older turns are folded into a summary, because the worker refuses single messages over 4,000 characters (attached documents may reach 40,000).
-2. **The worker checks you.** It verifies your sign-in token (guests are allowed with tiny limits), applies the per-IP rate limit, and asks the Ledger whether you still have tokens and messages left today.
+2. **The worker checks you.** It verifies your sign-in token (guests are allowed with tiny limits), applies the per-IP rate limit, and asks the Ledger whether you still have neurons and messages left today.
 3. **The worker adds house rules** (for normal chats): a change of subject is a new topic; never assume something came from a person mentioned earlier; search the web when unsure of a fact; have opinions (when asked what it thinks or which is better it picks one and says why, from the point of view of a normal everyday person rather than an expert, judging by quality of life (comfort, enjoyment, convenience, less stress) and not by money, and disagrees plainly when it thinks you are wrong; on hot-button political and moral questions it lays out each side fairly instead of taking one); answer for the person's country (local currency and prices) unless they say otherwise. The country comes from Cloudflare's request data; the city is not used.
 4. **The model runs in rounds.** In each round the model either answers or asks for a tool. The worker runs the tool, adds the result, and runs another round. The answer streams to your device as it is written.
 5. **Safety net for guessing.** If the model hedges ("I'm not sure", "as of my knowledge") without having searched this turn, the worker says it will check, nudges the model, and runs one more round with the search tool.
-6. **The end of a turn** sends a usage event (tokens read and written) which the apps show in their response details. The Ledger records the tokens against your daily allowance.
+6. **The end of a turn** sends a usage event (tokens read and written) which the apps show in their response details. The Ledger turns them into neurons, using the answering model's own price, and records those against your daily allowance.
 
 **Thinking.** Reasoning ("thinking") only switches on when the question looks like it needs it, for example a choice between options ("should I walk or drive?"), a puzzle or a calculation. Everyday chat skips it to stay fast and cheap.
 
-**Quiet calls.** Internal calls (agents, translations, handwriting-to-text) are marked *quiet*: they are not counted as chat messages and never show reasoning, but they still use tokens.
+**Quiet calls.** Internal calls (agents, translations, handwriting-to-text) are marked *quiet*: they are not counted as chat messages and never show reasoning, but they still use neurons.
 
 ## 4. The tools epic AI can use
 
@@ -91,17 +91,17 @@ Memory is synced through your account (Firestore) so the website, the app and th
 
 ## 6. Limits, plans and codes
 
-Everything is counted in **tokens per person per day**, resetting at midnight UTC. Defaults (the owner can change them):
+Everything is counted in **neurons per person per day** (Cloudflare's own unit for AI compute: reading costs about a third of writing, and bigger models cost more per token; a normal question on the default model is about 40 neurons), resetting at midnight UTC. Models that are paid for in dollars (Claude Haiku) cost no neurons; they have their own small allowance. Defaults (the owner can change them):
 
-| Who | Daily tokens | Other |
+| Who | Daily neurons | Other |
 |---|---|---|
-| Guest (signed out) | 10,000 | also 5 messages a day |
-| Free account | 75,000 | |
-| oeper+ | 480,000 | more pictures (15 a day) |
+| Guest (signed out) | 150 | also 5 messages a day |
+| Free account | 1,100 | |
+| oeper+ | 6,000 | more pictures (15 a day) |
 | Owners | unlimited | |
 
 - A shared daily pool of the free Workers AI allowance backs the free tiers (20% of it is kept for oeper+). If the pool is empty you are told, even if your own meter is not.
-- Codes: promo codes (many uses, once per person) and product keys (`OPD-…`, usually one use) can give oeper+ time, bonus tokens, or a percent boost for some days. Codes that give oeper+ time need a verified phone number (the number is not stored by us). Codes are tried with brute-force lockouts.
+- Codes: promo codes (many uses, once per person) and product keys (`OPD-…`, usually one use) can give oeper+ time, bonus neurons, or a percent boost for some days. Codes that give oeper+ time need a verified phone number (the number is not stored by us). Codes are tried with brute-force lockouts.
 - There is **no payment processor**: oeper+ is currently given out through codes.
 - The usage page (`oeper.dev/usage`) shows your meter. A 429 error shows the worker's own message as-is.
 
@@ -112,7 +112,7 @@ Everything is counted in **tokens per person per day**, resetting at midnight UT
 - **Deep research (oeper+).** Type `/research` followed by a topic (web, desktop and Android). epic AI plans 3 to 5 angles, searches the web and reads about a dozen pages, then writes a long report with every claim cited as [n] and a Sources list of the real links. You watch the plan and progress live in the chat. It is part of oeper+ (up to 5 runs a day; owners are unlimited); it uses your daily tokens for the planning and the report only. The report is a normal message, so you can ask follow-ups, export it or share it.
 - **Slash commands.** Type `/` in the composer: `/summarize`, `/tldr`, `/eli5`, `/critique`, `/proofread`, `/translate <language>`, `/rewrite`, `/steps`, `/prosandcons`, `/explain`, `/quiz`, `/flashcards`, `/teach`. Add your own with `/cmd add name = your prompt` (use `{{input}}` where your text goes); `/cmd` lists them. They live on your device.
 - **Scheduled tasks and the inbox.** Ask for something recurring ("every morning at 7:30 give me the weather and top news", "check this page every day and tell me if the price drops"). epic AI sets it up with its `schedule_task` tool; an hourly job runs it with web search and puts the result in your inbox (the Inbox row in the site's menu, the Inbox section in the app, which also sends a notification). 2 tasks each (10 with oeper+), a task runs at most every 3 hours, and every run counts against your daily tokens. Watchers only write to the inbox when something changed. Stop a task from the inbox or by asking.
-- **API.** oeper.dev/epic-api makes keys (`eai_...`, up to 5) for `POST /api/v1/chat`. A key works as you and counts against your daily tokens plus 200,000 tokens a day per key.
+- **API.** oeper.dev/epic-api makes keys (`eai_...`, up to 5) for `POST /api/v1/chat`. A key works as you and counts against your daily neurons plus 200,000 tokens a day per key.
 
 ## 7. Safety, privacy and what epic AI will not do
 

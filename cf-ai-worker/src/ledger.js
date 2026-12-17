@@ -5,14 +5,16 @@
 //   product key  OPD-XXXX-XXXX-XXXX   a random key with a product prefix, made in bulk, normally one use. Unlocks a product (oeper+).
 //   promo code   WELCOME50            a word the owner picks, can be used many times (cap, expiry, once per person). Gives a bonus.
 // Where a code may be redeemed (scope): "epicai" works on oeper.dev/redeem AND inside the epic AI app, "site" only on oeper.dev.
-// What a code gives (grant): plusDays (-1 = for life) of oeper+ and/or bonusTokens (extra tokens, used after the daily allowance runs out)
+// What a code gives (grant): plusDays (-1 = for life) of oeper+ and/or bonusNeurons (extra neurons, used after the daily allowance runs out)
 //
-// oeper+ is what people see as the name of the paid plan (in this file it is still called 'plus'): more tokens, more pictures a day, a bigger share of the pool.
+// oeper+ is what people see as the name of the paid plan (in this file it is still called 'plus'): more neurons, more pictures a day, a bigger share of the pool.
 // It is given by a code or product key for now (there is no payment processor yet); index.js publishes who has it as users/{email}.plusUntil for the + badge.
 //
-// Limits are in TOKENS (what the model reads + writes, reasoning included), because that is what Cloudflare bills. Cloudflare's free plan allows 10,000
-// "neurons" a day for the whole account; on the Gemma 4 model that is 9,091 neurons per million input tokens and 27,273 per million output tokens, so
-// the ledger also keeps a shared daily neuron pool for epic AI, and stops everyone when it is empty, so epic AI can never eat the rest of the allowance.
+// Limits are in NEURONS (since 2026-12-17), because that is what Cloudflare bills. Cloudflare's free plan allows 10,000 neurons a day for the whole
+// account; on the Gemma 4 model that is 9,091 neurons per million input tokens and 27,273 per million output tokens, so reading costs a third of writing
+// and a bigger model costs more per token. Counting tokens made a long chat (the whole chat is read again on every message) look far more expensive than it
+// is. The ledger also keeps a shared daily neuron pool for epic AI, and stops everyone when it is empty, so epic AI can never eat the rest of the allowance.
+// A model paid for in dollars (Claude Haiku) costs 0 neurons here: it has its own dollar allowance.
 
 import { DurableObject } from 'cloudflare:workers';
 import { JB_TABLES, runJb } from './jeebot.js';
@@ -23,9 +25,9 @@ const MAX_FAILS_PER_DAY = 8; // wrong codes per signed-in person per day
 const MAX_FAILS_PER_IP = 40; // per network address (many people can share one)
 
 export const DEFAULT_CONFIG = {
-  // Tokens per person per day, input + output (guests are counted by network address). A typical epic AI turn is about 3,000 to 4,000 tokens,
-  // because the whole chat is read again on every message, so 25,000 is roughly 7 turns.
-  limits: { guest: { tokens: 10000, messages: 5 }, free: { tokens: 75000 }, plus: { tokens: 480000 } },
+  // Neurons per person per day (guests are counted by network address). A typical epic AI turn on Gemma (3,000 tokens read, 500 written) costs about 41
+  // neurons, so 1,100 is roughly 27 turns. These replaced 10k / 75k / 480k tokens (about 14.5 neurons per 1,000 tokens at a 70% read / 30% written mix).
+  limits: { guest: { neurons: 150, messages: 5 }, free: { neurons: 1100 }, plus: { neurons: 6000 } },
   // Everyone together: how many neurons epic AI may spend per day (Cloudflare's free plan is 10,000 for the whole account, shared with the
   // One suite, study tools and moderation). The last reservePct of the pool is kept for Plus people.
   pool: { neurons: 7000, reservePct: 20 },
@@ -55,18 +57,18 @@ const clampInt = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.floor(Number(v) |
 function cleanGrant(g) {
   g = g || {};
   const plusDays = g.plusDays === -1 ? -1 : clampInt(g.plusDays, 0, 3650);
-  const bonusTokens = clampInt(g.bonusTokens, 0, 1_000_000_000);
-  // boost: this many percent more daily tokens for boostDays days ("10% more usage for a month")
+  const bonusNeurons = clampInt(g.bonusNeurons, 0, 1_000_000_000);
+  // boost: this many percent more daily neurons for boostDays days ("10% more usage for a month")
   const boostPercent = clampInt(g.boostPercent, 0, 1000);
   const boostDays = boostPercent > 0 ? clampInt(g.boostDays || 30, 1, 3650) : 0;
-  return { plusDays, bonusTokens, boostPercent, boostDays };
+  return { plusDays, bonusNeurons, boostPercent, boostDays };
 }
-const grantEmpty = g => g.plusDays === 0 && g.bonusTokens === 0 && !g.boostPercent;
+const grantEmpty = g => g.plusDays === 0 && g.bonusNeurons === 0 && !g.boostPercent;
 export function describeGrant(g) {
   const parts = [];
   if (g.plusDays === -1) parts.push('oeper+ for life');
   else if (g.plusDays > 0) parts.push(`${g.plusDays} day${g.plusDays === 1 ? '' : 's'} of oeper+`);
-  if (g.bonusTokens > 0) parts.push(`${g.bonusTokens.toLocaleString('en-US')} extra tokens`);
+  if (g.bonusNeurons > 0) parts.push(`${g.bonusNeurons.toLocaleString('en-US')} extra neurons`);
   if (g.boostPercent > 0) parts.push(`${g.boostPercent}% more usage for ${g.boostDays % 30 === 0 ? (g.boostDays / 30) + ' month' + (g.boostDays === 30 ? '' : 's') : g.boostDays + ' days'}`);
   return parts.join(' + ') || 'nothing';
 }
@@ -82,9 +84,9 @@ const looksLikeKey = (code, config) => Object.values(config.products).some(p => 
 const SEED_PROMOS = {
   EAIRELEASE: { grant: { boostPercent: 10, boostDays: 30 }, expiresAt: Date.UTC(2026, 9, 31, 23, 59, 59, 999), note: 'epic AI release: 10% more usage for a month, until the end of October 2026' },
 };
-/** A person's daily token limit: the plan's, plus any active boost from a code. */
+/** A person's daily neuron limit: the plan's, plus any active boost from a code. */
 function limitFor(cfg, plan, user, now) {
-  const base = (cfg.limits[plan] && cfg.limits[plan].tokens) || 0;
+  const base = (cfg.limits[plan] && cfg.limits[plan].neurons) || 0;
   return user && user.boostUntil > now && user.boostPct > 0 ? Math.round(base * (1 + user.boostPct / 100)) : base;
 }
 function planOf(user, now = Date.now()) {
@@ -119,6 +121,8 @@ export class Ledger extends DurableObject {
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS google (email TEXT PRIMARY KEY, data TEXT NOT NULL)');
     // jeebot hub (jeebot.js): the owner's jb conversations, drafts and settings, shared by the WhatsApp bot and the epic AI app
     for (const q of JB_TABLES) ctx.storage.sql.exec(q);
+    // allowances moved from tokens to neurons: convert the stored numbers before the first request, so nothing new is written in the old unit
+    ctx.blockConcurrencyWhile(async () => { await this.#toNeurons((await ctx.storage.get('config')) || {}); });
   }
   /** jeebot hub operations (jeebot.js); one Durable Object call each so the outbox and approvals never race. */
   jb(op, a) { return runJb(this.ctx.storage.sql, op, a); }
@@ -322,13 +326,36 @@ export class Ledger extends DurableObject {
 
   shareList(email) { return this.ctx.storage.sql.exec('SELECT id, title, created, updated, views FROM shares WHERE owner = ? ORDER BY updated DESC', email).toArray(); }
 
-  async #config() {
-    const c = (await this.ctx.storage.get('config')) || {};
-    // 2026-10-19: the defaults went from 50k / 240k to 75k / 480k. A saved config that still holds the old, untouched defaults moves with them (changed numbers are kept)
-    if (c.limits && c.limits.free && c.limits.free.tokens === 50000 && c.limits.plus && c.limits.plus.tokens === 240000) {
-      c.limits = { ...c.limits, free: { ...c.limits.free, tokens: 75000 }, plus: { ...c.limits.plus, tokens: 480000 } };
+  /** 2026-12-17: allowances moved from tokens to neurons. Runs once (flag meta:unit): converts a saved limits config, every person's bonus, the bonus inside
+   *  every code and the history, and today's counters. 1,000 tokens = 14.5 neurons (a 70% read / 30% written mix on Gemma); limits still on the old
+   *  defaults move to the new defaults, changed numbers are converted. */
+  async #toNeurons(c) {
+    if (await this.ctx.storage.get('meta:unit')) return c;
+    const F = 0.0145, conv = n => Math.max(0, Math.round((Number(n) || 0) * F));
+    if (c.limits) {
+      const old = { guest: [10000, 150], free: [75000, 1100], plus: [480000, 6000] };
+      if (c.limits.free && c.limits.free.tokens === 50000 && c.limits.plus && c.limits.plus.tokens === 240000) { c.limits.free.tokens = 75000; c.limits.plus.tokens = 480000; }
+      for (const plan of Object.keys(c.limits)) {
+        const l = c.limits[plan];
+        if (l && l.tokens != null) { l.neurons = old[plan] && l.tokens === old[plan][0] ? old[plan][1] : conv(l.tokens); delete l.tokens; }
+      }
       await this.ctx.storage.put('config', c);
     }
+    const fixGrant = g => { if (g && g.bonusTokens != null) { g.bonusNeurons = conv(g.bonusTokens); delete g.bonusTokens; } };
+    for (const [k, user] of await this.ctx.storage.list({ prefix: 'user:' })) {
+      if (user.bonus) user.bonus = conv(user.bonus);
+      for (const h of user.history || []) fixGrant(h.grant);
+      await this.ctx.storage.put(k, user);
+    }
+    for (const [k, rec] of await this.ctx.storage.list({ prefix: 'code:' })) { fixGrant(rec.grant); await this.ctx.storage.put(k, rec); }
+    for (const [k, used] of await this.ctx.storage.list({ prefix: 'use:' })) await this.ctx.storage.put(k, Math.round(used * F * 100) / 100);
+    await this.ctx.storage.put('meta:unit', 'neurons');
+    return c;
+  }
+
+  async #config() {
+    let c = (await this.ctx.storage.get('config')) || {};
+    c = await this.#toNeurons(c);
     return {
       limits: { ...DEFAULT_CONFIG.limits, ...(c.limits || {}) },
       pool: { ...DEFAULT_CONFIG.pool, ...(c.pool || {}) },
@@ -348,7 +375,7 @@ export class Ledger extends DurableObject {
     else if (grant.plusDays > 0 && user.plusUntil !== -1) user.plusUntil = Math.max(now, user.plusUntil || 0) + grant.plusDays * DAY_MS;
     // time that was bought (a product key), kept apart from free time: only this earns an allowance on the paid models
     if (sold && grant.plusDays > 0) user.paidUntil = Math.max(now, user.paidUntil || 0) + grant.plusDays * DAY_MS;
-    user.bonus = (user.bonus || 0) + grant.bonusTokens;
+    user.bonus = (user.bonus || 0) + (grant.bonusNeurons || 0);
     if (grant.boostPercent > 0) {
       const live = user.boostUntil > now;
       user.boostPct = live ? Math.max(user.boostPct || 0, grant.boostPercent) : grant.boostPercent;
@@ -401,28 +428,30 @@ export class Ledger extends DurableObject {
       stat.denied = (stat.denied || 0) + 1;
       await this.ctx.storage.put('stat:' + day, stat);
     }
-    return { ok: !reason, reason, plan, used, limit, bonus, messageLimit: msgLimit, resetsAt: nextMidnight(now), plusUntil: user ? userView(user, now).plusUntil : 0 };
+    return { ok: !reason, reason, plan, unit: 'neurons', used: Math.round(used * 10) / 10, limit, bonus, messageLimit: msgLimit, resetsAt: nextMidnight(now), plusUntil: user ? userView(user, now).plusUntil : 0 };
   }
 
-  /** After a message: count the tokens it really used against the person's allowance (then their bonus tokens) and the shared pool. */
+  /** After a message: count what it really cost, in neurons (the model's own price for the tokens read and written), against the person's daily allowance
+   *  (then their bonus neurons) and the shared pool. A model paid for in dollars costs 0 neurons here; its tokens still show up in the day's stats. */
   async record(email, ip, inTokens, outTokens, modelRates) {
     const now = Date.now(), day = dayOf(now), cfg = await this.#config();
     inTokens = clampInt(inTokens, 0, 5_000_000); outTokens = clampInt(outTokens, 0, 5_000_000);
-    const total = inTokens + outTokens;
-    if (!total) return;
+    if (!(inTokens + outTokens)) return;
     await this.#rollDay(day);
+    const rt = modelRates && modelRates.inPerM > 0 && modelRates.outPerM > 0 ? modelRates : cfg.rates;
+    const neurons = modelRates && modelRates.noPool ? 0 : inTokens * rt.inPerM / 1e6 + outTokens * rt.outPerM / 1e6;
     const user = email ? await this.#user(email) : null;
     const plan = email ? planOf(user, now) : 'guest';
     const limit = limitFor(cfg, plan, user, now);
     const key = 'use:' + day + ':' + this.#subject(email, ip);
-    const used = (await this.ctx.storage.get(key)) || 0;
-    const fromDaily = Math.min(total, Math.max(0, limit - used));
-    await this.ctx.storage.put(key, used + fromDaily);
-    if (user && total > fromDaily) { user.bonus = Math.max(0, (user.bonus || 0) - (total - fromDaily)); await this.ctx.storage.put('user:' + email, user); }
-    const rt = modelRates && modelRates.inPerM > 0 && modelRates.outPerM > 0 ? modelRates : cfg.rates;
-    // a model paid for in dollars takes nothing from the shared neuron pool
-    const neurons = modelRates && modelRates.noPool ? 0 : inTokens * rt.inPerM / 1e6 + outTokens * rt.outPerM / 1e6;
-    await this.ctx.storage.put('pool:' + day, ((await this.ctx.storage.get('pool:' + day)) || 0) + neurons);
+    if (neurons > 0) {
+      const used = (await this.ctx.storage.get(key)) || 0;
+      const room = Math.max(0, limit - used), fromDaily = Math.min(neurons, room);
+      // landing exactly on the limit must read as "used up" (adding floating point leftovers could leave it a hair short)
+      await this.ctx.storage.put(key, neurons >= room ? Math.max(used, limit) : used + fromDaily);
+      if (user && neurons > fromDaily) { user.bonus = Math.max(0, (user.bonus || 0) - (neurons - fromDaily)); await this.ctx.storage.put('user:' + email, user); }
+      await this.ctx.storage.put('pool:' + day, ((await this.ctx.storage.get('pool:' + day)) || 0) + neurons);
+    }
     const stat = (await this.ctx.storage.get('stat:' + day)) || {};
     const who = email ? 'signedIn' : 'guests';
     stat.requests = (stat.requests || 0) + 1;
@@ -508,9 +537,10 @@ export class Ledger extends DurableObject {
     return {
       images: { used: mine.n, limit: plan === 'plus' ? im.plus : plan === 'guest' ? 0 : im.free, bestUsed: mine.best, bestLimit: plan === 'plus' && im.premiumGlobal > 0 ? im.plusPremium : 0 },
       shop: cfg.shop,
-      plans: { free: { tokens: (cfg.limits.free || {}).tokens || 0, images: im.free }, plus: { tokens: (cfg.limits.plus || {}).tokens || 0, images: im.plus, best: im.premiumGlobal > 0 ? im.plusPremium : 0 } },
+      unit: 'neurons',
+      plans: { free: { neurons: (cfg.limits.free || {}).neurons || 0, images: im.free }, plus: { neurons: (cfg.limits.plus || {}).neurons || 0, images: im.plus, best: im.premiumGlobal > 0 ? im.plusPremium : 0 } },
       messageLimit: msgLimit, messagesUsed: msgUsed,
-      plan, used, limit: limitFor(cfg, plan, user, now), bonus: v.bonus,
+      plan, used: Math.round(used * 10) / 10, limit: limitFor(cfg, plan, user, now), bonus: v.bonus,
       boostPercent: user && user.boostUntil > now ? user.boostPct || 0 : 0, boostUntil: user && user.boostUntil > now ? user.boostUntil : 0, plusUntil: v.plusUntil, marker: v.marker || 0, resetsAt: nextMidnight(now), signedIn: !!email,
       poolPct: cfg.pool.neurons ? Math.min(100, Math.round(poolUsed / cfg.pool.neurons * 100)) : 100, history: user ? (user.history || []).slice(0, 10) : [],
     };
@@ -599,7 +629,7 @@ export class Ledger extends DurableObject {
   async adminGetConfig() { return this.#config(); }
   async adminSetConfig(patch) {
     const cfg = await this.#config();
-    if (patch.limits) for (const plan of ['guest', 'free', 'plus']) if (patch.limits[plan]) cfg.limits[plan] = { tokens: clampInt(patch.limits[plan].tokens, 0, 1_000_000_000), ...(plan === 'guest' ? { messages: clampInt(patch.limits[plan].messages, 0, 100_000) } : {}) };
+    if (patch.limits) for (const plan of ['guest', 'free', 'plus']) if (patch.limits[plan]) cfg.limits[plan] = { neurons: clampInt(patch.limits[plan].neurons, 0, 1_000_000_000), ...(plan === 'guest' ? { messages: clampInt(patch.limits[plan].messages, 0, 100_000) } : {}) };
     if (patch.pool) cfg.pool = { neurons: clampInt(patch.pool.neurons, 0, 100_000_000), reservePct: clampInt(patch.pool.reservePct, 0, 100) };
     if (patch.images) {
       const p = patch.images, im = cfg.images;
@@ -637,7 +667,7 @@ export class Ledger extends DurableObject {
     if (looksLikeKey(code, cfg)) throw new Error('That looks like a product key. Promo codes must not use a product prefix.');
     if (await this.ctx.storage.get('code:' + code)) throw new Error('That code already exists.');
     const grant = cleanGrant(spec.grant);
-    if (grantEmpty(grant)) throw new Error('Give it something: Plus days, bonus tokens, or a boost.');
+    if (grantEmpty(grant)) throw new Error('Give it something: Plus days, bonus neurons, or a boost.');
     const rec = {
       code, kind: 'promo', scope: spec.scope === 'site' ? 'site' : 'epicai', grant, maxUses: clampInt(spec.maxUses, 0, 10_000_000), uses: 0,
       startsAt: spec.startsAt ? Number(spec.startsAt) : 0, expiresAt: spec.expiresAt ? Number(spec.expiresAt) : 0,
@@ -653,7 +683,7 @@ export class Ledger extends DurableObject {
     if (!product) throw new Error('Unknown product.');
     const count = clampInt(spec.count, 1, 200);
     const grant = cleanGrant(spec.grant);
-    if (grantEmpty(grant)) throw new Error('Give the key something: oeper+ days, bonus tokens or a boost.');
+    if (grantEmpty(grant)) throw new Error('Give the key something: oeper+ days, bonus neurons or a boost.');
     const keys = [], now = Date.now();
     while (keys.length < count) {
       const code = randomKey(product.prefix);
@@ -687,13 +717,13 @@ export class Ledger extends DurableObject {
     if (!email) throw new Error('Give an email.');
     const user = await this.#user(email), now = Date.now();
     const used = (await this.ctx.storage.get('use:' + dayOf(now) + ':u:' + email)) || 0;
-    return { email, ...userView(user, now), usedToday: used, history: user.history || [] };
+    return { email, ...userView(user, now), usedToday: Math.round(used * 10) / 10, history: user.history || [] };
   }
   async adminGrantUser(rawEmail, grantIn, by) {
     const email = String(rawEmail || '').trim().toLowerCase();
     if (!email.includes('@')) throw new Error('Give an email.');
     const grant = cleanGrant(grantIn);
-    if (grantEmpty(grant)) throw new Error('Give it something: oeper+ days, bonus tokens or a boost.');
+    if (grantEmpty(grant)) throw new Error('Give it something: oeper+ days, bonus neurons or a boost.');
     const user = await this.#applyGrant(email, grant, 'by ' + by, 'admin');
     return { email, ...userView(user) };
   }
@@ -708,12 +738,12 @@ export class Ledger extends DurableObject {
   /** An owner can choose to be counted like a normal member (real plan limits) instead of unlimited. */
   async ownerNormal(email) { return !!(await this.ctx.storage.get('ownernormal:' + String(email || '').toLowerCase())); }
   async setOwnerNormal(email, on) { const k = 'ownernormal:' + String(email || '').toLowerCase(); if (on) await this.ctx.storage.put(k, true); else await this.ctx.storage.delete(k); return !!on; }
-  /** Sets a person's bonus tokens (and any usage boost) back to nothing; plan and daily allowance are untouched. */
+  /** Sets a person's bonus neurons (and any usage boost) back to nothing; plan and daily allowance are untouched. */
   async adminClearBonus(rawEmail) {
     const email = String(rawEmail || '').trim().toLowerCase();
     const user = await this.#user(email);
     user.bonus = 0; user.boostPct = 0; user.boostUntil = 0;
-    user.history = [{ code: 'bonus reset', at: Date.now(), grant: { plusDays: 0, bonusTokens: 0, boostPercent: 0, boostDays: 0 }, source: 'admin' }, ...(user.history || [])].slice(0, 30);
+    user.history = [{ code: 'bonus reset', at: Date.now(), grant: { plusDays: 0, bonusNeurons: 0, boostPercent: 0, boostDays: 0 }, source: 'admin' }, ...(user.history || [])].slice(0, 30);
     await this.ctx.storage.put('user:' + email, user);
     return { email, ...userView(user) };
   }

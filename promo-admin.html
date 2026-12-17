@@ -147,13 +147,13 @@
   </div>
 
   <div class="card">
-    <h2><span class="material-symbols-rounded">speed</span>Usage limits (tokens per day)</h2>
-    <p class="sub">What the model reads plus writes (its thinking counts too), per person per day, resetting at midnight UTC. Guests are counted per network address. "oeper+" is what a product key unlocks. Bonus tokens from codes are used after the daily allowance runs out. A typical turn is about 3,000 to 4,000 tokens because the whole chat is read again every message.</p>
+    <h2><span class="material-symbols-rounded">speed</span>Usage limits (neurons per day)</h2>
+    <p class="sub">What each message costs in neurons (Cloudflare's own unit: the model's price for the tokens it reads plus writes, thinking included; reading is about a third of writing and bigger models cost more), per person per day, resetting at midnight UTC. Guests are counted per network address. "oeper+" is what a product key unlocks. Bonus neurons from codes are used after the daily allowance runs out. A typical turn on the default model is about 40 neurons. Models paid in dollars (Claude) cost no neurons.</p>
     <div class="grid">
-      <div class="field"><label>Guests (not signed in)</label><input type="number" id="limGuest" min="0" step="1000"></div>
+      <div class="field"><label>Guests (not signed in)</label><input type="number" id="limGuest" min="0" step="10"></div>
       <div class="field"><label>Guest messages a day</label><input type="number" id="limGuestMsgs" min="0" step="1"></div>
-      <div class="field"><label>Free (signed in)</label><input type="number" id="limFree" min="0" step="1000"></div>
-      <div class="field"><label>oeper+</label><input type="number" id="limPlus" min="0" step="1000"></div>
+      <div class="field"><label>Free (signed in)</label><input type="number" id="limFree" min="0" step="50"></div>
+      <div class="field"><label>oeper+</label><input type="number" id="limPlus" min="0" step="100"></div>
     </div>
     <p class="sub" style="margin-top:6px"><b>Shared daily pool.</b> Cloudflare's free plan gives your whole account 10,000 neurons a day, and the One suite, study tools and moderation use the same ones. epic AI stops for everyone when it has spent its share. The last part of the pool is kept for oeper+ members.</p>
     <div class="grid">
@@ -186,7 +186,7 @@
     <p class="sub">A word you choose, usable by many people (once each). Promo codes can't use a product prefix, so they never get mixed up with keys.</p>
     <div class="grid">
       <div class="field"><label>Code</label><input type="text" id="pCode" placeholder="WELCOME" maxlength="32" style="text-transform:uppercase"></div>
-      <div class="field"><label>Bonus tokens</label><input type="number" id="pBonus" min="0" value="50000" step="1000"></div>
+      <div class="field"><label>Bonus neurons</label><input type="number" id="pBonus" min="0" value="500" step="50"></div>
       <div class="field"><label>oeper+ days (−1 = for life)</label><input type="number" id="pDays" min="-1" value="0"></div>
       <div class="field"><label>More daily usage (%)</label><input type="number" id="pBoost" min="0" max="1000" value="0"></div>
       <div class="field"><label>…for how many days</label><input type="number" id="pBoostDays" min="1" max="3650" value="30"></div>
@@ -205,7 +205,7 @@
       <div class="field" id="kProductField" hidden><label>Product</label><select id="kProduct"></select></div>
       <div class="field"><label>How many</label><input type="number" id="kCount" min="1" max="200" value="5"></div>
       <div class="field"><label>oeper+ days (−1 = for life)</label><input type="number" id="kDays" min="-1" value="30"></div>
-      <div class="field"><label>Bonus tokens</label><input type="number" id="kBonus" min="0" value="0" step="1000"></div>
+      <div class="field"><label>Bonus neurons</label><input type="number" id="kBonus" min="0" value="0" step="50"></div>
       <div class="field"><label>More daily usage (%)</label><input type="number" id="kBoost" min="0" max="1000" value="0"></div>
       <div class="field"><label>…for how many days</label><input type="number" id="kBoostDays" min="1" max="3650" value="30"></div>
       <div class="field"><label>Uses per key</label><input type="number" id="kMax" min="1" value="1"></div>
@@ -251,13 +251,13 @@
 
   <div class="card">
     <h2><span class="material-symbols-rounded">person_search</span>Look up a person</h2>
-    <p class="sub">See someone's plan and usage, or give them oeper+ or bonus tokens directly.</p>
+    <p class="sub">See someone's plan and usage, or give them oeper+ or bonus neurons directly.</p>
     <div class="toolbar"><input type="text" id="uEmail" placeholder="email@example.com" style="text-transform:none"><button class="btn" id="uFind"><span class="material-symbols-rounded">search</span>Look up</button></div>
     <div class="person" id="person"></div>
     <div class="grid person" id="grantRow" style="margin-top:14px">
       <div class="field"><label>oeper+ days (−1 = for life)</label><input type="number" id="gDays" min="-1" value="30"></div>
-      <div class="field"><label>Bonus tokens</label><input type="number" id="gBonus" min="0" value="0" step="1000"></div>
-      <div class="field"><label>&nbsp;</label><div class="actions"><button class="btn primary" id="gGo"><span class="material-symbols-rounded">card_giftcard</span>Give</button><button class="btn danger" id="gRevoke">Remove Plus</button><button class="btn danger" id="gClearBonus">Reset bonus tokens</button></div></div>
+      <div class="field"><label>Bonus neurons</label><input type="number" id="gBonus" min="0" value="0" step="50"></div>
+      <div class="field"><label>&nbsp;</label><div class="actions"><button class="btn primary" id="gGo"><span class="material-symbols-rounded">card_giftcard</span>Give</button><button class="btn danger" id="gRevoke">Remove Plus</button><button class="btn danger" id="gClearBonus">Reset bonus neurons</button></div></div>
     </div>
   </div>
 </div>
@@ -291,7 +291,7 @@ async function run(button, fn) {
 }
 const dateToMs = v => v ? new Date(v + 'T23:59:59').getTime() : 0;
 const kfmt = n => n >= 1e6 ? (n / 1e6).toFixed(n % 1e6 ? 1 : 0) + 'M' : n >= 1000 ? (n / 1000).toFixed(n % 1000 ? 1 : 0) + 'k' : String(n);
-const grantText = g => [g.plusDays === -1 ? 'oeper+ for life' : g.plusDays > 0 ? `${g.plusDays}d oeper+` : '', g.bonusTokens ? `+${kfmt(g.bonusTokens)} tokens` : '', g.boostPercent ? `+${g.boostPercent}% usage ${g.boostDays}d` : ''].filter(Boolean).join(' · ') || '—';
+const grantText = g => [g.plusDays === -1 ? 'oeper+ for life' : g.plusDays > 0 ? `${g.plusDays}d oeper+` : '', g.bonusNeurons ? `+${kfmt(g.bonusNeurons)} neurons` : '', g.boostPercent ? `+${g.boostPercent}% usage ${g.boostDays}d` : ''].filter(Boolean).join(' · ') || '—';
 
 // every oeper.dev product code starts with OPD-: make sure the worker's product list says so (done once, by the first owner who opens this page)
 const OPD_PRODUCT = { opd: { name: 'oeper.dev product code', prefix: 'OPD' } };
@@ -303,11 +303,11 @@ async function load() {
   }
   const s = data.stats, t = s.today;
   $('stats').innerHTML = [
-    [t.requests, 'epic AI turns today'], [kfmt(t.tokensIn + t.tokensOut), 'tokens used today'], [Math.round(t.neurons) + ' / ' + s.pool.neurons, 'pool neurons used'],
+    [t.requests, 'epic AI turns today'], [kfmt(t.tokensIn + t.tokensOut), 'tokens used today (all models)'], [Math.round(t.neurons) + ' / ' + s.pool.neurons, 'pool neurons used'],
     [t.signedIn + ' / ' + t.guests, 'signed in / guest turns'], [(t.images || 0) + ' / ' + (t.bestImages || 0), 'pictures / best today'], [t.denied, 'blocked by a limit'], [s.codes, 'codes & keys'], [s.redemptions, 'redemptions'],
   ].map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
   const lim = data.config.limits;
-  $('limGuest').value = lim.guest.tokens; $('limGuestMsgs').value = lim.guest.messages != null ? lim.guest.messages : 5; $('limFree').value = lim.free.tokens; $('limPlus').value = lim.plus.tokens;
+  $('limGuest').value = lim.guest.neurons; $('limGuestMsgs').value = lim.guest.messages != null ? lim.guest.messages : 5; $('limFree').value = lim.free.neurons; $('limPlus').value = lim.plus.neurons;
   const cfg = data.config;
   const im = cfg.images || {}, shop = cfg.shop || {};
   $('imgFree').value = im.free; $('imgPlus').value = im.plus; $('imgBest').value = im.plusPremium; $('imgBestAll').value = im.premiumGlobal; $('imgBudget').value = im.budget;
@@ -323,10 +323,10 @@ async function load() {
   renderRows();
 }
 function updatePoolHint() {
-  // a typical turn: about 2,800 tokens read and 700 written
-  const per = 2800 * (+$('rateIn').value || 0) / 1e6 + 700 * (+$('rateOut').value || 0) / 1e6;
+  // a typical turn: about 3,000 tokens read and 500 written
+  const per = 3000 * (+$('rateIn').value || 0) / 1e6 + 500 * (+$('rateOut').value || 0) / 1e6;
   const turns = per ? Math.floor((+$('poolNeurons').value || 0) / per) : 0;
-  $('poolHint').textContent = `A typical turn (2,800 tokens read, 700 written) costs about ${per.toFixed(0)} neurons, so a pool of ${(+$('poolNeurons').value || 0).toLocaleString()} neurons covers roughly ${turns.toLocaleString()} turns a day for everyone together.`;
+  $('poolHint').textContent = `A typical turn (3,000 tokens read, 500 written) costs about ${per.toFixed(0)} neurons, so a pool of ${(+$('poolNeurons').value || 0).toLocaleString()} neurons covers roughly ${turns.toLocaleString()} turns a day for everyone together.`;
 }
 ['poolNeurons', 'rateIn', 'rateOut'].forEach(id => $(id).addEventListener('input', updatePoolHint));
 const updatePrefix = () => { const p = data.config.products[$('kProduct').value]; $('prefixDemo').textContent = (p ? p.prefix : 'OPD') + '-XXXX-XXXX-XXXX'; };
@@ -399,7 +399,7 @@ $('rows').addEventListener('click', async e => {
 
 $('saveLimits').addEventListener('click', e => run(e.currentTarget, async () => {
   await call('PUT', '/api/admin/config', {
-    limits: { guest: { tokens: +$('limGuest').value, messages: +$('limGuestMsgs').value }, free: { tokens: +$('limFree').value }, plus: { tokens: +$('limPlus').value } },
+    limits: { guest: { neurons: +$('limGuest').value, messages: +$('limGuestMsgs').value }, free: { neurons: +$('limFree').value }, plus: { neurons: +$('limPlus').value } },
     pool: { neurons: +$('poolNeurons').value, reservePct: +$('poolReserve').value }, rates: { inPerM: +$('rateIn').value, outPerM: +$('rateOut').value },
   });
   await load(); toast('Limits saved');
@@ -416,7 +416,7 @@ $('saveImages').addEventListener('click', e => run(e.currentTarget, async () => 
 $('makePromo').addEventListener('click', e => run(e.currentTarget, async () => {
   const r = await call('POST', '/api/admin/promo', {
     code: $('pCode').value, scope: $('pScope').value, maxUses: +$('pMax').value, expiresAt: dateToMs($('pExp').value), note: $('pNote').value,
-    grant: { plusDays: +$('pDays').value, bonusTokens: +$('pBonus').value, boostPercent: +$('pBoost').value, boostDays: +$('pBoostDays').value },
+    grant: { plusDays: +$('pDays').value, bonusNeurons: +$('pBonus').value, boostPercent: +$('pBoost').value, boostDays: +$('pBoostDays').value },
   });
   $('pCode').value = ''; $('pNote').value = '';
   await load(); toast('Created ' + r.code);
@@ -426,7 +426,7 @@ let lastKeys = [];
 $('makeKeys').addEventListener('click', e => run(e.currentTarget, async () => {
   const r = await call('POST', '/api/admin/keys', {
     product: $('kProduct').value, count: +$('kCount').value, scope: $('kScope').value, maxUses: +$('kMax').value, expiresAt: dateToMs($('kExp').value), note: $('kNote').value,
-    grant: { plusDays: +$('kDays').value, bonusTokens: +$('kBonus').value, boostPercent: +$('kBoost').value, boostDays: +$('kBoostDays').value },
+    grant: { plusDays: +$('kDays').value, bonusNeurons: +$('kBonus').value, boostPercent: +$('kBoost').value, boostDays: +$('kBoostDays').value },
   });
   lastKeys = r.keys;
   // the codes themselves are never written on the page: a hidden row each, with its own Copy
@@ -482,14 +482,14 @@ async function showPerson(email) {
   const p = await call('GET', '/api/admin/user?email=' + encodeURIComponent(email));
   person = p.email;
   const plus = p.plan === 'plus' ? (p.plusUntil === -1 ? 'oeper+, for life' : 'oeper+ until ' + fmtDate(p.plusUntil)) : 'Free plan';
-  $('person').innerHTML = `<b>${esc(p.email)}</b><br>${plus} · ${kfmt(p.usedToday)} tokens used today · ${kfmt(p.bonus)} bonus tokens` +
+  $('person').innerHTML = `<b>${esc(p.email)}</b><br>${plus} · ${kfmt(Math.round(p.usedToday))} neurons used today · ${kfmt(Math.round(p.bonus))} bonus neurons` +
     (p.history.length ? '<ul>' + p.history.slice(0, 8).map(h => `<li>${esc(h.code)} — ${fmtDate(h.at)} (${esc(h.source)})</li>`).join('') + '</ul>' : '');
   $('person').classList.add('show'); $('grantRow').classList.add('show');
 }
 $('uFind').addEventListener('click', e => run(e.currentTarget, () => showPerson($('uEmail').value.trim())));
 $('uEmail').addEventListener('keydown', e => { if (e.key === 'Enter') $('uFind').click(); });
 $('gGo').addEventListener('click', e => run(e.currentTarget, async () => {
-  await call('POST', '/api/admin/user/grant', { email: person, grant: { plusDays: +$('gDays').value, bonusTokens: +$('gBonus').value } });
+  await call('POST', '/api/admin/user/grant', { email: person, grant: { plusDays: +$('gDays').value, bonusNeurons: +$('gBonus').value } });
   await showPerson(person); toast('Given');
 }));
 $('gRevoke').addEventListener('click', async e => {
@@ -498,8 +498,8 @@ $('gRevoke').addEventListener('click', async e => {
 });
 
 $('gClearBonus').addEventListener('click', async e => {
-  if (!(await oeConfirm('Reset the bonus tokens (and any usage boost) of ' + person + ' to zero? Their plan and daily allowance stay as they are.'))) return;
-  run(e.currentTarget, async () => { await call('POST', '/api/admin/user/clear-bonus', { email: person }); await showPerson(person); toast('Bonus tokens reset'); });
+  if (!(await oeConfirm('Reset the bonus neurons (and any usage boost) of ' + person + ' to zero? Their plan and daily allowance stay as they are.'))) return;
+  run(e.currentTarget, async () => { await call('POST', '/api/admin/user/clear-bonus', { email: person }); await showPerson(person); toast('Bonus neurons reset'); });
 });
 
 function gate() {

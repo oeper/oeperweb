@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Usage — oeper.dev</title>
-<meta name="description" content="How many epic AI tokens you have used today and what plan you are on.">
+<meta name="description" content="How much of today's epic AI allowance you have used and what plan you are on.">
 <link rel="icon" href="https://oeper.dev/icon.svg" type="image/svg+xml">
 <link rel="alternate icon" href="https://oeper.dev/icon.ico?v=3" type="image/x-icon">
 <script src="./shared/theme-boot.js?v=23" data-cfasync="false"></script>
@@ -119,8 +119,8 @@
   </div>
 
   <div class="card">
-    <h2>About tokens</h2>
-    <p class="muted" style="line-height:1.7">Tokens are what the AI reads and writes, its thinking included. A normal question is about 3,000 to 4,000 tokens, because the whole chat is read again each time. Having the AI work on your phone uses more, since every step looks at the screen.</p>
+    <h2>About neurons</h2>
+    <p class="muted" style="line-height:1.7">Neurons are the units the AI's computer is billed in. Reading costs about a third of writing, and bigger models cost more per word, so a long chat that the AI has to read again is cheaper than it looks. A normal question on the default model costs around 40 neurons. Having the AI work on your phone uses more, since every step looks at the screen. Models that are paid for separately (Claude) don't use your neurons.</p>
     <p class="muted" style="margin-top:14px">Have a promo code or product key? <a href="./redeem.html" style="color:var(--md-sys-color-primary)">Redeem it</a> for more.</p>
   </div>
 </div>
@@ -149,8 +149,8 @@ async function refresh() {
   $('meter').classList.toggle('full', pct >= 100);
   const reset = new Date(me.resetsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const k = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'k' : String(n);
-  $('facts').innerHTML = `<b>${k(Math.min(me.used, me.limit))} of ${k(me.limit)}</b> tokens used today · resets at ${reset}` +
-    (me.bonus ? `<br><b>${k(me.bonus)}</b> bonus tokens saved up (used after the daily allowance)` : '') +
+  $('facts').innerHTML = `<b>${k(Math.round(Math.min(me.used, me.limit)))} of ${k(me.limit)}</b> neurons used today · resets at ${reset}` +
+    (me.bonus ? `<br><b>${k(Math.round(me.bonus))}</b> bonus neurons saved up (used after the daily allowance)` : '') +
     (me.images && me.images.limit ? `<br><b>${me.images.used} of ${me.images.limit}</b> pictures made today${plus ? '' : ' · <a href="/plus" style="color:var(--md-sys-color-primary)">get more with oeper+</a>'}` : '') +
     (me.owner ? `<br><span class="muted">You are a site owner: ${me.ownerNormal ? 'your usage is counted like a normal member’s' : 'your usage is unlimited'}.</span> <a href="#" id="ownerMode" style="color:var(--md-sys-color-primary)">${me.ownerNormal ? 'make it unlimited again' : 'count me like a normal member'}</a>` : '') +
     (me.poolPct >= 80 ? '<br>epic AI is busy today: everyone together has used most of its capacity.' : '');

@@ -782,7 +782,7 @@ function openAccount() {
   const reset = u ? new Date(u.resetsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
   const d = dialog(`<h2>${escHtml(profile ? profile.name : 'Account')}</h2><div class="sub">${escHtml(user.email)}${profile && profile.handle ? ' · @' + escHtml(profile.handle) : ''}</div>
     <span class="plan-badge">${planName(u).toUpperCase()}</span>
-    ${u ? `<div class="meter"><div style="width:${pct}%"></div></div><div class="sub" style="margin-bottom:6px"><b>${kfmt(Math.min(u.used, u.limit))} of ${kfmt(u.limit)}</b> tokens used today · resets at ${reset}${u.bonus ? `<br><b>${kfmt(u.bonus)}</b> bonus tokens saved up` : ''}</div>` : ''}
+    ${u ? `<div class="meter"><div style="width:${pct}%"></div></div><div class="sub" style="margin-bottom:6px"><b>${kfmt(Math.round(Math.min(u.used, u.limit)))} of ${kfmt(u.limit)}</b> neurons used today · resets at ${reset}${u.bonus ? `<br><b>${kfmt(Math.round(u.bonus))}</b> bonus neurons saved up` : ''}</div>` : ''}
     <div class="row"><div style="flex:1"><div class="t">Have a code?</div><input type="text" id="code" placeholder="Enter a code" autocomplete="off" spellcheck="false"><div class="msg-line" id="codeMsg"></div></div><button class="btn" id="redeemBtn">Redeem</button></div>
     <div class="row" style="display:block"><div class="t">Your memory file</div><div class="d">epic AI keeps notes about you here so it can help you better over time. You can read and change anything: what you write is treated as the truth, and it is saved to your account only.</div>
       <label class="memory-learn"><input type="checkbox" id="memLearn"> Let epic AI learn about me as we chat (and ask the odd question to get to know me)</label>

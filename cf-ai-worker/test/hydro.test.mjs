@@ -18,7 +18,7 @@ const storage = {
   sql: { exec: () => ({ toArray: () => [], rowsWritten: 0 }) },
 };
 const led = new Ledger({ storage, blockConcurrencyWhile: f => f() }, {});
-const code = (name, kind, days) => map.set('code:' + name, { code: name, kind, scope: 'epicai', grant: { plusDays: days, bonusTokens: 0, boostPercent: 0, boostDays: 0 }, maxUses: 0, uses: 0 });
+const code = (name, kind, days) => map.set('code:' + name, { code: name, kind, scope: 'epicai', grant: { plusDays: days, bonusNeurons: 0, boostPercent: 0, boostDays: 0 }, maxUses: 0, uses: 0 });
 code('OPD-AAAA-BBBB-CCCC', 'key', 30);
 code('FREEPLUS', 'promo', 30);
 
