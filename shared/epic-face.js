@@ -166,3 +166,19 @@ export function mountFace(svg) {
   if (!st.timer) scheduleBlink();
   return svg;
 }
+
+/** A standalone, still SVG of one emotion (same structure as the template: eye-left, eye-right, mouth, extras), for editing in Figma or any vector tool. */
+export function staticFaceSvg(name) {
+  const p = POSES[name], d = DEFS[name]; if (!p) return '';
+  const w = (a, id, sw, op) => `<path id="${id}" d="${dPath(a)}" stroke-width="${f(sw)}"${op === 0 ? ' opacity="0"' : ''}/>`;
+  const on = n => d.x && d.x.includes(n);
+  const extra = [];
+  if (on('dots')) extra.push('<g id="dots" fill="#111" stroke="none"><circle cx="140" cy="-14" r="15"/><circle cx="190" cy="-14" r="15"/><circle cx="240" cy="-14" r="15"/></g>');
+  if (on('q')) extra.push('<text id="question" x="318" y="60" font-size="130" font-weight="800" font-family="sans-serif" fill="#111" stroke="none">?</text>');
+  if (on('tear')) extra.push('<path id="tear" d="M42 292C16 330 16 356 42 356 68 356 68 330 42 292Z" fill="#111" stroke="none"/>');
+  if (on('zzz')) extra.push('<g id="zzz" fill="#111" stroke="none" font-family="sans-serif" font-weight="800"><text x="290" y="70" font-size="70">z</text><text x="330" y="10" font-size="56">z</text><text x="362" y="-36" font-size="42">z</text></g>');
+  if (on('xeyes')) extra.push('<path id="x-eyes" d="M2 110L82 190M82 110L2 190M297 110L377 190M377 110L297 190" stroke-width="34"/>');
+  if (on('spark')) extra.push('<path id="sparks" d="M-12 40h40M8 20v40M372 20h40M392 0v40M368 300h36M386 282v36" stroke-width="14"/>');
+  const body = `<g fill="none" stroke="#111" stroke-linecap="round" stroke-linejoin="round">${d.hide ? '' : w(p.slice(0, 8), 'eye-left', p[24]) + w(p.slice(8, 16), 'eye-right', p[24])}${w(p.slice(16, 24), 'mouth', p[25])}${extra.join('')}</g>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 501 606" width="501" height="606"><g transform="translate(0 ${f(p[28])}) rotate(${f(p[27])} 190 230)">${body}</g></svg>\n`;
+}
