@@ -3,7 +3,8 @@
 // Every emotion is just a set of numbers for those strokes, so a change of emotion is a smooth morph of the numbers: the eyes lead, the mouth
 // follows a moment later, extras fade in once the face has settled, and some emotions keep moving (the mouth talks, the face bounces, shakes or breathes).
 // Every few seconds the eyes blink on their own. Everything is off under prefers-reduced-motion (the face just switches).
-// One state for the whole page: every face mounted with mountFace() shows the same emotion. Web (ai.html) only so far; the desktop and Android apps still show the still face.
+// One state for the whole page: every face mounted with mountFace() shows the same emotion. The desktop app has an identical copy and the Android app a Kotlin port (keep the three in step).
+// The faces are the owner's designs from Figma (page 3, frame "eai emotions"): copy a curve = the layer's points minus 60 (frame margin). A fourth stroke T (tongue / hook) exists for thinking and dead.
 
 const mirror = a => [379 - a[0], a[1], 379 - a[2], a[3], 379 - a[4], a[5], 379 - a[6], a[7]];
 const line = (a, b, c, d) => [a, b, a + (c - a) / 3, b + (d - b) / 3, a + 2 * (c - a) / 3, b + 2 * (d - b) / 3, c, d];
@@ -16,24 +17,25 @@ const NEUTRAL_MOUTH = [40, 421, 140, 454.333, 240, 454.333, 340, 421];
 // back = overshoot ease (a pop), then = [emotion, ms] it settles into by itself.
 const DEFS = {
   neutral: { L: line(42, 40, 42, 260), M: NEUTRAL_MOUTH },
-  thinking: { L: line(42, 70, 42, 230), R: line(337, 20, 337, 200), M: [140, 440, 190, 432, 250, 422, 330, 396], mw: 56, rot: -3, x: ['dots'] },
+  thinking: { L: line(56, 73, 56, 243), R: line(330.5, 12.5, 330.5, 192.5), M: [151.1, 442.3, 200.6, 431.7, 260, 418.6, 338.5, 388.4], T: [337.3, 388.1, 330.7, 410, 322.4, 436.3, 299, 472], mw: 56, x: ['dots'] },
   listening: { L: line(42, 10, 42, 285), M: line(150, 445, 230, 445), mw: 56, wob: { y: 3, ms: 1400 } },
   speaking: { L: line(42, 40, 42, 260), M: [60, 415, 140, 470, 240, 470, 320, 415], mw: 66, loopM: { to: [150, 425, 160, 495, 220, 495, 230, 425], ms: 320 } },
-  excited: { L: arch(42, 172, 48, 82), ew: 56, M: [10, 385, 120, 505, 260, 505, 370, 385], mw: 84, wob: { y: 14, ms: 340 }, x: ['spark'], back: true },
-  proud: { L: arch(42, 178, 46, -42), ew: 50, M: [70, 415, 150, 448, 230, 448, 310, 415], mw: 66, rot: -5, dy: -6 },
-  confused: { L: line(42, 70, 42, 245), R: line(337, 95, 337, 225), M: [40, 440, 120, 385, 260, 495, 340, 430], mw: 58, rot: 5, x: ['q'] },
-  sleepy: { L: line(8, 215, 76, 215), ew: 50, M: line(158, 442, 226, 442), mw: 50, dy: 8, wob: { y: 6, ms: 2600 }, x: ['zzz'] },
-  waking: { L: line(42, 150, 42, 250), ew: 70, M: line(150, 440, 230, 440), mw: 56, dy: 4, then: ['neutral', 700] },
+  excited: { L: [-6, 172, 15.6, 62.9, 68.4, 62.9, 90, 172], R: [385, 172, 363.4, 62.9, 310.6, 62.9, 289, 172], ew: 56, M: [10, 385, 120, 505, 260, 505, 370, 385], mw: 84, wob: { y: 14, ms: 340 }, x: ['spark'], back: true },
+  proud: { L: [-7.8, 189.1, 17.7, 243, 68.1, 238.6, 83.9, 181.1], R: [377.7, 155.4, 362, 212.9, 311.6, 217.3, 286.1, 163.4], ew: 50, M: [86.6, 418.8, 169.2, 444.7, 248.8, 437.7, 325.7, 397.8], mw: 66 },
+  confused: { L: [56.5, 57.7, 51.4, 115.8, 46.3, 174, 41.3, 232], R: [355.6, 23.6, 350.4, 83.4, 345.2, 143.2, 339.9, 203], M: [22.3, 426.1, 106.8, 378.3, 236.6, 500.1, 322, 442.3], mw: 58, x: ['q'] },
+  sleepy: { L: line(8, 223, 76, 223), ew: 50, M: line(158, 450, 226, 450), mw: 50, wob: { y: 6, ms: 2600 }, x: ['zzz'] },
+  waking: { L: line(42, 154, 42, 254), ew: 70, M: line(150, 444, 230, 444), mw: 56, then: ['neutral', 700] },
   working: { L: line(8, 125, 76, 175), ew: 64, M: line(110, 442, 270, 442), mw: 56, wob: { x: 6, ms: 1800 } },
-  dead: { L: line(42, 40, 42, 260), hide: true, M: [50, 447, 130, 410, 250, 484, 330, 440], mw: 56, rot: 8, dy: 14, x: ['xeyes'] },
+  dead: { L: line(42, 40, 42, 260), hide: true, M: [52, 376.6, 136.4, 351.1, 244.9, 441.1, 330.3, 408.7], T: [224, 445, 224, 533, 341.7, 486.3, 328.5, 409.5], mw: 56, x: ['xeyes'] },
+  curious: { L: [58.4, -9.8, 52.1, 80, 45.8, 169.8, 39.6, 259.6], R: [347.8, 80.6, 344.1, 133.8, 340.4, 187.1, 336.6, 240.3], M: line(172.1, 429.2, 184, 430.1), mw: 64 },
 };
-DEFS.curious = DEFS.listening;   // curious looks exactly like listening
 export const EMOTIONS = Object.keys(DEFS);
 
-// pose vector: L(0-7) R(8-15) M(16-23) ew(24) mw(25) eyeOpacity(26) rot(27) dy(28) extras(29-33)
+// pose vector: L(0-7) R(8-15) M(16-23) ew(24) mw(25) eyeOpacity(26) rot(27) dy(28) extras(29-33) T(34-41) Topacity(42)
 function poseOf(d) {
   const p = [...d.L, ...(d.R || mirror(d.L)), ...(d.M || NEUTRAL_MOUTH), d.ew || 80, d.mw || 80, d.hide ? 0 : 1, d.rot || 0, d.dy || 0];
   EXTRAS.forEach(n => p.push(d.x && d.x.includes(n) ? 1 : 0));
+  p.push(...(d.T || d.M || NEUTRAL_MOUTH), d.T ? 1 : 0);
   return p;
 }
 const POSES = Object.fromEntries(EMOTIONS.map(k => [k, poseOf(DEFS[k])]));
@@ -48,12 +50,12 @@ const dPath = a => `M${f(a[0])} ${f(a[1])}C${f(a[2])} ${f(a[3])} ${f(a[4])} ${f(
 const st = { name: 'neutral', cur: [...POSES.neutral], from: [...POSES.neutral], to: [...POSES.neutral], t0: 0, dur: 0, ease, def: DEFS.neutral, blinkAt: 0, blinkT0: -1, timer: 0, raf: 0, faces: new Set(), settle: 0 };
 
 export const faceMarkup = cls => `<svg class="epic-face ${cls || ''}" viewBox="-40 -50 461 576" aria-hidden="true"><g class="ef-body"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">`
-  + '<path class="ef-l"/><path class="ef-r"/><path class="ef-m"/></g>'
+  + '<path class="ef-l"/><path class="ef-r"/><path class="ef-m"/><path class="ef-t"/></g>'
   + '<g class="ef-x ef-dots" fill="currentColor"><circle cx="140" cy="-14" r="15"/><circle cx="190" cy="-14" r="15"/><circle cx="240" cy="-14" r="15"/></g>'
   + '<g class="ef-x ef-zzz" fill="currentColor" font-family="system-ui,sans-serif" font-weight="800"><text x="290" y="70" font-size="70">z</text><text x="330" y="10" font-size="56">z</text><text x="362" y="-36" font-size="42">z</text></g>'
-  + '<g class="ef-x ef-xeyes" fill="none" stroke="currentColor" stroke-width="34" stroke-linecap="round"><path d="M2 110L82 190M82 110L2 190M297 110L377 190M377 110L297 190"/></g>'
+  + '<g class="ef-x ef-xeyes" fill="none" stroke="currentColor" stroke-width="34" stroke-linecap="round"><path d="M20.5 99L88.6 189.4M99.8 110.1L9.4 178.2M312.7 140.1L380.7 230.4M391.9 151.2L301.5 219.3"/></g>'
   + '<g class="ef-x ef-spark" fill="none" stroke="currentColor" stroke-width="14" stroke-linecap="round"><path d="M-12 40h40M8 20v40M372 20h40M392 0v40M368 300h36M386 282v36"/></g>'
-  + '<g class="ef-x ef-q"><text x="312" y="36" font-size="110" font-weight="800" font-family="system-ui,sans-serif" fill="currentColor">?</text></g>'
+  + '<g class="ef-x ef-q"><text x="158" y="175" font-size="120" font-weight="800" font-family="system-ui,sans-serif" fill="currentColor">?</text></g>'
   + '</g></svg>';
 
 /** A still neutral face (nothing moves, never changes with the emotion): for the header and the empty chat. */
@@ -79,7 +81,7 @@ function style() {
 }
 
 function refs(svg) {
-  if (!svg._ef) svg._ef = { l: svg.querySelector('.ef-l'), r: svg.querySelector('.ef-r'), m: svg.querySelector('.ef-m'), body: svg.querySelector('.ef-body'), x: EXTRAS.map(n => svg.querySelector('.ef-' + n)) };
+  if (!svg._ef) svg._ef = { l: svg.querySelector('.ef-l'), r: svg.querySelector('.ef-r'), m: svg.querySelector('.ef-m'), t: svg.querySelector('.ef-t'), body: svg.querySelector('.ef-body'), x: EXTRAS.map(n => svg.querySelector('.ef-' + n)) };
   return svg._ef;
 }
 
@@ -99,7 +101,7 @@ function render(now) {
   for (const svg of st.faces) {
     if (!svg.isConnected) continue;
     const r = refs(svg);
-    r.l.setAttribute('d', dPath(p.slice(0, 8))); r.r.setAttribute('d', dPath(p.slice(8, 16))); r.m.setAttribute('d', dPath(p.slice(16, 24)));
+    r.l.setAttribute('d', dPath(p.slice(0, 8))); r.r.setAttribute('d', dPath(p.slice(8, 16))); r.m.setAttribute('d', dPath(p.slice(16, 24))); r.t.setAttribute('d', dPath(p.slice(34, 42))); r.t.setAttribute('stroke-width', Math.max(14, f(p[25]))); r.t.style.opacity = clamp01(p[42]);
     r.l.setAttribute('stroke-width', Math.max(14, f(p[24]))); r.r.setAttribute('stroke-width', Math.max(14, f(p[24]))); r.m.setAttribute('stroke-width', Math.max(14, f(p[25])));
     const eo = clamp01(p[26]); r.l.style.opacity = r.r.style.opacity = eo;
     r.body.setAttribute('transform', `translate(${f(dx)} ${f(dy + p[28])}) rotate(${f(p[27])} 190 230)`);
@@ -117,7 +119,7 @@ function frame(now) {
     for (let i = 0; i < st.cur.length; i++) {
       let pr;
       if (i < 16 || i === 24 || i === 26) pr = st.ease(t);                           // eyes lead
-      else if (i < 26) pr = st.ease(clamp01((t - .12) / .88));                       // the mouth follows a moment later
+      else if (i < 26 || i >= 34) pr = st.ease(clamp01((t - .12) / .88));            // the mouth (and its tongue / hook) follows a moment later
       else if (i < 29) pr = ease(t);                                                 // tilt and drop with the eyes
       else pr = st.to[i] > st.from[i] ? ease(clamp01((t - .45) / .55)) : ease(clamp01(t * 2));  // extras appear last, go first
       st.cur[i] = st.from[i] + (st.to[i] - st.from[i]) * pr;
@@ -177,9 +179,9 @@ export function staticFaceSvg(name) {
   const extra = [];
   if (on('dots')) extra.push('<g id="dots" fill="#111" stroke="none"><circle cx="140" cy="-14" r="15"/><circle cx="190" cy="-14" r="15"/><circle cx="240" cy="-14" r="15"/></g>');
   if (on('zzz')) extra.push('<g id="zzz" fill="#111" stroke="none" font-family="sans-serif" font-weight="800"><text x="290" y="70" font-size="70">z</text><text x="330" y="10" font-size="56">z</text><text x="362" y="-36" font-size="42">z</text></g>');
-  if (on('xeyes')) extra.push('<path id="x-eyes" d="M2 110L82 190M82 110L2 190M297 110L377 190M377 110L297 190" stroke-width="34"/>');
+  if (on('xeyes')) extra.push('<path id="x-eyes" d="M20.5 99L88.6 189.4M99.8 110.1L9.4 178.2M312.7 140.1L380.7 230.4M391.9 151.2L301.5 219.3" stroke-width="34"/>');
   if (on('spark')) extra.push('<path id="sparks" d="M-12 40h40M8 20v40M372 20h40M392 0v40M368 300h36M386 282v36" stroke-width="14"/>');
-  if (on('q')) extra.push('<text id="question" x="312" y="36" font-size="110" font-weight="800" font-family="sans-serif" fill="#111" stroke="none">?</text>');
-  const body = `<g fill="none" stroke="#111" stroke-linecap="round" stroke-linejoin="round">${d.hide ? '' : w(p.slice(0, 8), 'eye-left', p[24]) + w(p.slice(8, 16), 'eye-right', p[24])}${w(p.slice(16, 24), 'mouth', p[25])}${extra.join('')}</g>`;
+  if (on('q')) extra.push('<text id="question" x="158" y="175" font-size="120" font-weight="800" font-family="sans-serif" fill="#111" stroke="none">?</text>');
+  const body = `<g fill="none" stroke="#111" stroke-linecap="round" stroke-linejoin="round">${d.hide ? '' : w(p.slice(0, 8), 'eye-left', p[24]) + w(p.slice(8, 16), 'eye-right', p[24])}${w(p.slice(16, 24), 'mouth', p[25])}${p[42] ? w(p.slice(34, 42), 'mouth', p[25]) : ''}${extra.join('')}</g>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 501 606" width="501" height="606"><g transform="translate(0 ${f(p[28])}) rotate(${f(p[27])} 190 230)">${body}</g></svg>\n`;
 }
