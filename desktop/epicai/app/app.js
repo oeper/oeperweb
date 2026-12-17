@@ -433,7 +433,7 @@ async function sendToModel(c, { retried = false } = {}) {
         onActivity: () => { lastActivity = Date.now(); },
         onEvent: j => {
           if (j.clientCalls) { handoff = j.clientCalls; return; }
-          if (j.status) { if (!sawText) statusEl.textContent = j.status; return; }
+          if (j.status) { if (!sawText) { statusEl.textContent = j.status; if (/^(Searching|Reading|Looking)/i.test(String(j.status))) setEmotion('searching'); } return; }
           if (j.model) { answeredBy = j.model; }
           else if (j.profile) { if (memLearn) { const next = applySection(memProfile, j.profile.section, j.profile.text); if (next !== memProfile) { memProfile = next; acct.saveProfile(next).catch(() => {}); if (memoryListener) memoryListener(); } } }
           else if (j.remember) { if (memLearn) acct.rememberFact(j.remember); }

@@ -702,7 +702,7 @@ import { escHtml, parseAiMarkdown, splitThinking } from './shared/ai-markdown.js
 import { hydrateDiagrams, DIAGRAM_PROMPT } from './shared/ai-diagrams.js?v=2';
 import { utteranceFor } from './shared/ai-voice.js?v=1';
 import { ACTIVITY_PROMPT, FILE_PROMPT, foldActivities } from './shared/ai-activity.js?v=6';
-import { faceMarkup, stillFaceMarkup, mountFace, setEmotion, flashEmotion, currentEmotion } from './shared/epic-face.js?v=10';
+import { faceMarkup, stillFaceMarkup, mountFace, setEmotion, flashEmotion, currentEmotion } from './shared/epic-face.js?v=11';
 import { googleConnectedCached, googleStatus } from './shared/google-link.js?v=1';
 import { call as workerCall } from './shared/codes-api.js?v=2';
 import { readFileForAI, FILE_ACCEPT, isImage } from './shared/ai-files.js?v=1';
@@ -2569,6 +2569,8 @@ async function sendToModel(chat) {
         try {
           const json = JSON.parse(payload);
           if (json.model) { answeredBy = json.model; continue; }
+          // while it searches or reads a page the face holds a magnifying glass
+          if (json.status) { if (first && /^(Searching|Reading|Looking)/i.test(String(json.status))) setEmotion('searching'); continue; }
           if (json.profile) { profileFromModel(json.profile.section, json.profile.text); continue; }
           if (json.remember) { rememberFact(json.remember); continue; }
           if (json.updateMemory) { updateMemoryFact(json.updateMemory.old, json.updateMemory.new); continue; }
