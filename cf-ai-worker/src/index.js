@@ -1,5 +1,5 @@
 import { userFromRequest, isOwner } from './auth.js';
-import { MODELS, DEFAULT_MODEL, STRAIGHT_MODEL, pickModel, modelList, wantsStraightAnswer } from './models.js';
+import { MODELS, DEFAULT_MODEL, pickModel, modelList } from './models.js';
 import { TASK_TOOLS, runTaskTool, runDueTasks } from './tasks.js';
 import { Ledger } from './ledger.js';
 import { setPlusUntil, serviceAccountConfigured } from './firestore-admin.js';
@@ -1104,8 +1104,6 @@ async function handleChat(request, env) {
   // pictures stay on Gemma unless the picked model is a paid one marked `vision` that this person's allowance covers
   let chosen = body.quiet !== true ? pickModel(body.model, canPlus, canPaid) : pickModel(null, false);
   if (hasPicture && !chosen.vision) chosen = pickModel(null, false);
-  // Gemma hedges on "what do you think / yes or no" questions however the prompt is worded (measured 2026-12-07); when the person did not pick another model, those turns go to a model that answers
-  if (chosen.key === DEFAULT_MODEL && body.quiet !== true && !hasPicture && wantsStraightAnswer(messages)) chosen = pickModel(STRAIGHT_MODEL, true);
   const serverTools = [...TOOLS, ...(body.oneTools === true ? ONE_TOOLS : []), ...(body.botTools === true ? BOT_TOOLS : []), ...(body.imageTools === true && who && body.quiet !== true ? IMAGE_TOOLS : []), ...(body.googleTools === true && who && body.quiet !== true && googleConfigured(env) ? GOOGLE_TOOLS : []), ...(who && env.LEDGER && body.quiet !== true && body.taskTools !== false ? TASK_TOOLS : [])];
   const clientTools = agent ? cleanClientTools(body.clientTools, new Set(serverTools.map(t => t.name))) : [];
   const clientNames = clientTools.length ? new Set(clientTools.map(t => t.name)) : null;

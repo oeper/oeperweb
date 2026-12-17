@@ -1,13 +1,10 @@
-// The models epic AI can answer with. Everyone gets Gemma 4 26B (free, also does pictures/tools for the apps); oeper+ members and owners may pick a bigger one.
+// The models epic AI can answer with. Everyone gets Gemma 4 26B (free, also does pictures/tools for the apps); oeper+ members and owners may also pick Claude Haiku 5.5 (the other Workers AI models, gpt-oss 120B, Qwen 3.8 27B and GLM 4.7 Flash, were removed 2026-12-17 at the owner's request; they are in git history).
 // `rates` = Workers AI neurons per million tokens (Cloudflare's price list), used by the ledger so the shared daily pool counts what a bigger model really costs.
 // If a model refuses the call (for example a paid-only model while the account is on the free plan), the chat silently falls back to Gemma.
 export const DEFAULT_MODEL = 'gemma';
 
 export const MODELS = {
   gemma: { id: '@cf/google/gemma-4-26b-a4b-it', label: 'Gemma 4 26B', note: 'Fast. Free for everyone.', plus: false, gemma: true, rates: { inPerM: 9091, outPerM: 27273 } },
-  'gpt-oss': { id: '@cf/openai/gpt-oss-120b', label: 'gpt-oss 120B', note: 'Strong reasoning, quick.', plus: true, rates: { inPerM: 31818, outPerM: 68182 } },
-  qwen: { id: '@cf/qwen/qwen3.8-27b', label: 'Qwen 3.8 27B', note: 'Careful, good at writing.', plus: true, rates: { inPerM: 40909, outPerM: 290909 } },
-  'glm-flash': { id: '@cf/zai-org/glm-4.7-flash', label: 'GLM 4.7 Flash', note: 'Quick and light.', plus: true, rates: { inPerM: 5500, outPerM: 36400 } },
   // A third-party model through Cloudflare's AI Gateway: real money from prepaid AI Gateway credits (USD per million tokens in `usd`), no neurons (`noPool`).
   // `paid` = only people the ledger gives a dollar allowance (owners, and members who redeemed a product key; see hydroReserve in ledger.js).
   // `vision` = may also answer chats that carry pictures (Gemma otherwise): for a paid model that is still only for people the allowance lets in.
@@ -25,17 +22,6 @@ export function pickModel(key, canPlus, canPaid) {
   const m = typeof key === 'string' && Object.prototype.hasOwnProperty.call(MODELS, key) ? MODELS[key] : null;
   if (!m || (m.plus && !canPlus) || (m.paid && !canPaid)) return { key: DEFAULT_MODEL, ...MODELS[DEFAULT_MODEL] };
   return { key, ...m };
-}
-
-/** The model that commits to an answer when asked for a view (Gemma, the default, keeps hedging). Cheapest of the ones that did in a 2026-12-07 test. */
-export const STRAIGHT_MODEL = 'glm-flash';
-
-/** True when the newest user message asks for a verdict, a yes/no, an opinion or a "short answer". */
-export function wantsStraightAnswer(messages) {
-  const last = Array.isArray(messages) ? [...messages].reverse().find(m => m && m.role === 'user') : null;
-  if (!last || typeof last.content !== 'string') return false;
-  const t = last.content.slice(0, 600).toLowerCase();
-  return /\b(yes\s*(or|\/)\s*no|your (opinion|view|take|stance|position)|what do you (think|reckon)|do you (think|agree|believe)|are you (for|against)|which (one )?is (better|worse|right|wrong)|who is (better|worse|right|wrong)|short answer|be honest|just tell me|pick (one|a side)|take a side|(is|was|are|were) (it|that|this|he|she|they|[a-z' -]{1,40}) (wrong|right|evil|immoral|moral|ethical|unethical|good|bad|racist|sexist|a (terrorist|genocide|crime|sin|cult)))\b/.test(t);
 }
 
 /** What a client may show in its picker. */

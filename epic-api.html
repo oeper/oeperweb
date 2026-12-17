@@ -36,7 +36,7 @@
   -H "Authorization: Bearer eai_YOUR_KEY" \
   -H "Content-Type: application/json" \
   -d '{"messages":[{"role":"user","content":"Hello!"}]}'</pre>
-    <p>Body: <code>messages</code> (up to 30 of <code>{role, content}</code>), optional <code>model</code> (<code>gemma</code> for everyone; <code>gpt-oss</code>, <code>qwen</code>, <code>glm-flash</code> need oeper+), <code>mode</code> (<code>straight</code>, <code>gentle</code>, <code>roast</code>, <code>brief</code>, <code>study</code>), <code>stream</code> (true for server-sent events). It can search the web by itself. The answer is <code>choices[0].message.content</code>.</p>
+    <p>Body: <code>messages</code> (up to 30 of <code>{role, content}</code>), optional <code>model</code> (<code>gemma</code>, the default, or <code>haiku</code> for oeper+ and owners), <code>mode</code> (<code>straight</code>, <code>gentle</code>, <code>roast</code>, <code>brief</code>, <code>study</code>), <code>stream</code> (true for server-sent events). It can search the web by itself. The answer is <code>choices[0].message.content</code>.</p>
   </div>
 </main>
 <script type="module" data-cfasync="false">
