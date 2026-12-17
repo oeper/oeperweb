@@ -96,6 +96,21 @@
   .header h1 .material-symbols-rounded {
     font-size: 0.8em; background: none; -webkit-text-fill-color: var(--md-sys-color-primary); color: var(--md-sys-color-primary);
   }
+  .header h1 { position: relative; }
+  .header h1 .model-title { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 2px; margin-left: 2px; cursor: pointer; border-radius: 10px; padding: 2px 6px 2px 8px; color: var(--md-sys-color-on-surface-variant); -webkit-text-fill-color: currentColor; font-size: .78em; opacity: .9; transition: background .15s; }
+  .header h1 .model-title:hover, .header h1 .model-title[aria-expanded="true"] { background: var(--md-sys-color-surface-variant); }
+  .header h1 .model-title:focus-visible { outline: 2px solid var(--md-sys-color-primary); }
+  .header h1 .model-title .material-symbols-rounded { -webkit-text-fill-color: currentColor; color: inherit; font-size: 1.15em; transition: transform .18s; }
+  .header h1 .model-title[aria-expanded="true"] .material-symbols-rounded { transform: rotate(180deg); }
+  .model-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 120; min-width: 250px; max-width: min(92vw, 340px); padding: 6px; border-radius: 16px; background: var(--md-sys-color-surface-container, var(--md-sys-color-surface-variant)); color: var(--md-sys-color-on-surface); box-shadow: 0 8px 28px rgba(0,0,0,.35); font-family: inherit; -webkit-text-fill-color: currentColor; font-size: 1rem; font-weight: 400; letter-spacing: 0; }
+  .model-menu[hidden] { display: none; }
+  .model-menu button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 12px; cursor: pointer; }
+  .model-menu button:hover, .model-menu button:focus-visible { background: var(--md-sys-state-hover, rgba(255,255,255,.08)); }
+  .model-menu .mm-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .model-menu .mm-name { font-size: .98rem; }
+  .model-menu .mm-note { font-size: .78rem; color: var(--md-sys-color-on-surface-variant); }
+  .model-menu .mm-lock { font-size: .72rem; border-radius: 8px; padding: 1px 7px; background: var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface-variant); }
+  .model-menu .material-symbols-rounded { font-size: 20px !important; width: 20px; color: var(--md-sys-color-primary) !important; -webkit-text-fill-color: var(--md-sys-color-primary) !important; }
   .header-icon-btn {
     width: 42px; height: 42px; border-radius: 50%; border: none; background: var(--md-sys-color-surface-variant);
     color: var(--md-sys-color-on-surface); cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
@@ -603,7 +618,7 @@
     <header class="header">
       <div class="header-row">
         <button id="chatsBtn" class="header-icon-btn" title="chats"><span class="material-symbols-rounded">menu</span></button>
-        <h1>epic AI</h1>
+        <h1>epic AI<button type="button" id="modelTitle" class="model-title" title="choose the model" aria-haspopup="menu" aria-expanded="false"><span id="modelName">Gemma</span><span class="material-symbols-rounded">expand_more</span></button><div class="model-menu" id="modelMenu" role="menu" hidden></div></h1>
         <button id="newChatHeaderBtn" class="header-icon-btn" title="new chat"><span class="material-symbols-rounded">edit</span></button>
         <a id="acctBtn" class="header-avatar" href="/settings" title="account"><span class="material-symbols-rounded">person</span></a>
       </div>
@@ -855,6 +870,7 @@ function renderAssistantContent(bubble, reasoningBuf, contentBuf, done) {
 // when not currently loaded.
 const modelDropdown = createDropdown([{ value: '', label: 'a small local model (default)' }], { value: localStorage.getItem('oe-ai-model') || '', onChange: v => { try { localStorage.setItem('oe-ai-model', v || ''); } catch {} } });
 document.getElementById('modelBar').appendChild(modelDropdown.el);
+modelDropdown.el.style.display = 'none'; // the header title ("epic AI Gemma") is the model picker now
 // how epic AI talks: straight (default), gentle, roast, brief — the worker swaps its voice rules (body.mode)
 const MODE_LABELS = [{ value: '', label: 'mode: straight talk' }, { value: 'gentle', label: 'mode: gentle' }, { value: 'roast', label: 'mode: roast me' }, { value: 'brief', label: 'mode: brief' }, { value: 'study', label: 'mode: study (tutor)' }];
 const modeDropdown = createDropdown(MODE_LABELS, { value: localStorage.getItem('oe-ai-mode') || '', onChange: v => { try { localStorage.setItem('oe-ai-mode', v || ''); } catch {} } });
@@ -863,7 +879,8 @@ document.getElementById('modelBar').appendChild(modeDropdown.el);
 function paintProviderBar() {
   const bar = document.getElementById('modelBar'), lbl = providerLabel();
   let t = document.getElementById('customModelLabel');
-  modelDropdown.el.style.display = lbl ? 'none' : '';
+  modelDropdown.el.style.display = 'none';
+  const mt = document.getElementById('modelTitle'); if (mt) mt.style.display = lbl ? 'none' : '';
   modeDropdown.el.style.display = lbl ? 'none' : '';
   if (!lbl) { if (t) t.remove(); return; }
   if (!t) { t = document.createElement('a'); t.id = 'customModelLabel'; t.href = '/settings'; t.title = 'change in settings'; t.style.cssText = 'color:var(--md-sys-color-on-surface-variant,#c4c7c5);font-size:13px;text-decoration:none;'; bar.appendChild(t); }
@@ -888,8 +905,49 @@ function renderModelSelect() {
   modelDropdown.setOptions(options, true);
   // only drop a saved choice once the worker's list has really arrived: the first paints (before it did) used to reset a saved pick like Claude Haiku to the default on every page load
   if (modelsLoaded && !options.some(o => o.value === prevValue)) modelDropdown.setValue('');
+  paintModelTitle();
 }
 let modelsLoaded = false;
+
+// ── "epic AI  Gemma ▾": the model picker lives in the header title ──
+const shortModel = l => /^claude\s/i.test(l || '') ? String(l).replace(/^claude\s+/i, '').split(/\s+/)[0] : String(l || '').split(/\s+/)[0];
+function modelChoices() {
+  const out = [{ id: '', short: 'Gemma', label: defaultModelName.replace(/ \(default\)$/, ''), note: 'Free for everyone', locked: false }];
+  for (const m of liveModels) out.push({ id: m.id, short: shortModel(m.label), label: m.label.replace(/ \(oeper\+\)| - .*$/g, ''), note: (m.label.match(/ - (.*)$/) || [])[1] || '', locked: / \(oeper\+\)/.test(m.label) });
+  return out;
+}
+function paintModelTitle() {
+  const el = document.getElementById('modelName'); if (!el) return;
+  const cur = modelDropdown.getValue();
+  el.textContent = (modelChoices().find(c => c.id === cur) || { short: cur ? shortModel(cur) : 'Gemma' }).short;
+}
+function closeModelMenu() { const m = document.getElementById('modelMenu'), b = document.getElementById('modelTitle'); if (m) m.hidden = true; if (b) b.setAttribute('aria-expanded', 'false'); }
+function openModelMenu() {
+  const m = document.getElementById('modelMenu'), b = document.getElementById('modelTitle'); if (!m || !b) return;
+  const cur = modelDropdown.getValue();
+  m.innerHTML = '';
+  for (const c of modelChoices()) {
+    const row = document.createElement('button'); row.type = 'button'; row.setAttribute('role', 'menuitemradio'); row.setAttribute('aria-checked', String(c.id === cur));
+    const t = document.createElement('span'); t.className = 'mm-text';
+    const n = document.createElement('span'); n.className = 'mm-name'; n.textContent = 'epic AI ' + c.short; t.appendChild(n);
+    const sub = [c.label, c.note].filter(Boolean).join(' · '); if (sub) { const d = document.createElement('span'); d.className = 'mm-note'; d.textContent = sub; t.appendChild(d); }
+    row.appendChild(t);
+    if (c.locked) { const l = document.createElement('span'); l.className = 'mm-lock'; l.textContent = 'oeper+'; row.appendChild(l); }
+    else if (c.id === cur) { const k = document.createElement('span'); k.className = 'material-symbols-rounded'; k.textContent = 'check'; row.appendChild(k); }
+    row.addEventListener('click', () => {
+      closeModelMenu();
+      if (c.locked) { location.href = '/plus'; return; }
+      try { localStorage.setItem('oe-ai-model', c.id || ''); } catch {}
+      modelDropdown.setValue(c.id); paintModelTitle();
+    });
+    m.appendChild(row);
+  }
+  m.hidden = false; b.setAttribute('aria-expanded', 'true');
+}
+document.getElementById('modelTitle')?.addEventListener('click', e => { e.stopPropagation(); document.getElementById('modelMenu').hidden ? openModelMenu() : closeModelMenu(); });
+document.addEventListener('click', e => { if (!e.target.closest?.('#modelMenu')) closeModelMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModelMenu(); });
+paintModelTitle();
 
 onSnapshot(doc(db, 'config', 'aiModels'), snap => {
   configuredModels = (snap.exists() && snap.data().models) || [];
