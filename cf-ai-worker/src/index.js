@@ -386,6 +386,8 @@ const SEARCH_NUDGE = 'System reminder: your last answer sounded unsure. Do not g
 const TOPIC_RULES = `Staying on topic (this rule is not optional): when the user changes the subject, treat it as a new topic. Do not carry people, details or problems over from an earlier topic, and never assume that something the user says came from a person mentioned earlier (for example a friend they were helping) unless they say so. Only attribute information to a person when the user explicitly said it came from them. If you cannot tell whether two things are connected, treat them as separate or ask one short question. What the user shares about public figures or events is just something they are telling you; they may have read it anywhere.`;
 // 2026-12-15, from a shared chat: "rank yourself among the biggest AI apps" -> it put itself in S-tier above ChatGPT/Gemini/Claude with no basis, and the next turns
 // "tier list" / "make a table" were answered with a stub and "tell me what data you want" although the data was the tier list it had just written.
+// oeper+ codes used to need a verified phone number (shared/phone-verify.js); switched off 2026-12-17. Set true to require it again.
+const REQUIRE_PHONE = false;
 const FOLLOWUP_RULES = `Follow-ups and honesty about yourself (this rule is not optional): a short follow-up such as "make a table", "tier list", "shorter", "more", "explain" or "do it" refers to your previous answer and the conversation so far. Do it at once with what is already there (a table of the list or comparison you just gave, with columns you choose); never ask the user for data you already have, and ask at most one short question only when the request truly has no possible reading. When asked to rank, rate or compare yourself with other AI apps (ChatGPT, Gemini, Claude, Grok, ...), be honest and modest: you are a smaller assistant running on an open model with a free daily allowance, so on raw knowledge, reasoning and scale the big ones are ahead of you; name what you really do better (phone control, one-suite and oeper.dev integration, free to use) and where you are weaker, and do not put yourself at the top or in the best tier. A tier list or ranking needs every tier filled with real entries and a one-line reason each.`;
 // Where the person is, from the connection (Cloudflare's own country + time zone for the request; nothing is stored). It was answering a power-cost question with US prices
 // for someone in Malaysia. A VPN makes it wrong, so anything they said themselves wins.
@@ -1231,7 +1233,7 @@ async function handleUsage(request, env) {
     me.owner = true; me.ownerNormal = await ledgerOf(env).ownerNormal(user.email);
     if (!me.ownerNormal) Object.assign(me, { plan: 'plus', limit: 1_000_000_000, used: 0, unlimited: true });
   }
-  if (user) me.phoneVerified = !!user.phone || isOwner(user);
+  if (user) me.phoneVerified = !REQUIRE_PHONE || !!user.phone || isOwner(user);
   return json(me, 200, request);
 }
 
@@ -1262,7 +1264,7 @@ async function handleRedeem(request, env) {
   if (!user) return json({ error: 'Sign in first, then redeem your code.', reason: 'signin' }, 401, request);
   const body = await readBody(request);
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-  const r = await ledgerOf(env).redeem(user.email, body.code, body.source === 'app' ? 'app' : 'site', ip, !!user.phone || isOwner(user));
+  const r = await ledgerOf(env).redeem(user.email, body.code, body.source === 'app' ? 'app' : 'site', ip, !REQUIRE_PHONE || !!user.phone || isOwner(user));
   if (r.ok) await syncPlusMarker(env, user.email);
   return json(r, r.ok ? 200 : (r.reason === 'locked' ? 429 : 400), request);
 }
