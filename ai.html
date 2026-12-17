@@ -193,6 +193,10 @@
      would otherwise turn the newlines *between* these block tags into
      extra visible blank lines, same issue .thinking-content ran into. */
   .msg-bubble .answer-content { white-space: normal; }
+  /* streamed words fade in one after another (typeIn() in the script): the delay is set per word so a fast answer still reads as typing */
+  .msg-bubble .tw { animation: tw-in .38s ease-out both; }
+  @keyframes tw-in { from { opacity: 0; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .msg-bubble .tw { animation: none; } }
   .msg-bubble a { color: inherit; text-decoration: underline; }
   .msg-bubble h1, .msg-bubble h2, .msg-bubble h3, .msg-bubble h4, .msg-bubble h5, .msg-bubble h6 {
     font-weight: 600; margin: 10px 0 4px; line-height: 1.3;
@@ -673,9 +677,9 @@ import { oeAlert, oeConfirm, oePrompt } from './shared/dialog.js?v=4';
 import { observeList } from './shared/motion.js?v=3';
 import { beginUpload, updateUpload, finishUpload } from './shared/upload-queue.js?v=3';
 import { codeBlockHtml, copyToClipboard, injectCodeBlockStyles } from './shared/code-block.js?v=3';
-import { escHtml, parseAiMarkdown, splitThinking } from './shared/ai-markdown.js?v=8';
-import { hydrateDiagrams, DIAGRAM_PROMPT } from './shared/ai-diagrams.js?v=1';
-import { ACTIVITY_PROMPT, foldActivities } from './shared/ai-activity.js?v=4';
+import { escHtml, parseAiMarkdown, splitThinking } from './shared/ai-markdown.js?v=9';
+import { hydrateDiagrams, DIAGRAM_PROMPT } from './shared/ai-diagrams.js?v=2';
+import { ACTIVITY_PROMPT, foldActivities } from './shared/ai-activity.js?v=5';
 import { googleConnectedCached, googleStatus } from './shared/google-link.js?v=1';
 import { call as workerCall } from './shared/codes-api.js?v=2';
 import { readFileForAI, FILE_ACCEPT, isImage } from './shared/ai-files.js?v=1';
@@ -731,7 +735,7 @@ Here's what's on oeper.dev, so you can actually help people navigate or use it i
 - Settings (/settings) — theme picker, profile editing, a signed-in-devices log, and badge management.
 Sign-in is Google-only, site-wide.
 
-About yourself: your name is epic AI, written exactly like that (lowercase "epic", capital "AI"), never "Epic AI" or "Gemini"). You are oeper's own AI assistant, made for oeper.dev, and you also exist as an Android app (the download is on the site's Tools page) where you can additionally read the phone screen, control the phone and talk by voice; the website version can't do those. You run on an open model (Gemma 4 26B) hosted on Cloudflare Workers AI. People who aren't signed in get 5 messages a day; signed-in people get a daily token allowance (shown on the Usage page, oeper.dev/usage), and a code can raise it. If someone asks what you are, who made you or what you can do, answer from this, and never claim abilities that aren't described here.
+About yourself: your name is epic AI, written exactly like that (lowercase "epic", capital "AI"), never "Epic AI" or "Gemini"). You are oeper's own AI assistant, made for oeper.dev, and you also exist as an Android app (the download is on the site's Tools page) where you can additionally read the phone screen, control the phone and talk by voice; the website version can't do those. You run on an open model (Gemma 4 26B) hosted on Cloudflare Workers AI. People who aren't signed in get 5 messages a day; signed-in people get a daily allowance (shown on the Usage page, oeper.dev/usage), and a code can raise it. If someone asks what you are, who made you or what you can do, answer from this, and never claim abilities that aren't described here.
 
 Three scripted easter eggs, exact triggers only — don't force them into unrelated answers: if the user asks something equivalent to "what's the capital of France", reply with exactly: Oui oui oui, it is Paris. Merci! If the user asks something equivalent to "what's the capital of Japan", reply with exactly: Oui oui oui oh oui oui oui oh oui oui oui oui! It is Tokyo. Only after that exact exchange has already happened earlier in this same conversation, if the user later asks something equivalent to "what does the cow say", reply with exactly: Oh moo moo moo, I speak that too. All day!`;
 
@@ -759,6 +763,46 @@ Three scripted easter eggs, exact triggers only — don't force them into unrela
 // text in place instead — rather than replacing them — lets the block
 // (and its animation) actually persist across chunks like any other DOM
 // node would.
+// ── Gemini-style reveal of streamed text ──
+// Every paint replaces the answer's HTML wholesale, so CSS alone can't animate the new words, and a fast model delivers them in big lumps anyway.
+// Each word gets a start time the first time it shows up: queued behind the previous word (24 ms apart; closer together when the queue is long, so the
+// reveal never falls far behind the model). Words younger than the fade are wrapped in a span whose animation-delay is (start - now): a word that is
+// mid-fade when the next paint swaps the HTML carries on from where it was, and one still waiting stays invisible until its turn.
+const TW_FADE = 380;
+let activeReveal = null;   // the reveal state of the answer being streamed (sendMessage waits for it before re-rendering the chat)
+function typeIn(root, st) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const now = performance.now();
+  const skip = 'pre, code, .katex, .math-block, .math-inline, svg, .ai-diagram, .ai-activity, button, script, style, .md-img';
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement && n.parentElement.closest(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  const nodes = []; for (let n; (n = walker.nextNode());) nodes.push(n);
+  let i = 0;
+  for (const node of nodes) {
+    const parts = node.nodeValue.split(/(\s+)/), starts = [];
+    let fresh = false;
+    for (const w of parts) {
+      if (!w || /^\s+$/.test(w)) { starts.push(null); continue; }
+      if (st.t[i] === undefined) {
+        const lag = Math.max(0, st.next - now);
+        st.t[i] = Math.max(now, st.next);
+        st.next = st.t[i] + (lag > 1600 ? 5 : lag > 800 ? 12 : 24);
+      }
+      starts.push(st.t[i]);
+      if (now - st.t[i] < TW_FADE) fresh = true;
+      i++;
+    }
+    if (!fresh) continue;
+    const frag = document.createDocumentFragment();
+    parts.forEach((w, k) => {
+      if (starts[k] === null || now - starts[k] >= TW_FADE) { if (w) frag.append(w); return; }
+      const s = document.createElement('span'); s.className = 'tw'; s.textContent = w;
+      s.style.animationDelay = Math.round(starts[k] - now) + 'ms';
+      frag.append(s);
+    });
+    node.replaceWith(frag);
+  }
+}
+
 function renderAssistantContent(bubble, reasoningBuf, contentBuf, done) {
   const { thinking, answer, stillThinking } = splitThinking(reasoningBuf, contentBuf, done);
 
@@ -788,7 +832,9 @@ function renderAssistantContent(bubble, reasoningBuf, contentBuf, done) {
       bubble.appendChild(answerEl);
     }
     answerEl.innerHTML = parseAiMarkdown(answer);
+    if (bubble._tw) typeIn(answerEl, bubble._tw);
     hydrateDiagrams(answerEl);
+    if (bubble._pics && bubble._pics.length) fillInlinePics(answerEl, bubble._pics);
   } else {
     answerEl?.remove();
   }
@@ -1071,6 +1117,29 @@ const PicStore = (() => {
   };
 })();
 function picSrc(rec) { return 'data:' + (rec.mime || 'image/jpeg') + ';base64,' + rec.data; }
+// Pictures placed inside an answer with ![alt](epic-pic:N) (N = the Nth picture of that reply). `bubble._pics` holds the reply's notes; records are cached so the
+// repaint that happens every ~100 ms while streaming can fill the slots at once, and an activity page can ask for the same pictures (window.epicPics).
+const picCache = new Map();
+async function picRecord(p) {
+  if (picCache.has(p.id)) return picCache.get(p.id);
+  const rec = await PicStore.get(p.id); if (rec) picCache.set(p.id, rec); return rec;
+}
+function fillInlinePics(root, pics) {
+  root.querySelectorAll('.epic-pic').forEach(slot => {
+    const p = pics[Number(slot.dataset.n) - 1]; if (!p) { slot.remove(); return; }
+    const put = rec => {
+      if (!rec || !slot.isConnected) return;
+      const img = document.createElement('img'); img.className = 'md-img'; img.alt = slot.getAttribute('aria-label') || p.prompt || 'picture epic AI drew'; img.src = picSrc(rec);
+      slot.replaceWith(img);
+    };
+    if (picCache.has(p.id)) put(picCache.get(p.id)); else picRecord(p).then(put);
+  });
+}
+window.epicPics = async card => {
+  const pics = (card.closest('.msg-bubble') || {})._pics || [];
+  return Promise.all(pics.map(async p => { const rec = await picRecord(p); return rec ? picSrc(rec) : null; }));
+};
+const usesInlinePic = (text, i) => new RegExp('\\]\\(epic-pic:' + (i + 1) + '\\)').test(String(text || ''));
 // A picture the person attached when the file server could not take the upload: shrunk to a 1024 px JPEG, kept in this browser (PicStore) and sent to the model from there.
 // The message only holds {id, w, h}; on another device the picture is not there, so it is simply left out of what the model gets.
 async function keepAttachedPicture(file) {
@@ -1153,7 +1222,7 @@ function addMessageEl(role, content, imageUrl, index, docLinks, botLinks, images
       <div class="msg-bubble"></div>
       ${docLinks && docLinks.length ? `<div class="doc-links">${docLinks.map(d => `<a class="doc-link-chip" href="${escHtml(oneDocUrl(d.id))}" target="_blank" rel="noopener"><span class="material-symbols-rounded">description</span>Open “${escHtml(d.title)}” in oneWord</a>`).join('')}</div>` : ''}
       ${botLinks && botLinks.length ? `<div class="doc-links">${botLinks.map(botChipHtml).join('')}</div>` : ''}
-      ${images && images.length ? images.map(p => `<div class="pic-slot" data-pic="${escHtml(p.id)}"></div>`).join('') : ''}
+      ${images && images.length ? images.map((p, i) => usesInlinePic(content, i) ? '' : `<div class="pic-slot" data-pic="${escHtml(p.id)}"></div>`).join('') : ''}
       ${actionsHtml}
     </div>
   `;
@@ -1170,7 +1239,7 @@ function addMessageEl(role, content, imageUrl, index, docLinks, botLinks, images
       bubble.append(chip);
     }
   }
-  else if (content) renderAssistantContent(bubble, '', content, true);
+  else if (content) { if (images && images.length) bubble._pics = images; renderAssistantContent(bubble, '', content, true); }
   if (images && images.length) images.forEach(p => fillPicSlot(wrap.querySelector(`[data-pic="${CSS.escape(p.id)}"]`), p));
   if (localPic) PicStore.get(localPic.id).then(rec => { const im = wrap.querySelector('[data-local-pic]'); if (rec && im) { im.src = picSrc(rec); im.style.display = ''; } });
   wrap.querySelector('[data-save-one]')?.addEventListener('click', () => saveReplyToOne(index));
@@ -2296,7 +2365,9 @@ async function sendMessage() {
     // (something actually got appended) — a failed sendToModel() doesn't
     // persist anything, so re-rendering unconditionally would wipe out the
     // live error bubble it just displayed instead of leaving it visible.
-    if (chat.messages.length > lenBeforeReply) renderChatFromHistory();
+    // let the word-by-word reveal of a fast answer finish first (the re-render would show it all at once)
+    if (activeReveal) { const w = activeReveal.next - performance.now() + TW_FADE; activeReveal = null; if (w > 0) await new Promise(r => setTimeout(r, Math.min(w, 4000))); }
+    if (chat.messages.length > lenBeforeReply && !controller) renderChatFromHistory();
   } finally {
     setSending(false);
   }
@@ -2339,6 +2410,7 @@ async function sendResearch(chat, topic) {
 async function sendToModel(chat) {
   const bubble = addMessageEl('assistant', '');
   bubble.classList.add('thinking');
+  bubble._tw = activeReveal = { t: [], next: 0 };   // word reveal state (see typeIn)
 
   controller = new AbortController();
   let reasoningBuf = '';
@@ -2347,6 +2419,8 @@ async function sendToModel(chat) {
   const createdBots = []; // promises for Discord bots the model coded this turn (create_discord_bot)
   let answeredBy = null; // the worker's {model:{key,label,fellBack}} event: only sent when it isn't the everyday model
   const madePics = []; // pictures epic AI drew this turn (generate_image): small notes saved in the chat, the picture itself in PicStore
+  const madeFigs = []; // their figures under the bubble (same order)
+  bubble._pics = madePics;
   // Nothing here ever times out on its own — a fetch/ReadableStream can
   // hang forever if the connection drops without a clean close (very
   // plausible over a home network + Cloudflare Tunnel), leaving `controller`
@@ -2419,7 +2493,9 @@ async function sendToModel(chat) {
             const note = { id, w: im.w || 0, h: im.h || 0, best: !!im.best, prompt: String(im.prompt || '').slice(0, 400) };
             madePics.push(note);
             PicStore.put({ id, mime: im.mime, data: im.data, w: note.w, h: note.h, best: note.best, prompt: note.prompt });
+            picCache.set(id, { mime: im.mime, data: im.data });
             const fig = picNode(note, { mime: im.mime, data: im.data });
+            madeFigs.push(fig);   // taken out again if the answer places the picture inside the text (epic-pic:N)
             bubble.classList.remove('thinking'); first = false;
             bubble.insertAdjacentElement('afterend', fig); scheduleScroll();
             continue;
@@ -2476,6 +2552,7 @@ async function sendToModel(chat) {
     // falling back to the raw, un-stripped contentBuf here would re-persist
     // the literal <think> tag text into history.
     const { answer } = splitThinking(reasoningBuf, contentBuf, true);
+    madeFigs.forEach((f, i) => { if (usesInlinePic(answer, i)) f.remove(); });
     const botResults = createdBots.length ? await Promise.all(createdBots) : [];
     if (botResults.length) bubble.insertAdjacentHTML('afterend', `<div class="doc-links">${botResults.map(botChipHtml).join('')}</div>`);
     if (answer || createdDocs.length || botResults.length || madePics.length) {

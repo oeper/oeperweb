@@ -2,8 +2,8 @@
 // share.html (shared conversations). KaTeX is a global the page loads itself; code blocks come from code-block.js.
 // Whenever this file changes, bump the ?v=N on every import of it (grep for ai-markdown.js).
 import { codeBlockHtml } from './code-block.js?v=3';
-import { diagramPlaceholder, isDiagramKind } from './ai-diagrams.js?v=1';
-import { activityCard, activityBuilding, isActivityKind } from './ai-activity.js?v=4';
+import { diagramPlaceholder, isDiagramKind } from './ai-diagrams.js?v=2';
+import { activityCard, activityBuilding, isActivityKind } from './ai-activity.js?v=5';
 
 function escHtml(str) { return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
@@ -61,6 +61,8 @@ function parseInline(text) {
     .replace(/(?<!_)__(.+?)__(?!_)/g, '<strong>$1</strong>')
     .replace(/(?<!\w)_([^_\n]+?)_(?!\w)/g, '<em>$1</em>')
     .replace(/~~(.+?)~~/g, '<del>$1</del>')
+    // a picture epic AI drew this turn: the page fills the slot from its picture store (`![alt](epic-pic:1)` = the first one)
+    .replace(/!\[([^\]]*)\]\(epic-pic:(\d{1,2})\)/g, '<span class="epic-pic" data-n="$2" role="img" aria-label="$1"></span>')
     .replace(/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g, '<img class="md-img" src="$2" alt="$1" loading="lazy">')
     .replace(/\[\[([^\]]+)\]\]\((https?:\/\/[^)]+)\)/g, '<a class="md-btn" href="$2" target="_blank" rel="noopener"><span class="material-symbols-rounded">arrow_forward</span>$1</a>')
     .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')

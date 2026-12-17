@@ -437,6 +437,15 @@ function withPolicies(messages, search, region, mode) {
 // What a call to a dollar-priced model costs.
 const usdCost = (price, inTokens, outTokens) => (inTokens * price.inPerM + outTokens * price.outPerM) / 1e6;
 
+/** Adds a short "which model you are" note to the first system message (a copy; the original messages are left alone). */
+function withModelNote(messages, model) {
+  const note = `\n\nWhich model you are: for this reply you are running on ${model.label}${model.usd ? ", Anthropic's model, reached through Cloudflare's AI Gateway" : ', hosted on Cloudflare Workers AI'}, NOT Gemma 4 26B. Wherever the text above says you run on Gemma, that is out of date for this reply. If asked which model you are or how you compare with Gemma, say you are ${model.label} right now (epic AI also runs on Gemma 4 26B, its everyday free model), and compare honestly instead of calling them the same brain.`;
+  const i = messages.findIndex(m => m.role === 'system' && typeof m.content === 'string');
+  if (i < 0) return messages;
+  const out = messages.slice(); out[i] = { ...messages[i], content: messages[i].content + note };
+  return out;
+}
+
 function streamToolLoop(env, initialMessages, tools, quiet, meter, thinkForce, who, region, chosen, clientNames, lastPicture, budget) {
   const encoder = new TextEncoder();
   return new ReadableStream({
@@ -479,9 +488,11 @@ function streamToolLoop(env, initialMessages, tools, quiet, meter, thinkForce, w
           tokensIn += estimateInputTokens(workingMessages, roundTools); // replaced below by the real number when the model reports one
           let upstream, round_;
           try {
+            // the clients' prompts say "you run on Gemma 4 26B"; when another model is answering, tell it so (it once said it was Gemma while Claude was answering)
+            const callMessages = quiet || activeModel.key === DEFAULT_MODEL ? workingMessages : withModelNote(workingMessages, activeModel);
             const callArgs = lastRound
-              ? { messages: workingMessages, stream: true, max_tokens: MAX_TOKENS, ...params }
-              : { messages: workingMessages, tools: roundTools, stream: true, max_tokens: MAX_TOKENS, ...params };
+              ? { messages: callMessages, stream: true, max_tokens: MAX_TOKENS, ...params }
+              : { messages: callMessages, tools: roundTools, stream: true, max_tokens: MAX_TOKENS, ...params };
             // `compat` models (Anthropic's) are answered in OpenAI's format only when the call says `max_completion_tokens`; with `max_tokens`
             // the gateway speaks Anthropic's own format (other event shapes) and refuses system messages, tools and pictures as written here (7003). Tools need OpenAI's wrapper too.
             const modelArgs = activeModel.compat ? (() => {
@@ -496,6 +507,7 @@ function streamToolLoop(env, initialMessages, tools, quiet, meter, thinkForce, w
               console.log('model ' + activeModel.id + ' failed, using Gemma:', err && err.message);
               if (held) { try { await budget.settle(held.key, held.usd, 0); } catch {} held = null; }   // it never ran, so it cost nothing
               delete callArgs.stream_options;
+              callArgs.messages = workingMessages;   // without the "you are <other model>" note
               activeModel = { key: DEFAULT_MODEL, ...MODELS[DEFAULT_MODEL] };
               send({ model: { key: activeModel.key, label: activeModel.label, fellBack: true } });
               upstream = await env.AI.run(MODEL, { ...callArgs, ...(think ? {} : { chat_template_kwargs: { enable_thinking: false } }) });
