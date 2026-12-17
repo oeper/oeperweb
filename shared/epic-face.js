@@ -56,6 +56,13 @@ export const faceMarkup = cls => `<svg class="epic-face ${cls || ''}" viewBox="-
   + '<g class="ef-x ef-q"><text x="312" y="36" font-size="110" font-weight="800" font-family="system-ui,sans-serif" fill="currentColor">?</text></g>'
   + '</g></svg>';
 
+/** A still neutral face (nothing moves, never changes with the emotion): for the header and the empty chat. */
+export const stillFaceMarkup = cls => {
+  const n = POSES.neutral;
+  return `<svg class="epic-face ${cls || ''}" viewBox="-40 -50 461 576" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">`
+    + `<path d="${dPath(n.slice(0, 8))}" stroke-width="${n[24]}"/><path d="${dPath(n.slice(8, 16))}" stroke-width="${n[24]}"/><path d="${dPath(n.slice(16, 24))}" stroke-width="${n[25]}"/></g></svg>`;
+};
+
 let styled = false;
 function style() {
   if (styled || typeof document === 'undefined') return; styled = true;
@@ -155,7 +162,8 @@ export const currentEmotion = () => st.name;
 
 /** Make an <svg> made by faceMarkup() show the face. */
 export function mountFace(svg) {
-  style(); st.faces.add(svg); refs(svg);
+  style(); for (const o of st.faces) if (!o.isConnected) st.faces.delete(o);
+  st.faces.add(svg); refs(svg);
   render(performance.now()); wake();
   if (!st.timer) scheduleBlink();
   return svg;

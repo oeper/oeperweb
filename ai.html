@@ -521,6 +521,8 @@
   .sugg:active { transform: scale(.96); }
   .msg.assistant .msg-avatar { background: none; width: 24px; height: 24px; margin-top: 5px; color: var(--md-sys-color-on-surface); }
   .msg.assistant .msg-avatar .epic-mark { width: 22px; height: 22px; }
+  .msg.assistant .msg-avatar { height: auto; }
+  .msg.assistant .msg-avatar .epic-face { width: 22px; height: 27.5px; }
   .msg.assistant .msg-col { flex: 1; max-width: calc(100% - 36px); }
   .msg.assistant .msg-bubble { background: none; padding: 2px 0; border-radius: 0; font-size: 16px; line-height: 1.65; }
   .msg.user .msg-bubble { background: var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface); border: 1px solid var(--md-sys-color-outline);
@@ -682,7 +684,7 @@ import { codeBlockHtml, copyToClipboard, injectCodeBlockStyles } from './shared/
 import { escHtml, parseAiMarkdown, splitThinking } from './shared/ai-markdown.js?v=9';
 import { hydrateDiagrams, DIAGRAM_PROMPT } from './shared/ai-diagrams.js?v=2';
 import { ACTIVITY_PROMPT, foldActivities } from './shared/ai-activity.js?v=5';
-import { faceMarkup, mountFace, setEmotion, flashEmotion, currentEmotion } from './shared/epic-face.js?v=5';
+import { faceMarkup, stillFaceMarkup, mountFace, setEmotion, flashEmotion, currentEmotion } from './shared/epic-face.js?v=6';
 import { googleConnectedCached, googleStatus } from './shared/google-link.js?v=1';
 import { call as workerCall } from './shared/codes-api.js?v=2';
 import { readFileForAI, FILE_ACCEPT, isImage } from './shared/ai-files.js?v=1';
@@ -981,8 +983,8 @@ localStorage.setItem(CURRENT_CHAT_KEY, currentChatId);
 function getCurrentChat() { return chats.find(c => c.id === currentChatId); }
 
 const messagesEl = document.getElementById('chatMessages');
-{ const h1 = document.querySelector('.header h1'); if (h1) { h1.insertAdjacentHTML('afterbegin', faceMarkup('face-head')); mountFace(h1.querySelector('.epic-face')); } }
-const EMPTY_STATE_HTML = '<div class="chat-empty" id="chatEmpty">' + faceMarkup('face-big') + '<div class="hello">Hello</div><div class="hello-sub">How can I help you today?</div><div class="chip-row"><button type="button" class="sugg" data-q="Explain something simply: how do vaccines work?">Explain something simply</button><button type="button" class="sugg" data-q="Help me write a short, friendly email asking my teacher for an extension.">Help me write something</button><button type="button" class="sugg" data-q="Show me a bar chart of the five largest planets by diameter, interactive.">Draw me a chart</button><button type="button" class="sugg" data-q="Give me a plan for a productive day.">Plan my day</button></div></div>';
+{ const h1 = document.querySelector('.header h1'); if (h1) { h1.insertAdjacentHTML('afterbegin', stillFaceMarkup('face-head')); } }
+const EMPTY_STATE_HTML = '<div class="chat-empty" id="chatEmpty">' + stillFaceMarkup('face-big') + '<div class="hello">Hello</div><div class="hello-sub">How can I help you today?</div><div class="chip-row"><button type="button" class="sugg" data-q="Explain something simply: how do vaccines work?">Explain something simply</button><button type="button" class="sugg" data-q="Help me write a short, friendly email asking my teacher for an extension.">Help me write something</button><button type="button" class="sugg" data-q="Show me a bar chart of the five largest planets by diameter, interactive.">Draw me a chart</button><button type="button" class="sugg" data-q="Give me a plan for a productive day.">Plan my day</button></div></div>';
 const EPIC_MARK_SVG = '<svg class="epic-mark" viewBox="0 0 381 486" aria-hidden="true"><g fill="currentColor"><rect x="2" width="80" height="300" rx="40"/><rect x="297" width="80" height="300" rx="40"/></g><path d="M40 421C140 454.333 240 454.333 340 421" fill="none" stroke="currentColor" stroke-width="80" stroke-linecap="round"/></svg>';
 const inputEl = document.getElementById('chatInput');
 const sendBtn = document.getElementById('sendBtn');
@@ -1210,6 +1212,14 @@ function rateMessage(index, v, wrap) {
   wrap.querySelectorAll('[data-rate-msg]').forEach(b => b.classList.toggle('on', +b.dataset.rateMsg === m.rating));
   if (m.rating === 1 && getCurrentUser()) workerCall('POST', '/api/feedback', { kind: 'rating', message: '👍 Helpful answer', app: 'site' }).catch(() => {});
 }
+// The only face that changes: the one beside the newest answer (every other answer, the header and the empty chat show the still face).
+function liveFace(wrap) {
+  const av = wrap && wrap.querySelector('.msg-avatar'); if (!av) return;
+  messagesEl.querySelectorAll('.msg-avatar .epic-face[data-live]').forEach(f => { if (f.closest('.msg') !== wrap) f.outerHTML = stillFaceMarkup('face-msg'); });
+  if (av.querySelector('[data-live]')) return;
+  av.innerHTML = faceMarkup('face-msg');
+  const f = av.querySelector('.epic-face'); f.dataset.live = '1'; mountFace(f);
+}
 function addMessageEl(role, content, imageUrl, index, docLinks, botLinks, images, localPic) {
   document.getElementById('chatEmpty')?.remove();
   const wrap = document.createElement('div');
@@ -1220,7 +1230,7 @@ function addMessageEl(role, content, imageUrl, index, docLinks, botLinks, images
     ? `<div class="msg-actions"><button type="button" class="msg-action-btn" data-edit-msg="${index}" title="edit"><span class="material-symbols-rounded">edit</span></button></div>`
     : `<div class="msg-actions">${ratingBtnsHtml(index)}<button type="button" class="msg-action-btn" data-share-msg="${index}" title="share this answer"><span class="material-symbols-rounded">ios_share</span></button><button type="button" class="msg-action-btn" data-copy-msg title="copy"><span class="material-symbols-rounded">content_copy</span></button><button type="button" class="msg-action-btn" data-speak-msg="${index}" title="read aloud"><span class="material-symbols-rounded">volume_up</span></button><button type="button" class="msg-action-btn" data-regen-msg="${index}" title="try again"><span class="material-symbols-rounded">refresh</span></button>${aiFeaturesEnabled() ? `<button type="button" class="msg-action-btn" data-save-one="${index}" title="save to oneWord"><span class="material-symbols-rounded">note_add</span></button>` : ''}${modelTag}</div>`;
   wrap.innerHTML = `
-    ${role === 'user' ? '' : `<div class="msg-avatar">${EPIC_MARK_SVG}</div>`}
+    ${role === 'user' ? '' : `<div class="msg-avatar">${stillFaceMarkup('face-msg')}</div>`}
     <div class="msg-col">
       ${imageUrl ? `<img class="msg-attach-img" src="${escHtml(imageUrl)}" alt="">` : localPic ? '<img class="msg-attach-img" data-local-pic alt="" style="display:none">' : ''}
       <div class="msg-bubble"></div>
@@ -1269,7 +1279,7 @@ function renderChatFromHistory() {
   } else {
     chat.messages.forEach((m, i) => addMessageEl(m.role, m.content, m.imageUrl, i, m.docLinks, m.botLinks, m.images, m.localPic));
   }
-  messagesEl.querySelectorAll('.epic-face').forEach(mountFace);
+  { const last = chat.messages[chat.messages.length - 1]; if (last && last.role === 'assistant') liveFace([...messagesEl.querySelectorAll('.msg.assistant')].pop()); }
   requestAnimationFrame(() => { messagesEl.style.opacity = '1'; });
 }
 
@@ -2300,7 +2310,7 @@ async function sendMessage() {
     inputEl.value = ''; autoGrow(); setSending(true);
     const fresh = !chat.messages.length;
     addMessageEl('user', text);
-    addMessageEl('assistant', '').classList.add('thinking');
+    { const tb = addMessageEl('assistant', ''); tb.classList.add('thinking'); liveFace(tb.closest('.msg')); }
     try { await new Promise(r => setTimeout(r, 10000)); } finally { setSending(false); }
     if (fresh) { deleteChat(chat.id); if (getCurrentChat().messages.length) startNewChat(); }
     else if (getCurrentChat() === chat) renderChatFromHistory();
@@ -2382,7 +2392,7 @@ async function sendMessage() {
 // Deep research (oeper+ / owners): plan, read many pages, write a cited report. The steps run in shared/ai-research.js; this shows the progress and saves the report as a normal reply.
 async function sendResearch(chat, topic) {
   setEmotion('working');
-  const bubble = addMessageEl('assistant', '');
+  const bubble = addMessageEl('assistant', ''); liveFace(bubble.closest('.msg'));
   bubble.classList.add('thinking');
   controller = new AbortController();
   const show = md => { bubble.classList.remove('thinking'); renderAssistantContent(bubble, '', md, false); scheduleScroll(); };
@@ -2416,7 +2426,7 @@ async function sendResearch(chat, topic) {
 }
 
 async function sendToModel(chat) {
-  const bubble = addMessageEl('assistant', '');
+  const bubble = addMessageEl('assistant', ''); liveFace(bubble.closest('.msg'));
   bubble.classList.add('thinking');
   bubble._tw = activeReveal = { t: [], next: 0 };   // word reveal state (see typeIn)
 
