@@ -716,8 +716,16 @@ function renderList() {
   if (!list.length) { box.appendChild(el('div', 'empty-list', q ? 'No chats match.' : nb ? "Open a chat's menu and choose Add to notebook." : 'Your chats show up here.')); return; }
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const day = 86400000; let group = '';
+  const snippetFor = (c, q) => {
+    if ((c.title || '').toLowerCase().includes(q)) return '';
+    for (const m of c.messages) {
+      const t = String(m.content || ''), i = t.toLowerCase().indexOf(q); if (i < 0) continue;
+      const a = Math.max(0, i - 24); return '<span class="snip">' + (a > 0 ? '…' : '') + escHtml(t.slice(a, i + q.length + 46).replace(/\s+/g, ' ')) + '</span>';
+    }
+    return '';
+  };
   const item = (c, extra) => {
-    const it = el('button', 'chat-item' + (c.id === curId ? ' active' : '') + (extra || ''), `<span class="name">${escHtml(c.title || 'new chat')}</span>${isPinned(c) ? '<span class="ms pin-ind" title="Pinned">push_pin</span>' : ''}<span class="del" title="More"><span class="ms">more_vert</span></span>`);
+    const it = el('button', 'chat-item' + (c.id === curId ? ' active' : '') + (extra || ''), `<span class="nm"><span class="name">${escHtml(c.title || 'new chat')}</span>${q ? snippetFor(c, q) : ''}</span>${isPinned(c) ? '<span class="ms pin-ind" title="Pinned">push_pin</span>' : ''}<span class="del" title="More"><span class="ms">more_vert</span></span>`);
     it.addEventListener('click', e => {
       if (e.target.closest('.del')) { openChatMenu(c, e.target.closest('.del')); return; }
       openChatById(c.id);

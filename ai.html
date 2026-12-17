@@ -435,6 +435,8 @@
   .chat-row:hover { background: var(--md-sys-state-hover); }
   .chat-row.active { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
   .chat-row .material-symbols-rounded:first-child { font-size: 18px; flex-shrink: 0; }
+  .chat-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .chat-row-snip { font-size: 12px; opacity: .65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chat-row-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
   .chat-row-menu {
     width: 28px; height: 28px; border-radius: 50%; border: none; background: none; color: inherit; opacity: 0.6;
@@ -1410,7 +1412,7 @@ function renderChatsList() {
   list.innerHTML = sorted.map(c => `
     <div class="chat-row ${c.id === currentChatId ? 'active' : ''}" data-id="${c.id}">
       <span class="material-symbols-rounded">chat_bubble</span>
-      <span class="chat-row-title">${escHtml(c.title)}</span>
+      <span class="chat-row-text"><span class="chat-row-title">${escHtml(c.title)}</span>${q ? chatSnippet(c, q) : ''}</span>
       ${shelf.pinned.includes(c.id) ? '<span class="material-symbols-rounded pin-ind" title="pinned">push_pin</span>' : ''}
       <button class="chat-row-menu" data-id="${c.id}" title="more"><span class="material-symbols-rounded">more_vert</span></button>
     </div>
@@ -1425,6 +1427,18 @@ function renderChatsList() {
   list.querySelectorAll('.chat-row-menu').forEach(btn => {
     btn.addEventListener('click', e => { e.stopPropagation(); openChatMenu(btn.dataset.id, btn); });
   });
+}
+
+// while searching: the bit of a message that matched, so you can tell which chat is the one
+function chatSnippet(c, q) {
+  if (String(c.title || '').toLowerCase().includes(q)) return '';
+  for (const m of c.messages || []) {
+    if (typeof m.content !== 'string') continue;
+    const i = m.content.toLowerCase().indexOf(q); if (i < 0) continue;
+    const a = Math.max(0, i - 24), t = m.content.slice(a, i + q.length + 46).replace(/\s+/g, ' ');
+    return '<span class="chat-row-snip">' + (a > 0 ? '…' : '') + escHtml(t) + '</span>';
+  }
+  return '';
 }
 
 function renderNotebooks() {

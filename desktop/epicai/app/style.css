@@ -47,6 +47,8 @@ body.mac .side-top { padding-left: 74px; }   /* the traffic lights */
 .chat-item { display: flex; align-items: center; width: 100%; text-align: left; padding: 9px 10px; border-radius: 12px; font-size: 14px; gap: 6px; position: relative; }
 .chat-item:hover { background: var(--hover); }
 .chat-item.active { background: var(--container); color: var(--on-container); }
+.chat-item .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.chat-item .snip { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-item .del { opacity: 0; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: inherit; }
 .chat-item:hover .del, .chat-item.active .del { opacity: 0.7; }
