@@ -682,7 +682,7 @@ import { codeBlockHtml, copyToClipboard, injectCodeBlockStyles } from './shared/
 import { escHtml, parseAiMarkdown, splitThinking } from './shared/ai-markdown.js?v=9';
 import { hydrateDiagrams, DIAGRAM_PROMPT } from './shared/ai-diagrams.js?v=2';
 import { ACTIVITY_PROMPT, foldActivities } from './shared/ai-activity.js?v=5';
-import { faceMarkup, mountFace, setEmotion, flashEmotion, currentEmotion } from './shared/epic-face.js?v=2';
+import { faceMarkup, mountFace, setEmotion, flashEmotion, currentEmotion } from './shared/epic-face.js?v=3';
 import { googleConnectedCached, googleStatus } from './shared/google-link.js?v=1';
 import { call as workerCall } from './shared/codes-api.js?v=2';
 import { readFileForAI, FILE_ACCEPT, isImage } from './shared/ai-files.js?v=1';
@@ -2411,7 +2411,7 @@ async function sendResearch(chat, topic) {
     else { bubble.textContent = err.plus ? 'Deep research is part of oeper+.' : (err.message || 'Deep research failed.'); bubble.classList.add('error'); }
   } finally {
     controller = null;
-    if (bubble.classList.contains('error')) flashEmotion('dead', 4200); else if (report) flashEmotion('happy', 2400); else setEmotion('neutral');
+    if (bubble.classList.contains('error')) flashEmotion('dead', 4200); else setEmotion('neutral');
   }
 }
 
@@ -2545,9 +2545,8 @@ async function sendToModel(chat) {
     clearInterval(watchdog);
     controller = null;
     setSending(false);
-    // the face's reaction: dead when the request failed, sorry when a limit was hit, happy after an answer, otherwise back to normal
+    // the face's reaction: dead when the request failed, sorry when a limit was hit, otherwise back to normal (neutral is the happy face)
     if (bubble.classList.contains('error')) flashEmotion(bubble._limit ? 'sorry' : 'dead', 4200);
-    else if (contentBuf) flashEmotion('happy', 2400);
     else setEmotion('neutral');
     // the desktop app: tell the person when the answer is ready while they are in another window
     if (window.epicDesktop && contentBuf && !document.hasFocus() && !bubble.classList.contains('error')) {
@@ -2594,7 +2593,7 @@ sendBtn.addEventListener('click', () => {
   ['pointerdown', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, touch, { passive: true }));
   inputEl.addEventListener('input', () => {
     if (controller) return;
-    if (['neutral', 'happy', 'listening', 'waking'].includes(currentEmotion())) setEmotion('listening');
+    if (['neutral', 'listening', 'waking'].includes(currentEmotion())) setEmotion('listening');
     clearTimeout(typing); typing = setTimeout(() => { if (!controller && currentEmotion() === 'listening') setEmotion('neutral'); }, 1600);
   });
   calm();

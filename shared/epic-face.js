@@ -16,7 +16,6 @@ const NEUTRAL_MOUTH = [40, 421, 140, 454.333, 240, 454.333, 340, 421];
 // back = overshoot ease (a pop), then = [emotion, ms] it settles into by itself.
 const DEFS = {
   neutral: { L: line(42, 40, 42, 260), M: NEUTRAL_MOUTH },
-  happy: { L: arch(42, 188, 46, 62), ew: 54, M: [30, 400, 130, 492, 250, 492, 350, 400], mw: 70 },
   thinking: { L: line(42, 70, 42, 230), R: line(337, 20, 337, 200), M: [140, 440, 190, 432, 250, 422, 330, 396], mw: 56, rot: -3, x: ['dots'] },
   listening: { L: line(42, 10, 42, 285), M: line(150, 445, 230, 445), mw: 56, wob: { y: 3, ms: 1400 } },
   speaking: { L: line(42, 40, 42, 260), M: [60, 415, 140, 470, 240, 470, 320, 415], mw: 66, loopM: { to: [150, 425, 160, 495, 220, 495, 230, 425], ms: 320 } },
