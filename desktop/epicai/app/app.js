@@ -956,9 +956,36 @@ async function loadModels() {
   s.innerHTML = r.models.map(m => `<option value="${escHtml(m.key)}"${m.locked ? ' disabled' : ''}>${escHtml(m.label)}${m.locked ? ' (oeper+)' : ''}</option>`).join('');
   const ok = r.models.find(m => m.key === settings.model && !m.locked);
   s.value = ok ? ok.key : modelList.def;
-  s.hidden = r.models.filter(m => !m.locked).length < 2 && !r.models.some(m => m.locked);
+  s.hidden = true;
+  modelList.items = r.models; paintModelBtn();
   s.title = (r.models.find(m => m.key === s.value) || {}).note || 'Model';
 }
+// "epic AI Gemma v": the header button is the model picker (the hidden select keeps the value)
+const shortModel = l => String(l || '').replace(/^claude\s+/i, '').split(/\s+/)[0];
+function paintModelBtn() {
+  const items = modelList.items || [], cur = items.find(m => m.key === $('modelPick').value);
+  $('modelBtn').closest('.model-wrap').hidden = !items.length;
+  $('modelName').textContent = cur ? shortModel(cur.label) : 'Gemma';
+}
+function closeModelMenu() { $('modelMenu').hidden = true; $('modelBtn').setAttribute('aria-expanded', 'false'); }
+$('modelBtn').addEventListener('click', e => {
+  e.stopPropagation();
+  const menu = $('modelMenu'); if (!menu.hidden) { closeModelMenu(); return; }
+  const cur = $('modelPick').value; menu.innerHTML = '';
+  for (const m of modelList.items || []) {
+    const row = el('button', '', ''); row.setAttribute('role', 'menuitemradio'); row.setAttribute('aria-checked', String(m.key === cur));
+    row.innerHTML = `<span class="mm-text"><span>epic AI ${escHtml(shortModel(m.label))}</span><span class="mm-note">${escHtml(m.note || '')}</span></span>${m.locked ? '<span class="mm-lock">oeper+</span>' : m.key === cur ? '<span class="ms">check</span>' : ''}`;
+    row.addEventListener('click', () => {
+      closeModelMenu();
+      if (m.locked) { D.openExternal('https://oeper.dev/plus'); return; }
+      $('modelPick').value = m.key; $('modelPick').dispatchEvent(new Event('change'));
+    });
+    menu.appendChild(row);
+  }
+  menu.hidden = false; $('modelBtn').setAttribute('aria-expanded', 'true');
+});
+document.addEventListener('click', e => { if (!e.target.closest('#modelMenu')) closeModelMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModelMenu(); });
 $('modelPick').addEventListener('change', e => { settings.model = e.target.value === modelList.def ? '' : e.target.value; saveSettings(); loadModels(); });
 $('modePick').addEventListener('change', e => { settings.mode = e.target.value; saveSettings(); });
 fillModes();

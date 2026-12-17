@@ -453,7 +453,7 @@ body.on-page #scroll, body.on-page #dock { display: none; }
 #main { container-type: inline-size; }
 .pane-head .pane-bar { border-left: 0; margin: 0 4px 0 0; padding: 0 6px 0 0; border-right: 1px solid var(--outline); }
 @container (max-width: 640px) { #modePick, #screenBtn .label { display: none; } #screenBtn { padding: 0 9px; } }
-@container (max-width: 470px) { #modelPick { display: none; } }
+@container (max-width: 470px) { .model-btn > span:first-child { display: none; } }
 .ptab { flex-shrink: 1; min-width: 44px; } .ptab .nm { overflow: hidden; text-overflow: ellipsis; }
 
 /* ── glass looks: oeper.dev's dark glass and light glass; buttons and the composer get liquid-glass.js ── */
@@ -494,3 +494,17 @@ body.on-page #scroll, body.on-page #dock { display: none; }
 .vhost .ev-f { display: grid; gap: 4px; font-size: 13px; }
 .vhost select, .vhost input[type=range] { width: 100%; }
 .vhost button { font: inherit; padding: 6px 12px; border-radius: 999px; border: 1px solid currentColor; background: none; color: inherit; cursor: pointer; opacity: .85; }
+
+.model-wrap { position: relative; }
+.model-btn { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 6px 0 11px; border: 0; border-radius: 16px; background: transparent; color: var(--text); font: inherit; font-size: 14px; cursor: pointer; transition: background .15s; }
+.model-btn b { font-weight: 400; color: var(--muted, #9aa0a6); }
+.model-btn .ms { font-size: 20px; transition: transform .18s; }
+.model-btn:hover, .model-btn[aria-expanded="true"] { background: var(--hover, rgba(128,128,128,.16)); }
+.model-btn[aria-expanded="true"] .ms { transform: rotate(180deg); }
+.model-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 60; min-width: 250px; padding: 6px; border-radius: 16px; background: var(--surface-2, #2b2b2b); color: var(--text); box-shadow: 0 8px 28px rgba(0,0,0,.35); }
+.model-menu[hidden] { display: none; }
+.model-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.model-menu button:hover { background: var(--hover, rgba(128,128,128,.16)); }
+.model-menu .mm-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.model-menu .mm-note { font-size: 12px; color: var(--muted, #9aa0a6); }
+.model-menu .mm-lock { font-size: 11px; padding: 1px 7px; border-radius: 8px; background: var(--hover, rgba(128,128,128,.16)); }
