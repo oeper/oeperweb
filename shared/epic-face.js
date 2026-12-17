@@ -1,5 +1,5 @@
 // epic AI's face with emotions. The face is three strokes (left eye, right eye, mouth), each ONE cubic curve (start, two handles, end) like the
-// template Downloads/eai-face-template.svg, plus a few "extras" (thinking dots, zzz, X eyes, sparks) that fade in around it.
+// template Downloads/eai-face-template.svg, plus a few "extras" (thinking dots, zzz, X eyes, sparks, ?) that fade in around it.
 // Every emotion is just a set of numbers for those strokes, so a change of emotion is a smooth morph of the numbers: the eyes lead, the mouth
 // follows a moment later, extras fade in once the face has settled, and some emotions keep moving (the mouth talks, the face bounces, shakes or breathes).
 // Every few seconds the eyes blink on their own. Everything is off under prefers-reduced-motion (the face just switches).
@@ -8,7 +8,7 @@
 const mirror = a => [379 - a[0], a[1], 379 - a[2], a[3], 379 - a[4], a[5], 379 - a[6], a[7]];
 const line = (a, b, c, d) => [a, b, a + (c - a) / 3, b + (d - b) / 3, a + 2 * (c - a) / 3, b + 2 * (d - b) / 3, c, d];
 const arch = (cx, cy, hw, peak) => [cx - hw, cy, cx - hw * .55, cy - peak * 1.33, cx + hw * .55, cy - peak * 1.33, cx + hw, cy];
-const EXTRAS = ['dots', 'zzz', 'xeyes', 'spark'];
+const EXTRAS = ['dots', 'zzz', 'xeyes', 'spark', 'q'];
 const NEUTRAL_MOUTH = [40, 421, 140, 454.333, 240, 454.333, 340, 421];
 
 // L = left eye (the right eye is its mirror unless R is given), M = mouth, ew / mw = stroke widths, hide = no eye strokes (dead),
@@ -21,6 +21,7 @@ const DEFS = {
   speaking: { L: line(42, 40, 42, 260), M: [60, 415, 140, 470, 240, 470, 320, 415], mw: 66, loopM: { to: [150, 425, 160, 495, 220, 495, 230, 425], ms: 320 } },
   excited: { L: arch(42, 172, 48, 82), ew: 56, M: [10, 385, 120, 505, 260, 505, 370, 385], mw: 84, wob: { y: 14, ms: 340 }, x: ['spark'], back: true },
   proud: { L: arch(42, 178, 46, -42), ew: 50, M: [70, 415, 150, 448, 230, 448, 310, 415], mw: 66, rot: -5, dy: -6 },
+  confused: { L: line(42, 70, 42, 245), R: line(337, 95, 337, 225), M: [40, 440, 120, 385, 260, 495, 340, 430], mw: 58, rot: 5, x: ['q'] },
   sleepy: { L: line(8, 215, 76, 215), ew: 50, M: line(158, 442, 226, 442), mw: 50, dy: 8, wob: { y: 6, ms: 2600 }, x: ['zzz'] },
   waking: { L: line(42, 150, 42, 250), ew: 70, M: line(150, 440, 230, 440), mw: 56, dy: 4, then: ['neutral', 700] },
   working: { L: line(8, 125, 76, 175), ew: 64, M: line(110, 442, 270, 442), mw: 56, wob: { x: 6, ms: 1800 } },
@@ -29,7 +30,7 @@ const DEFS = {
 DEFS.curious = DEFS.listening;   // curious looks exactly like listening
 export const EMOTIONS = Object.keys(DEFS);
 
-// pose vector: L(0-7) R(8-15) M(16-23) ew(24) mw(25) eyeOpacity(26) rot(27) dy(28) extras(29-32)
+// pose vector: L(0-7) R(8-15) M(16-23) ew(24) mw(25) eyeOpacity(26) rot(27) dy(28) extras(29-33)
 function poseOf(d) {
   const p = [...d.L, ...(d.R || mirror(d.L)), ...(d.M || NEUTRAL_MOUTH), d.ew || 80, d.mw || 80, d.hide ? 0 : 1, d.rot || 0, d.dy || 0];
   EXTRAS.forEach(n => p.push(d.x && d.x.includes(n) ? 1 : 0));
@@ -52,6 +53,7 @@ export const faceMarkup = cls => `<svg class="epic-face ${cls || ''}" viewBox="-
   + '<g class="ef-x ef-zzz" fill="currentColor" font-family="system-ui,sans-serif" font-weight="800"><text x="290" y="70" font-size="70">z</text><text x="330" y="10" font-size="56">z</text><text x="362" y="-36" font-size="42">z</text></g>'
   + '<g class="ef-x ef-xeyes" fill="none" stroke="currentColor" stroke-width="34" stroke-linecap="round"><path d="M2 110L82 190M82 110L2 190M297 110L377 190M377 110L297 190"/></g>'
   + '<g class="ef-x ef-spark" fill="none" stroke="currentColor" stroke-width="14" stroke-linecap="round"><path d="M-12 40h40M8 20v40M372 20h40M392 0v40M368 300h36M386 282v36"/></g>'
+  + '<g class="ef-x ef-q"><text x="312" y="36" font-size="110" font-weight="800" font-family="system-ui,sans-serif" fill="currentColor">?</text></g>'
   + '</g></svg>';
 
 let styled = false;
@@ -64,6 +66,7 @@ function style() {
 .epic-face .ef-zzz text{animation:efZ 2.4s ease-in-out infinite;transform-box:fill-box}.epic-face .ef-zzz text:nth-child(2){animation-delay:.5s}.epic-face .ef-zzz text:nth-child(3){animation-delay:1s}
 @keyframes efZ{0%{transform:translate(-10px,10px);opacity:0}30%{opacity:1}100%{transform:translate(12px,-16px);opacity:0}}
 .epic-face .ef-spark path{animation:efSpark .9s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}@keyframes efSpark{from{transform:scale(.7) rotate(-8deg);opacity:.5}to{transform:scale(1.1) rotate(8deg);opacity:1}}
+.epic-face .ef-q text{animation:efQ 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes efQ{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(10deg)}}
 @media (prefers-reduced-motion:reduce){.epic-face *{animation:none!important}}`;
   document.head.appendChild(s);
 }
@@ -168,6 +171,7 @@ export function staticFaceSvg(name) {
   if (on('zzz')) extra.push('<g id="zzz" fill="#111" stroke="none" font-family="sans-serif" font-weight="800"><text x="290" y="70" font-size="70">z</text><text x="330" y="10" font-size="56">z</text><text x="362" y="-36" font-size="42">z</text></g>');
   if (on('xeyes')) extra.push('<path id="x-eyes" d="M2 110L82 190M82 110L2 190M297 110L377 190M377 110L297 190" stroke-width="34"/>');
   if (on('spark')) extra.push('<path id="sparks" d="M-12 40h40M8 20v40M372 20h40M392 0v40M368 300h36M386 282v36" stroke-width="14"/>');
+  if (on('q')) extra.push('<text id="question" x="312" y="36" font-size="110" font-weight="800" font-family="sans-serif" fill="#111" stroke="none">?</text>');
   const body = `<g fill="none" stroke="#111" stroke-linecap="round" stroke-linejoin="round">${d.hide ? '' : w(p.slice(0, 8), 'eye-left', p[24]) + w(p.slice(8, 16), 'eye-right', p[24])}${w(p.slice(16, 24), 'mouth', p[25])}${extra.join('')}</g>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 501 606" width="501" height="606"><g transform="translate(0 ${f(p[28])}) rotate(${f(p[27])} 190 230)">${body}</g></svg>\n`;
 }
