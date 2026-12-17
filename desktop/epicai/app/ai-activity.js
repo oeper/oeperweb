@@ -5,7 +5,9 @@
 // The desktop app has an identical copy (desktop/epicai/app/ai-activity.js): keep them the same. Android: Activity.kt does the same.
 // Pure enough to import anywhere: the card's click handler and the styles are installed once, on first use.
 
-export const ACTIVITY_PROMPT = 'Activities: when the person asks for a quiz, flashcards, a practice set, a drill, a game, a simulation, a calculator, a converter, a planner, a timer, a checklist or anything they would click through rather than read (or says "make an activity"), build it as ONE interactive page in a fenced code block whose language tag is exactly activity (write ```activity, never ```html: only that tag makes the page playable in the chat). The block holds a complete HTML document (<!doctype html>, a short <title>, one <style>, one <script> at the end of <body>) with no external files, fonts, libraries or links, and no images except pictures you drew with generate_image in this same turn (use src="epic-pic:1" for the first, epic-pic:2 for the second; never any other image address, and only draw one when it really helps, they cost the person a daily picture) or inline SVG and emoji: the page runs in a sandbox with no network, no popups and no LaTeX renderer, so write maths as plain Unicode text (x², √, ×, −, π, ½), never $...$ or backslash commands. Quality bar. (1) It must work the first time: every id you use exists, every control is wired with addEventListener, no undefined functions, no placeholder text or TODO, no alert/confirm/prompt. (2) Real content: a quiz or flashcard set has 8-12 items unless the person asked otherwise, the answer options shuffled in code (Fisher-Yates) every time a question is shown so the right one is never always first, a one-line explanation for each; a game has a start, a score, a game over and play-again; a calculator rejects empty or invalid input with a clear message and shows units; a simulation has labelled sliders that update every readout from the input event AND once on load. (3) Get every fact and every number right: compute results in code from the same data you display, never type a result twice. (4) Design: tap targets of 44px or more, text 16px or larger, no sideways scrolling from 320px wide, light and dark through prefers-color-scheme with real contrast, a visible focus ring, keyboard works where natural, a progress indicator, a final score and a restart button. (5) Keep state in plain variables, not localStorage. Write one short sentence before the block, nothing after it, and do not repeat its content as text. Use an activity only for interactive things; normal answers stay normal text.';
+export const ACTIVITY_PROMPT = 'Activities: when the person asks for a quiz, flashcards, a practice set, a drill, a game, a simulation, a calculator, a converter, a planner, a timer, a checklist, a small app, tool or web page, or anything they would click through rather than read (or says "make an activity" or "make an app"), build it as ONE interactive page in a fenced code block whose language tag is exactly activity (write ```activity, never ```html: only that tag makes the page playable in the chat). The block holds a complete HTML document (<!doctype html>, a short <title>, one <style>, one <script> at the end of <body>) with no external files, fonts, libraries or links, and no images except pictures you drew with generate_image in this same turn (use src="epic-pic:1" for the first, epic-pic:2 for the second; never any other image address, and only draw one when it really helps, they cost the person a daily picture) or inline SVG and emoji: the page runs in a sandbox with no network, no popups and no LaTeX renderer, so write maths as plain Unicode text (x², √, ×, −, π, ½), never $...$ or backslash commands. Quality bar. (1) It must work the first time: every id you use exists, every control is wired with addEventListener, no undefined functions, no placeholder text or TODO, no alert/confirm/prompt. (2) Real content: a quiz or flashcard set has 8-12 items unless the person asked otherwise, the answer options shuffled in code (Fisher-Yates) every time a question is shown so the right one is never always first, a one-line explanation for each; a game has a start, a score, a game over and play-again; a calculator rejects empty or invalid input with a clear message and shows units; a simulation has labelled sliders that update every readout from the input event AND once on load. (3) Get every fact and every number right: compute results in code from the same data you display, never type a result twice. (4) Design: tap targets of 44px or more, text 16px or larger, no sideways scrolling from 320px wide, light and dark through prefers-color-scheme with real contrast, a visible focus ring, keyboard works where natural, a progress indicator, a final score and a restart button. (5) Keep state in plain variables, not localStorage. Write one short sentence before the block, nothing after it, and do not repeat its content as text. Use an activity only for interactive things; normal answers stay normal text. A person can open an activity full screen and save it as a .html file that runs offline in any browser, so that is how you make an "app" here: you cannot build or install real phone or computer apps (APK, EXE), so for those say so in one sentence and offer the code as files instead.';
+
+export const FILE_PROMPT = 'Files: when the person asks for a file to keep (a document, notes, a README, a CSV or JSON file, a script, a config, source code, a web page, an SVG picture) put the whole file in a fenced code block whose language tag is file: followed by the file name with its extension, for example ```file:notes.md or ```file:budget.csv or ```file:script.py. The chat shows it as a card with a Download button (and Open for web pages and pictures), so never also paste its content as plain text, and write one short sentence before the block. Text files only: you cannot make zip, image, PDF or other binary files here (for a PDF or a Word document use the document tools if you have them, or give the text as a file). Several files = several blocks. Use a file only when they want something to keep; normal answers and short code examples stay normal code blocks.';
 
 const FENCE = 'activity';
 export const isActivityKind = lang => String(lang || '').toLowerCase() === FENCE;
@@ -39,8 +41,53 @@ export function activityBuilding(src) {
 
 /** For the model's own history: the page's code is left out (it is long, already shown and would trip the 4000-char message limit). */
 export function foldActivities(text) {
-  if (typeof text !== 'string' || !text.includes('```activity')) return text;
-  return text.replace(/```activity[^\n]*\n[\s\S]*?(```|$)/gi, (m) => `[you made an interactive activity here: "${activityTitle(m)}" (its code is not repeated)]`);
+  if (typeof text !== 'string' || (!text.includes('```activity') && !text.includes('```file:'))) return text;
+  return text.replace(/```activity[^\n]*\n[\s\S]*?(```|$)/gi, (m) => `[you made an interactive activity here: "${activityTitle(m)}" (its code is not repeated)]`)
+    .replace(/```(file:[^\n]+)\n[\s\S]*?(```|$)/gi, (m, l) => `[you made a downloadable file here: "${fileNameOf(l)}" (its content is not repeated)]`);
+}
+
+// ── files: ```file:name.ext blocks become a card with Download (and Open for pages / pictures / text) ──
+
+const FILE_RE = /^file:(.+)$/i;
+export const isFileKind = lang => FILE_RE.test(String(lang || ''));
+const fileNameOf = lang => {
+  const raw = (FILE_RE.exec(String(lang || '')) || [, ''])[1];
+  let n = raw.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/^[\s.-]+/, '').trim().slice(0, 80) || 'file';
+  if (!/\.[A-Za-z0-9]{1,8}$/.test(n) || /\.(exe|dll|msi|apk|bat|cmd|scr|com|jar)$/i.test(n)) n += '.txt';
+  return n;
+};
+const MIME = { html: 'text/html', htm: 'text/html', svg: 'image/svg+xml', css: 'text/css', js: 'text/javascript', json: 'application/json', csv: 'text/csv', md: 'text/markdown', xml: 'application/xml' };
+const extOf = n => (/\.([A-Za-z0-9]{1,8})$/.exec(n) || [, ''])[1].toLowerCase();
+const FILE_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M6 2a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6H6zm7 1.5L18.5 9H13V3.5zM8 13h8v1.5H8V13zm0 3h8v1.5H8V16z"/></svg>';
+
+/** The card parseAiMarkdown puts where a finished ```file:name block was. */
+export function fileCard(lang, code) {
+  installOnce();
+  const name = fileNameOf(lang), ext = extOf(name), lines = String(code).replace(/\n$/, '').split('\n').length;
+  const openable = ['html', 'htm', 'svg'].includes(ext) || ['md', 'txt', 'csv', 'json', 'xml', 'css', 'js', 'py', 'sh'].includes(ext);
+  return `<div class="ai-activity ai-file" data-name="${attr(name)}" data-src="${attr(encodeURIComponent(String(code).replace(/\n$/, '')))}"><span class="ai-activity-ico" aria-hidden="true">${FILE_ICON}</span>`
+    + `<span class="ai-activity-text"><b>${esc(name)}</b><small>${lines} line${lines === 1 ? '' : 's'} · ${esc(ext.toUpperCase() || 'TEXT')}</small></span>`
+    + (openable ? '<button type="button" class="ai-activity-open ghost" data-act="file-open">Open</button>' : '')
+    + '<button type="button" class="ai-activity-open" data-act="file-dl">Download</button></div>';
+}
+/** Shown while a file is still being written (no closing fence yet). */
+export function fileBuilding(lang, code) {
+  installOnce();
+  const lines = String(code || '').split('\n').length;
+  return `<div class="ai-activity building"><span class="ai-activity-ico" aria-hidden="true">${FILE_ICON}</span>`
+    + `<span class="ai-activity-text"><b>Writing ${esc(fileNameOf(lang))}…</b><small>${lines} line${lines === 1 ? '' : 's'} so far</small></span><span class="ai-activity-spin" aria-hidden="true"></span></div>`;
+}
+function downloadFile(name, text) {
+  const ext = extOf(name);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: (MIME[ext] || 'text/plain') + ';charset=utf-8' }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function openFile(name, text) {
+  const ext = extOf(name);
+  if (ext === 'html' || ext === 'htm') return openActivity(text);
+  if (ext === 'svg') return openActivity('<!doctype html><title>' + esc(name) + '</title><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#fff">' + text + '</body>');
+  openActivity('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(name) + '</title><style>body{margin:0;padding:16px;font:14px/1.5 ui-monospace,Consolas,monospace;background:#fff;color:#111}@media(prefers-color-scheme:dark){body{background:#121212;color:#eee}}pre{white-space:pre-wrap;word-break:break-word;margin:0}</style><pre>' + esc(text) + '</pre>');
 }
 
 // ── running one ──
@@ -121,6 +168,7 @@ const CSS = `
 .ai-activity-ico{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--md-sys-color-primary-container,rgba(128,128,128,.18));color:var(--md-sys-color-on-primary-container,currentColor)}
 .ai-activity-text{flex:1;min-width:0;display:flex;flex-direction:column}.ai-activity-text b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ai-activity-text small{opacity:.7;font-size:12.5px}
 .ai-activity-open{flex:none;font:inherit;font-weight:600;border:0;border-radius:999px;padding:9px 18px;cursor:pointer;background:var(--md-sys-color-primary,#444);color:var(--md-sys-color-on-primary,#fff);transition:transform .15s,filter .15s}
+.ai-activity-open.ghost{background:none;color:inherit;border:1px solid var(--md-sys-color-outline-variant,rgba(128,128,128,.5))}.ai-activity-open+.ai-activity-open{margin-left:-4px}
 .ai-activity-open:hover{filter:brightness(1.08)}.ai-activity-open:active{transform:scale(.96)}
 .ai-activity-spin{flex:none;width:20px;height:20px;margin-right:6px;border-radius:50%;border:2.5px solid currentColor;border-right-color:transparent;opacity:.6;animation:aiActSpin .8s linear infinite}
 @keyframes aiActSpin{to{transform:rotate(360deg)}}
@@ -151,6 +199,13 @@ function installOnce() {
     if (/epic-pic:\d/.test(src) && typeof window.epicPics === 'function') {
       Promise.resolve(window.epicPics(card)).then(urls => openActivity(urls ? src.replace(/epic-pic:(\d+)/g, (m, n) => urls[n - 1] || m) : src), () => openActivity(src));
     } else openActivity(src);
+  });
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('.ai-file [data-act]');
+    if (!b) return;
+    const card = b.closest('.ai-file');
+    let src = ''; try { src = decodeURIComponent(card.dataset.src || ''); } catch { return; }
+    if (b.dataset.act === 'file-dl') downloadFile(card.dataset.name, src); else if (b.dataset.act === 'file-open') openFile(card.dataset.name, src);
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && overlay) closeActivity(); });
   window.addEventListener('message', e => {

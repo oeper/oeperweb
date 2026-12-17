@@ -486,3 +486,11 @@ body.on-page #scroll, body.on-page #dock { display: none; }
 /* the glass looks: link buttons are glass too */
 :root[data-glass] .answer-content a.md-btn { background-image: linear-gradient(180deg, rgba(255,255,255,0.16), rgba(255,255,255,0.03)); box-shadow: inset 1px 1px 0 rgba(255,255,255,0.35), inset -1px -1px 0 rgba(255,255,255,0.14), 0 3px 10px rgba(0,0,0,0.22); }
 :root[data-glass] .answer-content a.md-btn:hover { background-image: linear-gradient(180deg, rgba(255,255,255,0.26), rgba(255,255,255,0.08)); }
+
+/* settings dialog groups + the voice picker */
+.grp { margin: 18px 0 2px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; opacity: .6; }
+.grp:first-of-type { margin-top: 8px; }
+.vhost { margin-top: 8px; display: grid; gap: 8px; }
+.vhost .ev-f { display: grid; gap: 4px; font-size: 13px; }
+.vhost select, .vhost input[type=range] { width: 100%; }
+.vhost button { font: inherit; padding: 6px 12px; border-radius: 999px; border: 1px solid currentColor; background: none; color: inherit; cursor: pointer; opacity: .85; }

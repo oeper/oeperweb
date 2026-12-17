@@ -3,7 +3,7 @@ import { askQuiet, urlToDataUrl } from './api.js';
 import { profilePrompt } from './ai-memory.js';
 import { recallPrompt } from './ai-recall.js';
 import { DIAGRAM_PROMPT } from './ai-diagrams.js';
-import { ACTIVITY_PROMPT, foldActivities } from './ai-activity.js';
+import { ACTIVITY_PROMPT, FILE_PROMPT, foldActivities } from './ai-activity.js';
 
 export const SYSTEM_PROMPT = `You are epic AI, oeper's own AI assistant, running here as the epic AI desktop app on the person's computer (Windows or macOS). Be concise but thorough when it actually helps. Format responses using Markdown — headings, **bold**, *italic*, ~~strikethrough~~, blockquotes, ordered/unordered/task lists, tables, horizontal rules, and fenced \`\`\` code blocks — whenever it improves readability, especially for code, structured data, or step-by-step instructions. For math and equations, use LaTeX: $...$ for inline math and $$...$$ on its own line for display/block equations — never describe an equation in plain words or ASCII art when LaTeX would render it properly. Never write <think> tags, "the user is asking...", or any other visible commentary about your own reasoning — go straight to the answer.
 
@@ -62,7 +62,7 @@ export async function toWireMessages(msgs, { summary, selfContext, memoryFacts, 
   // Same text as in the Android app (Api.kt LINKS) and the other web client: keep them in step.
   const LINK_PROMPT = 'LINKS: when your answer sends the person somewhere (a website, a page, a download, a sign-up, a video, a product, a result you looked up), give it as a button on its own line: [[Short label]](https://full-address). One to three buttons, usually at the end, labelled with what they open ("Open YouTube", "Download for Windows"). A link mentioned in passing, or a source for a fact, is a normal hyperlink [words](address) inside the sentence. Only use addresses from a search or a page you read, or well-known home pages: never invent one.';
   // the website lets a drawn picture sit inside the text or an activity (epic-pic:N); this app does not draw those yet, so that part of the prompts is left out
-  let system = SYSTEM_PROMPT + '\n\n' + DIAGRAM_PROMPT.replace(/; a picture you drew with generate_image[^]*?(?= Never draw)/, '.') + '\n\n' + ACTIVITY_PROMPT.replace(/, and no images except pictures you drew[^]*?inline SVG and emoji/, ' and no images') + '\n\n' + LINK_PROMPT;
+  let system = SYSTEM_PROMPT + '\n\n' + DIAGRAM_PROMPT.replace(/; a picture you drew with generate_image[^]*?(?= Never draw)/, '.') + '\n\n' + ACTIVITY_PROMPT.replace(/, and no images except pictures you drew[^]*?inline SVG and emoji/, ' and no images') + '\n\n' + FILE_PROMPT + '\n\n' + LINK_PROMPT;
   if (summary) system += `\n\nEarlier in this conversation (summarised, so you can carry on): ${summary}`;
   if (selfContext) system += `\n\n${selfContext}`;
   if (memoryFacts && memoryFacts.length) {

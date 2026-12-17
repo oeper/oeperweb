@@ -2,7 +2,7 @@
 // answers exactly like the website. If the parser changes there, copy it again. KaTeX is loaded as a global by index.html.
 import { codeBlockHtml } from './code-block.js';
 import { diagramPlaceholder, isDiagramKind } from './ai-diagrams.js';
-import { activityCard, activityBuilding, isActivityKind } from './ai-activity.js';
+import { activityCard, activityBuilding, isActivityKind, isFileKind, fileCard, fileBuilding } from './ai-activity.js';
 
 export function escHtml(str) { return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
@@ -222,10 +222,12 @@ export function parseAiMarkdown(text) {
 
   let src = String(text || '').replace(/\r\n/g, '\n');
 
-  src = src.replace(/```(\w*)\n?([\s\S]*?)```/g, (m, lang, code) => hold(isActivityKind(lang) && code.trim() ? activityCard(code)
+  src = src.replace(/```([\w:.+\-]*)\n?([\s\S]*?)```/g, (m, lang, code) => hold(isActivityKind(lang) && code.trim() ? activityCard(code)
+    : isFileKind(lang) && code.trim() ? fileCard(lang, code)
     : isDiagramKind(lang) && code.trim() ? diagramPlaceholder(lang.toLowerCase(), code.replace(/\n$/, '')) : codeBlockHtml(lang, code.replace(/\n$/, ''))));
   // an activity still being streamed (no closing fence yet) shows as a "building" card instead of pages of raw HTML
   src = src.replace(/```activity[^\n]*\n?([\s\S]*)$/i, (m, code) => hold(activityBuilding(code)));
+  src = src.replace(/```(file:[^\n]+)\n?([\s\S]*)$/i, (m, lang, code) => hold(fileBuilding(lang, code)));
 
   // inline code first, so a `$x$` or `echo $HOME` inside backticks is never read as maths
   src = src.replace(/`([^`\n]+)`/g, (m, code) => hold(`<code>${escHtml(code)}</code>`));

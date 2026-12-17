@@ -11,6 +11,7 @@ import { applySection, PROFILE_MAX, GET_TO_KNOW, factTimeline, factAge } from '.
 import * as sh from './shelf.js';
 import { slashExpand, slashSuggest } from './ai-slash.js';
 import { mountInbox } from './ai-inbox.js';
+import { utteranceFor, mountVoicePicker } from './ai-voice.js';
 import { faceMarkup, stillFaceMarkup, mountFace, setEmotion, flashEmotion, currentEmotion } from './epic-face.js';
 // the Claude-style parts (desktop only): side panes, projects, tools on this computer, plugins, pages
 import * as desk from './desk.js';
@@ -233,8 +234,7 @@ function readAloud(text) {
   if (s.speaking) { s.cancel(); return; }
   const plain = String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/<think>[\s\S]*?<\/think>/g, ' ').replace(/[*_`#>|]+/g, '').replace(/\[\[([^\]]*)\]\]\([^)]*\)/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim();
   if (!plain) return;
-  const u = new SpeechSynthesisUtterance(plain.slice(0, 4000)); u.lang = navigator.language || 'en-US';
-  s.speak(u);
+  s.speak(utteranceFor(plain.slice(0, 4000)));
 }
 function rate(m, v) {
   m.rating = m.rating === v ? 0 : v;
@@ -865,15 +865,22 @@ async function openSettings() {
   const login = await D.getLogin();
   const sw = (id, on) => `<button class="switch${on ? ' on' : ''}" id="${id}" role="switch" aria-checked="${!!on}"></button>`;
   const d = dialog(`<h2>Settings</h2><div class="sub">epic AI ${escHtml(info.version)}</div>
+    <h3 class="grp">Look and feel</h3>
     <div class="row"><div><div class="t">Appearance</div></div><select id="theme"><option value="system">Match system</option><option value="dark">Dark</option><option value="light">Light</option><option value="glass-dark">Glass dark</option><option value="glass-light">Glass light</option></select></div>
+    <h3 class="grp">Voice</h3>
+    <div class="row vrow"><div style="flex:1"><div class="t">Reading voice</div><div class="d">The voice used when you press the speaker under an answer.</div><div id="voiceHost" class="vhost"></div></div></div>
+    <h3 class="grp">epic AI</h3>
     <div class="row"><div><div class="t">Looking at your screen</div><div class="d">When a message points at something epic AI can't see ("this error", "that window"), it can ask to look at your screen. Screenshots are sent once and never stored.</div></div><select id="screenMode"><option value="ask">Ask me first</option><option value="auto">Look automatically</option><option value="off">Never</option></select></div>
+    <div class="row"><div><div class="t">Google Docs and Sheets</div><div class="d" id="gDesc">Sign in to connect.</div></div><button class="btn ghost" id="gBtn" disabled>Connect</button></div>
+    <h3 class="grp">This computer</h3>
     <div class="row"><div><div class="t">Notify me when an answer is ready</div><div class="d">Only when epic AI isn't the window you're looking at.</div></div>${sw('swNotify', settings.notify)}</div>
     <div class="row"><div><div class="t">Start epic AI when I sign in to my computer</div></div>${sw('swLogin', login)}</div>
-    <div class="row"><div><div class="t">Google Docs and Sheets</div><div class="d" id="gDesc">Sign in to connect.</div></div><button class="btn ghost" id="gBtn" disabled>Connect</button></div>
     <div class="row"><div><div class="t">Quick entry</div><div class="d">Press ${info.platform === 'darwin' ? '⌘⇧Space' : 'Ctrl+Shift+Space'} anywhere to ask without opening the app. In the box, the screen button adds a screenshot.</div></div></div>
+    <h3 class="grp">Help</h3>
     <div class="row"><div><div class="t">Help</div></div><div><button class="btn ghost" data-link="https://oeper.dev/feedback">Send feedback</button> <button class="btn ghost" data-link="https://oeper.dev/usage">Usage</button></div></div>
     <div class="actions"><button class="btn" data-close>Done</button></div>`);
   wireLinks(d.root);
+  mountVoicePicker(d.root.querySelector('#voiceHost'));
   d.root.querySelector('#theme').value = settings.theme; d.root.querySelector('#screenMode').value = settings.screen;
   d.root.querySelector('#theme').addEventListener('change', e => { settings.theme = e.target.value; saveSettings(); applyTheme(); });
   d.root.querySelector('#screenMode').addEventListener('change', e => { settings.screen = e.target.value; saveSettings(); });

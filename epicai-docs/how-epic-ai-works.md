@@ -172,7 +172,8 @@ Details: `epicai-extension/README.md`.
 
 - **Share a conversation** makes a real public read-only link (`oeper.dev/share?c=…`); you can update or delete it, and deleting the chat stops its link.
 - **Pictures** use the Flux model; limits in section 6. Picture editing and multi-picture features are not built.
-- **Voice**: speech to text uses Whisper (signed in, 40 an hour); read-aloud uses your browser or phone voice.
+- **Voice**: speech to text uses Whisper (signed in, 40 an hour); read-aloud uses your browser or phone voice, and you can pick which voice, how fast and how high in Settings (web: the "epic AI voice" section; desktop: Settings > Voice; Android: Settings > Voice). Voices come from your own device, so the list differs per device.
+- **Apps and files**: epic AI can build small apps, tools, games and web pages as one interactive page (an "activity") that opens full screen in the chat and can be saved as a `.html` file that runs offline. It can also write text files (documents, CSV, JSON, scripts, code, web pages, SVG) that you download or open from a card in the chat. It cannot build or install real phone or computer apps (APK, EXE), make zip files or other binary files; for those it gives you the code as files.
 - **Feedback**: thumbs on answers; the thumbs-up posts a rating, the thumbs-down stays on your device (feedback is rate limited).
 
 ## 12. For developers: how to extend it

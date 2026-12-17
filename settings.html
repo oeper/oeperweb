@@ -151,6 +151,10 @@
     .page > .settings-section { break-inside: avoid; }
     .page > .footnote { column-span: all; }
   }
+  #voiceHost .ev-f { display:grid; gap:6px; margin-bottom:12px; }
+  #voiceHost select, #voiceHost input[type=range] { width:100%; }
+  #voiceHost label { font-size:13px; opacity:.75; }
+  #voiceHost button { font:inherit; padding:8px 16px; border-radius:999px; border:1px solid var(--md-sys-color-outline, currentColor); background:none; color:inherit; cursor:pointer; margin-right:8px; }
 </style>
 <script type="module" src="/shared/motion-global.js?v=1"></script>
 </head>
@@ -236,6 +240,14 @@
         <div class="ai-feature-list"><div><span class="material-symbols-rounded">edit_document</span><span>epic AI can create Google Docs and Sheets, and read or add to ones you paste the link of. it can't browse the rest of your Drive. you can disconnect any time, here or at myaccount.google.com/permissions.</span></div></div>
         <div class="pbtns"><button class="pbtn main" id="googleBtn" type="button" disabled>connect Google</button><span class="pmsg" id="googleMsg"></span></div>
       </div>
+    </div>
+  </div>
+
+  <div class="settings-section" id="voiceSection">
+    <h2>epic AI voice</h2>
+    <p class="section-desc">the voice epic AI uses when you press the speaker under an answer. these are the voices your browser and device have, so the list is different on every device. it only affects this browser.</p>
+    <div class="group">
+      <div class="row-block" id="voiceHost"></div>
     </div>
   </div>
 
@@ -707,6 +719,8 @@ function updateSubtitle(id) {
 
 mountThemePicker(document.getElementById('themePicker'), id => updateSubtitle(id));
 updateSubtitle(localStorage.getItem(window.OE_THEME_KEY) || 'material-dark');
+
+import('/shared/ai-voice.js?v=1').then(m => m.mountVoicePicker(document.getElementById('voiceHost'))).catch(() => {});
 </script>
 </body>
 </html>
