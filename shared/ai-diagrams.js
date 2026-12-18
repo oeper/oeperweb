@@ -42,11 +42,16 @@ function failHtml(why, src) {
   return `<div class="ai-diagram-fail">I could not draw this (${esc(why)}). Here is what was written:</div><pre class="ai-diagram-src">${esc(src)}</pre>`;
 }
 
+// the page's own typeface (Google Sans in this app): diagrams and charts use it too, and wait until it is loaded so text is measured with the real letters
+const pageFont = () => getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
+const fontReady = () => (document.fonts && document.fonts.load ? Promise.race([document.fonts.load('400 15px ' + pageFont().split(',')[0]), new Promise(r => setTimeout(r, 1200))]).catch(() => {}) : Promise.resolve());
+
 async function drawMermaid(src, color) {
   await loadScript(MERMAID_URL);
+  await fontReady();
   const dark = isDark(color), t = color;
   window.mermaid.initialize({
-    startOnLoad: false, suppressErrorRendering: true, securityLevel: 'strict', theme: 'base', fontFamily: 'inherit',
+    startOnLoad: false, suppressErrorRendering: true, securityLevel: 'strict', theme: 'base', fontFamily: pageFont(),
     themeVariables: { darkMode: dark, background: 'transparent', textColor: t, primaryTextColor: t, secondaryTextColor: t, tertiaryTextColor: t, lineColor: t,
       primaryColor: dark ? '#3b4252' : '#e4e9f4', primaryBorderColor: dark ? '#8892a8' : '#8a96b4', secondaryColor: dark ? '#33463f' : '#e0f0e8', tertiaryColor: dark ? '#4a3b52' : '#f0e4f4',
       noteBkgColor: dark ? '#4a4630' : '#fff6c8', noteTextColor: dark ? '#f0ecd0' : '#333', edgeLabelBackground: 'transparent', clusterBkg: dark ? '#2c313c' : '#f3f5fa', clusterBorder: dark ? '#5a6378' : '#b8c0d4', fontSize: '15px' },
@@ -61,6 +66,8 @@ async function drawMermaid(src, color) {
 
 async function drawChart(src, color) {
   await loadScript(CHART_URL);
+  await fontReady();
+  window.Chart.defaults.font.family = pageFont();
   let spec; try { spec = JSON.parse(src); } catch { throw new Error('the data is not valid JSON'); }
   const t = color, pal = Array.isArray(spec.colors) && spec.colors.length ? spec.colors.map(String) : ['#4f8cff', '#ff7a59', '#34c38f', '#f1c40f', '#a66cff', '#ff5fa2', '#2ec4d6', '#9aa5b1'];
   const type = spec.type || 'bar', pie = type === 'pie' || type === 'doughnut' || type === 'polarArea', radar = type === 'radar';
@@ -76,7 +83,7 @@ async function drawChart(src, color) {
   // the value on top of each bar / point (not on a crowded or stacked chart, nor a pie)
   const values = { id: 'values', afterDatasetsDraw(chart) {
     if (pie || radar || stacked || spec.values === false || points > 24) return;
-    const ctx = chart.ctx; ctx.save(); ctx.fillStyle = t; ctx.font = '600 12px system-ui, sans-serif';
+    const ctx = chart.ctx; ctx.save(); ctx.fillStyle = t; ctx.font = '600 12px ' + pageFont();
     chart.data.datasets.forEach((ds, di) => {
       const meta = chart.getDatasetMeta(di); if (meta.hidden) return;
       meta.data.forEach((el, i) => {
