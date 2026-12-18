@@ -143,6 +143,8 @@ No build step for the site: plain HTML/CSS/JS, one `.html` per page.
 
 - **Melody maker (`composer.html`)** (2026-12-18): besides Clear all, a "Clear below [pitch]" select + button (removes notes lower than the chosen pitch; a line in the grid shows the cut while the control is hovered/focused) and a "left hand" button (everything below C4, i.e. C3-B3). Grid is 8 columns x 14 rows, one note per column, `tiles[col] = row` (row 0 = B4).
 
+- **"Based on" chips (2026-12-18)**: under an answer, chips for what it drew on besides the chat (Web / Web page from the worker's status lines, Memory, Earlier chats, attached pages/files; Android adds Your screen / Link), tap = a small dialog with the detail (searches made, memory file button, earlier chats that open on tap). Web + desktop: `shared/ai-based-on.js` (`makeRefs`, `refFromStatus`, `basedOnEl`; identical copy `desktop/epicai/app/ai-based-on.js`), refs saved on the reply message as `refs:[{l,n:[notes]}]`, `recallFound` from `ai-recall.js` says which chats were used. Android: `Msg.addRefNote/refNotes` (`extra.refNotes`), chip dialog in `ChatUi.kt`, `Recall.found`. The Wear tile (`AskTileService`) shows the last answer (`Store.lastA`) with Speak and Type chips (`mode` extra). Android + Wear changes of this round are built, not published.
+
 ## User preferences
 - Fix every problem mentioned in a message; pay attention to detail.
 - In chat, only say what I want them to do or what I know; keep it short.
