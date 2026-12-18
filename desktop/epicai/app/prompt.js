@@ -1,7 +1,7 @@
 // What epic AI is told, and how a long chat is folded into a short summary (same idea as ai.html and the Android app).
 import { askQuiet, urlToDataUrl } from './api.js';
 import { profilePrompt } from './ai-memory.js';
-import { recallPrompt } from './ai-recall.js';
+import { recallPrompt, recallFound } from './ai-recall.js';
 import { DIAGRAM_PROMPT } from './ai-diagrams.js';
 import { ACTIVITY_PROMPT, FILE_PROMPT, foldActivities } from './ai-activity.js';
 
@@ -48,7 +48,7 @@ export async function compactChat(chat, onSaved) {
  * The messages for the worker. shots: a WeakMap from a message to a screenshot (data URL) that is only sent this once and never stored.
  * extra: more instructions for the system message (session notes, the screen hint).
  */
-export async function toWireMessages(msgs, { summary, selfContext, memoryFacts, memoryProfile, memoryLearn, extra, shots, chats, curId }) {
+export async function toWireMessages(msgs, { summary, selfContext, memoryFacts, memoryProfile, memoryLearn, extra, shots, chats, curId, refs }) {
   const wire = await Promise.all(msgs.slice(-MAX_WIRE_HISTORY).map(async m => {
     const shot = shots && shots.get(m);
     let url = shot || null;
@@ -70,8 +70,10 @@ export async function toWireMessages(msgs, { summary, selfContext, memoryFacts, 
     system += `\n\nThings you remember about this user from past conversations. This is real context about who you're talking to, not trivia — actually use it, and connect it to what they're asking now, without announcing that you remember:\n- ${recent.join('\n- ')}`;
   }
   if (selfContext) system += profilePrompt(memoryProfile, memoryLearn !== false);   // only signed-in people have selfContext
+  if (refs && ((memoryFacts && memoryFacts.length) || (selfContext && memoryLearn !== false && String(memoryProfile || '').trim()))) refs.add('Memory');
+  if (refs) { const la = [...msgs].reverse().find(m => m.role === 'user'); String((la && la.content) || '').replace(/<<one:([^>]*)>>/g, (_, t) => { refs.add(t || 'Page', 'A page or file you attached'); return ''; }); }
   // other chats on this computer that match what was just asked (same "let epic AI learn about me" switch)
-  if (chats && memoryLearn !== false) { const ask = [...msgs].reverse().find(m => m.role === 'user'); try { system += recallPrompt(chats, curId, String((ask && ask.content) || '').slice(0, 600)); } catch {} }
+  if (chats && memoryLearn !== false) { const ask = [...msgs].reverse().find(m => m.role === 'user'); try { const rp = recallPrompt(chats, curId, String((ask && ask.content) || '').slice(0, 600)); system += rp; if (rp && refs) recallFound.chats.forEach(x => refs.add('Earlier chats', x.id + '\u0001' + x.title)); } catch {} }
   // the worker takes a system message of up to 16000 characters: the extra (session, tools, project) wins over the long tail of memory
   if (extra) { const room = 15800 - extra.length - 2; if (system.length > room) system = system.slice(0, Math.max(4000, room - 12)) + '\n[…]'; system += `\n\n${extra}`; }
   return [{ role: 'system', content: system }, ...wire];

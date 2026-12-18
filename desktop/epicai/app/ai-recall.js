@@ -13,7 +13,11 @@ const when = t => { const d = Math.floor((Date.now() - (t || 0)) / 864e5); retur
 
 /* chats: the chat list ({id,title,messages:[{role,content}],summary,updatedAt}); query: what the person just typed.
    Returns the text to append to the system prompt, or '' when nothing is relevant. Capped so it can never crowd the prompt. */
+/** The chats the last recallPrompt() call drew from (id + title), so an answer's "Based on" chip can open them. */
+export const recallFound = { chats: [] };
+
 export function recallPrompt(chats, currentId, query, max = 1700) {
+  recallFound.chats = [];
   const others = (chats || []).filter(c => c && c.id !== currentId && c.messages && c.messages.length);
   if (!others.length) return '';
   const q = [...new Set(words(query))];
@@ -42,6 +46,7 @@ export function recallPrompt(chats, currentId, query, max = 1700) {
   scored.sort((a, b) => b.score - a.score);
   let out = '';
   const add = s => { if (out.length + s.length <= max) out += s; };
+  if (scored.length) recallFound.chats = scored.slice(0, 3).map(x => ({ id: x.c.id, title: x.c.title }));
   for (const { c, best } of scored.slice(0, 3)) {
     let block = `\n- Chat "${clip(c.title, 50)}" (${when(c.updatedAt)}):`;
     best.forEach(({ p }) => { block += `\n    ${p.who}: ${clip(p.text, 300)}`; });
@@ -49,6 +54,7 @@ export function recallPrompt(chats, currentId, query, max = 1700) {
   }
   // general "what did we talk about before?" with nothing to match on: list the latest chats by title
   if (!out && pastAsk) {
+    recallFound.chats = others.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 8).map(x => ({ id: x.id, title: x.title }));
     others.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 8).forEach(c => add(`\n- "${clip(c.title, 50)}" (${when(c.updatedAt)}): ${clip((c.messages.find(m => m.role === 'user') || {}).content, 90)}`));
   }
   if (!out) return '';

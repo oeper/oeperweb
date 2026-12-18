@@ -269,7 +269,7 @@ select, .dialog input[type=text] { background: var(--surface-3); color: var(--te
 @media (prefers-reduced-motion: reduce) { .slash-pop.open { animation: none; } }
 .slash-help { white-space: pre-wrap; line-height: 1.5; color: var(--text); font-size: 14px; }
 .model-tag { align-self: center; margin-left: 6px; font-size: 11.5px; color: var(--muted); }
-:root { --md-sys-color-surface-container: var(--surface); --md-sys-color-on-surface: var(--text); --md-sys-color-primary: var(--primary); }
+:root { --md-sys-color-surface-container: var(--surface); --md-sys-color-on-surface: var(--text); --md-sys-color-primary: var(--primary); --md-sys-color-on-surface-variant: var(--muted); --md-sys-color-outline-variant: var(--outline); --md-sys-color-surface-container-high: var(--container); }
 .pill-btn { white-space: nowrap; flex-shrink: 0; }
 @media (max-width: 1180px) { .pill-btn .label { display: none; } .pill-btn { padding: 0 9px; } }
 @media (max-width: 760px) { #modePick { display: none; } }

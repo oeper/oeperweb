@@ -693,7 +693,8 @@ import { slashExpand, slashSuggest } from './shared/ai-slash.js?v=4';
 import { runResearch } from './shared/ai-research.js?v=1';
 import { mountInbox } from './shared/ai-inbox.js?v=1';
 import { applySection, profilePrompt, PROFILE_MAX, GET_TO_KNOW, factKey, factTimeline, factAge } from './shared/ai-memory.js?v=2';
-import { recallPrompt } from './shared/ai-recall.js?v=1';
+import { recallPrompt, recallFound } from './shared/ai-recall.js?v=2';
+import { makeRefs, refFromStatus, basedOnEl } from './shared/ai-based-on.js?v=1';
 import { oeAlert, oeConfirm, oePrompt } from './shared/dialog.js?v=4';
 import { observeList } from './shared/motion.js?v=3';
 import { beginUpload, updateUpload, finishUpload } from './shared/upload-queue.js?v=3';
@@ -1314,6 +1315,7 @@ function addMessageEl(role, content, imageUrl, index, docLinks, botLinks, images
     }
   }
   else if (content) { if (images && images.length) bubble._pics = images; renderAssistantContent(bubble, '', content, true); }
+  if (role === 'assistant' && index !== undefined) { const rl = getCurrentChat()?.messages[index]?.refs; const bo = rl && basedOnEl(rl, basedOnHandlers()); if (bo) bubble.after(bo); }
   if (images && images.length) images.forEach(p => fillPicSlot(wrap.querySelector(`[data-pic="${CSS.escape(p.id)}"]`), p));
   if (localPic) PicStore.get(localPic.id).then(rec => { const im = wrap.querySelector('[data-local-pic]'); if (rec && im) { im.src = picSrc(rec); im.style.display = ''; } });
   wrap.querySelector('[data-save-one]')?.addEventListener('click', () => saveReplyToOne(index));
@@ -2310,7 +2312,12 @@ async function compactChat(chat) {
   } catch {}   // summarising is best-effort: on failure the chat just keeps sending its recent messages
   return { msgs: all.slice(chat.summarized || 0), summary: chat.summary || '' };
 }
+// what the answer being written is based on besides the chat (shown as the "Based on" chips under it)
+let turnRefs = makeRefs();
+function basedOnHandlers() { return { openChat: id => { if (id === currentChatId) return; switchChat(id); }, chatExists: id => chats.some(c => c.id === id), openMemory: () => openMemoryPanel() }; }
+
 async function toWireMessages(msgs, summary) {
+  turnRefs = makeRefs();
   const wire = await Promise.all(msgs.slice(-MAX_WIRE_HISTORY).map(async m => {
     if (m.imageUrl) {
       let dataUrl;
@@ -2354,10 +2361,12 @@ async function toWireMessages(msgs, summary) {
     systemContent += `\n\nThings you remember about this user from past conversations. This is real context about who they are: use it to tailor your answers, and bring it up yourself when it is genuinely relevant (a project or goal they mentioned, a stated preference, something due soon). Don't recite the list or force a mention into every reply; use it the way someone who actually remembers them would:\n${recentFacts.map(f => '- ' + f).join('\n')}`;
   }
   if (getCurrentUser()) systemContent += profilePrompt(memoryProfile, memoryLearn);
+  if (memoryFacts.length || (getCurrentUser() && memoryLearn && String(memoryProfile || '').trim())) turnRefs.add('Memory');
+  { const la = [...msgs].reverse().find(m => m.role === 'user'); String((la && la.content) || '').replace(/<<one:([^>]*)>>/g, (_, t) => { turnRefs.add(t || 'Page', 'A page or file you attached'); return ''; }); }
   // remembering other chats follows the same "let epic AI learn about me" switch; it only reads this browser's own chat list
   if (memoryLearn) {
     const lastAsk = [...msgs].reverse().find(m => m.role === 'user');
-    try { systemContent += recallPrompt(chats, currentChatId, String((lastAsk && lastAsk.content) || '').replace(/<<one:[^>]*>>[\s\S]*?<<\/one>>/g, ' ').slice(0, 600)); } catch { /* recall is a bonus: never block a reply */ }
+    try { const rp = recallPrompt(chats, currentChatId, String((lastAsk && lastAsk.content) || '').replace(/<<one:[^>]*>>[\s\S]*?<<\/one>>/g, ' ').slice(0, 600)); systemContent += rp; if (rp) recallFound.chats.forEach(c => turnRefs.add('Earlier chats', c.id + '\u0001' + c.title)); } catch { /* recall is a bonus: never block a reply */ }
   }
   return [{ role: 'system', content: systemContent }, ...wire];
 }
@@ -2570,7 +2579,7 @@ async function sendToModel(chat) {
           const json = JSON.parse(payload);
           if (json.model) { answeredBy = json.model; continue; }
           // while it searches or reads a page the face holds a magnifying glass
-          if (json.status) { if (first && /^(Searching|Reading|Looking)/i.test(String(json.status))) setEmotion('searching'); continue; }
+          if (json.status) { refFromStatus(turnRefs, json.status); if (first && /^(Searching|Reading|Looking)/i.test(String(json.status))) setEmotion('searching'); continue; }
           if (json.profile) { profileFromModel(json.profile.section, json.profile.text); continue; }
           if (json.remember) { rememberFact(json.remember); continue; }
           if (json.updateMemory) { updateMemoryFact(json.updateMemory.old, json.updateMemory.new); continue; }
@@ -2655,6 +2664,7 @@ async function sendToModel(chat) {
       if (madePics.length) reply.images = madePics;
       if (answeredBy && answeredBy.label) reply.model = { label: String(answeredBy.label).slice(0, 40), fellBack: !!answeredBy.fellBack };
       if (createdDocs.length) reply.docLinks = createdDocs;
+      { const rl = turnRefs.list(); if (rl.length && !bubble.classList.contains('error')) { reply.refs = rl; const bo = basedOnEl(rl, basedOnHandlers()); if (bo) bubble.closest('.msg-col')?.insertBefore(bo, bubble.nextSibling); } }
       if (botResults.length) reply.botLinks = botResults;
       chat.messages.push(reply);
       chat.updatedAt = Date.now();

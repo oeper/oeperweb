@@ -13,6 +13,7 @@ import { slashExpand, slashSuggest } from './ai-slash.js';
 import { mountInbox } from './ai-inbox.js';
 import { utteranceFor, mountVoicePicker } from './ai-voice.js';
 import { faceMarkup, stillFaceMarkup, mountFace, setEmotion, flashEmotion, currentEmotion } from './epic-face.js';
+import { makeRefs, refFromStatus, basedOnEl } from './ai-based-on.js';
 // the Claude-style parts (desktop only): side panes, projects, tools on this computer, plugins, pages
 import * as desk from './desk.js';
 import * as layout from './layout.js';
@@ -221,6 +222,7 @@ function assistantEl(m, i, last) {
     btns.push(['thumb_down', 'Not good', () => rate(m, -1)]);
   }
   if (last) btns.push(['refresh', 'Try again', () => regenerate(i)]);
+  if (m.refs && m.refs.length && !m.error) { const bo = basedOnEl(m.refs, { openChat: id => openChatById(id), chatExists: id => chats.some(x => x.id === id), openMemory: () => openAccount() }); if (bo) wrap.querySelector('.col').appendChild(bo); }
   const row = actions(...btns);
   if (m.model && m.model.label) { const tag = el('span', 'model-tag'); tag.textContent = (m.model.fellBack ? 'answered by ' + m.model.label + ' (your pick was busy)' : m.model.label); row.appendChild(tag); }
   const marks = row.querySelectorAll('.act');
@@ -409,6 +411,7 @@ async function sendToModel(c, { retried = false } = {}) {
   // a stalled connection gives up after 45 s; waiting for the person's OK or for a command is not a stall
   const watchdog = setInterval(() => { if (busyWithTools) lastActivity = Date.now(); else if (Date.now() - lastActivity > 45000) { timedOut = true; controller.abort(); } }, 5000);
   let answer = '', failed = false, answeredBy = null, rounds = 0;
+  const turnRefs = makeRefs();
   const pics = [], steps = [];   // steps: { t: 'text', text } | { t: 'tool', card } in the order they happened
   // epic AI's tools on this computer (files of the chat's project, commands, the Browser pane, plugins); the worker hands calls back to us
   const tools = desk.native ? agent.toolsFor(c) : [];
@@ -416,7 +419,7 @@ async function sendToModel(c, { retried = false } = {}) {
   try {
     const compact = await compactChat(c, () => save());
     const extra = sessionNote() + (canLook ? ' ' + SCREEN_HINT : '') + (tools.length ? '\n\n' + agent.agentPrompt(c) : '');
-    const wire = await toWireMessages(compact.msgs, { summary: compact.summary, selfContext, memoryFacts: memory, memoryProfile: memProfile, memoryLearn: memLearn, extra, shots, chats, curId });
+    const wire = await toWireMessages(compact.msgs, { summary: compact.summary, selfContext, memoryFacts: memory, memoryProfile: memProfile, memoryLearn: memLearn, extra, shots, chats, curId, refs: turnRefs });
     // the picture epic AI drew (or edited) in its previous reply, so "make it darker" / "remove the cat from it" can edit it: the worker only gets it when edit_image needs it
     let lastPicture;
     try {
@@ -433,7 +436,7 @@ async function sendToModel(c, { retried = false } = {}) {
         onActivity: () => { lastActivity = Date.now(); },
         onEvent: j => {
           if (j.clientCalls) { handoff = j.clientCalls; return; }
-          if (j.status) { if (!sawText) { statusEl.textContent = j.status; if (/^(Searching|Reading|Looking)/i.test(String(j.status))) setEmotion('searching'); } return; }
+          if (j.status) { refFromStatus(turnRefs, j.status); if (!sawText) { statusEl.textContent = j.status; if (/^(Searching|Reading|Looking)/i.test(String(j.status))) setEmotion('searching'); } return; }
           if (j.model) { answeredBy = j.model; }
           else if (j.profile) { if (memLearn) { const next = applySection(memProfile, j.profile.section, j.profile.text); if (next !== memProfile) { memProfile = next; acct.saveProfile(next).catch(() => {}); if (memoryListener) memoryListener(); } } }
           else if (j.remember) { if (memLearn) acct.rememberFact(j.remember); }
@@ -527,6 +530,7 @@ async function sendToModel(c, { retried = false } = {}) {
   if ((finalAnswer || pics.length || usedTools) && (!failed || usedTools)) {
     const reply = { role: 'assistant', content: finalAnswer || '' }; if (pics.length) reply.images = pics;
     if (usedTools) reply.steps = steps;
+    { const rl = turnRefs.list(); if (rl.length) reply.refs = rl; }
     // only worth showing when it isn't the everyday model: a pick of yours, or a fallback when your pick failed
     if (answeredBy && (answeredBy.fellBack || (modelList.def && answeredBy.key !== modelList.def))) reply.model = { label: String(answeredBy.label || answeredBy.key || '').slice(0, 40), fellBack: !!answeredBy.fellBack };
     c.messages.push(reply); c.updatedAt = Date.now(); save();
