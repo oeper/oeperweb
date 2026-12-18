@@ -141,6 +141,8 @@ No build step for the site: plain HTML/CSS/JS, one `.html` per page.
 
 - **Model title, chat-search snippets, talk-over (2026-12-17)**: the model picker is the header title "epic AI **Gemma** v" (web `ai.html` `#modelTitle`/`#modelMenu`, desktop `#modelBtn`/`#modelMenu`, Android `ModelTitle` in `ChatUi.kt`); entries show just the model name (Gemma, Haiku) with the worker's note, locked ones (oeper+) open /plus; guests only get Gemma (the worker hides paid models) so no chevron. Chat search shows the matching passage under the title (`chatSnippet` web, `snippetFor` desktop, Android drawer). Android Live: `BargeIn` in `Voice.kt` watches the mic while epic AI speaks (headphones only, `Store.bargeIn`, Settings > Voice > "Interrupt by talking"); built, never tried with a real headset. The thinking face no longer shows three dots.
 
+- **Melody maker (`composer.html`)** (2026-12-18): besides Clear all, a "Clear below [pitch]" select + button (removes notes lower than the chosen pitch; a line in the grid shows the cut while the control is hovered/focused) and a "left hand" button (everything below C4, i.e. C3-B3). Grid is 8 columns x 14 rows, one note per column, `tiles[col] = row` (row 0 = B4).
+
 ## User preferences
 - Fix every problem mentioned in a message; pay attention to detail.
 - In chat, only say what I want them to do or what I know; keep it short.

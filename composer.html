@@ -88,6 +88,19 @@
   .toolbar-field { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--md-sys-color-on-surface-variant); }
   .toolbar-field input[type="range"] { accent-color: var(--md-sys-color-primary); }
   .bpm-value, .vol-value { color: var(--md-sys-color-on-surface); font-weight: 500; min-width: 34px; }
+  .clear-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--md-sys-color-on-surface-variant); }
+  .clear-group select {
+    background: var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface); border: none; border-radius: 10px;
+    height: 36px; padding: 0 10px; font: inherit;
+  }
+  .clear-btn {
+    display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 100px; border: none;
+    background: var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface); cursor: pointer; font: inherit; font-weight: 500; white-space: nowrap;
+  }
+  .clear-btn:hover { opacity: 0.85; }
+  .clear-btn .material-symbols-rounded { font-size: 18px; }
+  .mm-row { position: relative; }
+  .mm-row.cut::after { content: ''; position: absolute; left: 0; right: 0; bottom: -2px; height: 2px; border-radius: 2px; background: var(--md-sys-color-primary); }
   .toolbar-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 
   .grid-wrap { background: var(--md-sys-color-surface); border-radius: 20px; padding: 16px; overflow-x: auto; }
@@ -136,6 +149,12 @@
     <div class="toolbar-field">
       Volume <input type="range" id="volInput" min="0" max="100" value="70"> <span class="vol-value" id="volValue">70</span>%
     </div>
+    <div class="clear-group" id="clearGroup">
+      <label for="belowSel">Clear below</label>
+      <select id="belowSel" aria-label="Clear every note lower than this"></select>
+      <button class="clear-btn" id="belowBtn" title="remove every note lower than the chosen pitch"><span class="material-symbols-rounded">vertical_align_bottom</span><span>clear</span></button>
+      <button class="clear-btn" id="leftBtn" title="remove the left-hand notes: everything lower than C4 (C3 to B3)"><span class="material-symbols-rounded">piano</span><span>left hand</span></button>
+    </div>
     <div class="toolbar-end">
       <button class="icon-btn" id="clearBtn" title="clear all notes"><span class="material-symbols-rounded">delete_sweep</span></button>
     </div>
@@ -144,7 +163,7 @@
   <div class="grid-wrap">
     <div class="mm-grid" id="mmGrid"></div>
   </div>
-  <p class="empty-hint">Tip: each row is a note (two octaves of C major, C3 up to B4). Turn on Harmony to hear a shifting echo of your melody play alongside it.</p>
+  <p class="empty-hint">Tip: each row is a note (two octaves of C major, C3 up to B4). Use "Clear below" to remove every note lower than a pitch you pick (the line shows where the cut is), or "left hand" to remove the whole lower octave (C3 to B3). Turn on Harmony to hear a shifting echo of your melody play alongside it.</p>
 </div>
 
 <script type="module" data-cfasync="false">
@@ -229,6 +248,39 @@ document.getElementById('clearBtn').addEventListener('click', () => {
   tiles.fill(-1);
   renderTiles();
 });
+
+// ── Clear below a pitch / clear the left hand ─────────────────
+// Notes lower than the chosen pitch go (the pitch itself stays). "Left hand" = the lower octave, everything below C4.
+const belowSel = document.getElementById('belowSel');
+PITCHES.forEach((p, i) => { if (i > 0) belowSel.add(new Option(p, String(i))); });
+belowSel.value = String(PITCHES.indexOf('C4'));
+const LEFT_HAND_IDX = PITCHES.indexOf('C4');
+function clearBelow(idx) {
+  const limitRow = GRID_H - 1 - idx; // rows with a bigger number are lower notes
+  let n = 0;
+  for (let c = 0; c < GRID_W; c++) if (tiles[c] > limitRow) { tiles[c] = -1; n++; }
+  renderTiles();
+  return n;
+}
+function flash(btn, n) {
+  const label = btn.lastElementChild, old = label.dataset.old || label.textContent;
+  label.dataset.old = old;
+  label.textContent = n ? 'cleared ' + n : 'none there';
+  clearTimeout(btn._t);
+  btn._t = setTimeout(() => { label.textContent = old; }, 1300);
+}
+function showCut(on) {
+  const idx = Number(belowSel.value);
+  cellEls.forEach((cells, row) => cells[0].parentElement.classList.toggle('cut', on && row === GRID_H - 1 - idx));
+}
+document.getElementById('belowBtn').addEventListener('click', e => flash(e.currentTarget, clearBelow(Number(belowSel.value))));
+document.getElementById('leftBtn').addEventListener('click', e => flash(e.currentTarget, clearBelow(LEFT_HAND_IDX)));
+const clearGroup = document.getElementById('clearGroup');
+clearGroup.addEventListener('mouseenter', () => showCut(true));
+clearGroup.addEventListener('mouseleave', () => { if (!clearGroup.contains(document.activeElement)) showCut(false); });
+clearGroup.addEventListener('focusin', () => showCut(true));
+clearGroup.addEventListener('focusout', () => showCut(false));
+belowSel.addEventListener('change', () => showCut(true));
 
 const harmonyBtn = document.getElementById('harmonyBtn');
 const harmonyLabel = document.getElementById('harmonyLabel');
