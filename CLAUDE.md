@@ -150,6 +150,8 @@ No build step for the site: plain HTML/CSS/JS, one `.html` per page.
 
 - **Nod/shake + chips above the answer (2026-12-18)**: the face has `nod` and `shake` (`wob.once` = starts from rest: nod = down and back up, shake = left/right, 1.2 s) and `gestureFor(text)`/`GESTURE_MS` in `shared/epic-face.js ?v=12` (copy in desktop; Kotlin `faceGesture` in `EpicFace.kt`): an answer that starts with yes/sure/correct... nods, one that starts with no/nope/not really/unfortunately... shakes ("no problem" doesn't); decided once 12 characters have streamed, or at the end for a short "Yes."/"No.". The "Based on" icons moved ABOVE the answer text, smaller and borderless (`syncBasedOn` now keeps the row before the bubble, `ai-based-on.js ?v=4`; Android row above the thinking toggle). Android built + not published.
 
+- **Typo rule (2026-12-18, worker `TYPO_RULES` in `index.js`, deployed)**: a shared chat showed "in what cases does the spee dog light va" being read as a car speedometer backlight and web-searched. `withPolicies` now tells the model to read garbled phone typing as the most ordinary question, never web-search to decode it, and ask one short question when it truly can't tell. Live-checked as a guest: that message now answers about the speed of light, "wat is teh captial of fance" answers Paris.
+
 ## User preferences
 - Fix every problem mentioned in a message; pay attention to detail.
 - In chat, only say what I want them to do or what I know; keep it short.
