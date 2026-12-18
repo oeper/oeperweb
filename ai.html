@@ -1316,11 +1316,15 @@ function liveFace(wrap, glide = true) {
   else av.appendChild(faceEl);
   mountFace(faceEl);
   if (from && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const to = faceEl.getBoundingClientRect(), dx = from.left - to.left, dy = from.top - to.top;
+    const to = faceEl.getBoundingClientRect(), lim = innerHeight * 0.7, dx = from.left - to.left, dy = Math.max(-lim, Math.min(lim, from.top - to.top));   // a trip across a long chat starts at the screen edge, so it is seen
     if (Math.abs(dx) + Math.abs(dy) > 1) {
-      faceEl.style.transition = 'none'; faceEl.style.transform = `translate(${dx}px, ${dy}px)`;
-      faceEl.getBoundingClientRect();
-      faceEl.style.transition = 'transform .5s cubic-bezier(.2,.8,.2,1)'; faceEl.style.transform = '';
+      // a real trip: it flies from the old spot with a little sideways sway and a small overshoot, so it reads as moving, not blinking
+      faceEl.getAnimations().forEach(a => a.cancel());
+      faceEl.animate([
+        { transform: `translate(${dx}px, ${dy}px) rotate(0deg)`, easing: 'cubic-bezier(.3,.7,.4,1)' },
+        { transform: `translate(${dx * 0.4 + 12}px, ${dy * 0.4}px) rotate(-10deg)`, offset: 0.45, easing: 'cubic-bezier(.3,.7,.4,1)' },
+        { transform: 'translate(0px, 0px) rotate(0deg)' }
+      ], { duration: 520 + Math.min(420, Math.hypot(dx, dy) / 2.5), easing: 'ease-out' });
     }
   }
 }
@@ -1334,7 +1338,7 @@ function faceFollowView() {
   for (let i = all.length - 1; i >= 0; i--) {
     const r = all[i].getBoundingClientRect();
     if (r.bottom > top + 32 && r.top < bottom - 32) {
-      if (!all[i].contains(faceEl)) { liveFace(all[i], false); faceEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 }); }
+      if (!all[i].contains(faceEl)) liveFace(all[i], true);
       return;
     }
   }
