@@ -34,7 +34,8 @@ function style() {
   const st = document.createElement('style');
   st.textContent = `
 .based-on{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 2px;font-size:12px;color:var(--md-sys-color-on-surface-variant,#999)}
-.based-on .bo-chip{font:inherit;color:inherit;background:none;border:1px solid var(--md-sys-color-outline-variant,#555);border-radius:999px;padding:2px 10px;cursor:pointer;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.based-on .bo-chip{font:inherit;color:inherit;background:none;border:1px solid var(--md-sys-color-outline-variant,#555);border-radius:999px;width:28px;height:28px;padding:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.based-on .bo-chip .material-symbols-rounded{font-size:16px}
 .based-on .bo-chip:hover{background:color-mix(in srgb,var(--md-sys-color-on-surface,#fff) 8%,transparent)}
 .bo-back{position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px}
 .bo-card{background:var(--md-sys-color-surface-container-high,var(--md-sys-color-surface,#2b2b2b));color:var(--md-sys-color-on-surface,#eee);border-radius:20px;padding:20px 22px;max-width:420px;width:100%;max-height:80vh;overflow:auto;box-shadow:0 8px 40px rgba(0,0,0,.4)}
@@ -47,6 +48,9 @@ function style() {
 `;
   document.head.appendChild(st);
 }
+
+const ICONS = { 'Web': 'public', 'Web page': 'article', 'Memory': 'psychology', 'Earlier chats': 'forum', 'Link': 'link', 'Your screen': 'visibility' };
+const iconFor = label => ICONS[label] || 'description';   // anything else is a page or file that was attached
 
 function detail(ref, h) {
   const notes = ref.n || [];
@@ -95,7 +99,8 @@ export function basedOnEl(refs, handlers = {}) {
   row.innerHTML = '<span>Based on</span>';
   refs.forEach(r => {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'bo-chip'; b.textContent = r.l; b.title = 'what this was based on';
+    b.type = 'button'; b.className = 'bo-chip'; b.title = r.l; b.setAttribute('aria-label', r.l + ': what this answer was based on');
+    b.innerHTML = '<span class="material-symbols-rounded">' + iconFor(r.l) + '</span>';
     b.addEventListener('click', () => openDetail(r, handlers));
     row.appendChild(b);
   });

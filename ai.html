@@ -97,12 +97,13 @@
     font-size: 0.8em; background: none; -webkit-text-fill-color: var(--md-sys-color-primary); color: var(--md-sys-color-primary);
   }
   .header h1 { position: relative; }
-  .header h1 .model-title { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 2px; margin-left: 2px; cursor: pointer; border-radius: 10px; padding: 2px 6px 2px 8px; color: var(--md-sys-color-on-surface-variant); -webkit-text-fill-color: currentColor; font-size: .78em; opacity: .9; transition: background .15s; }
-  .header h1 .model-title:hover, .header h1 .model-title[aria-expanded="true"] { background: var(--md-sys-color-surface-variant); }
-  .header h1 .model-title:focus-visible { outline: 2px solid var(--md-sys-color-primary); }
-  .header h1 .model-title .material-symbols-rounded { -webkit-text-fill-color: currentColor; color: inherit; font-size: 1.15em; transition: transform .18s; }
-  .header h1 .model-title[aria-expanded="true"] .material-symbols-rounded { transform: rotate(180deg); }
-  .model-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 120; min-width: 250px; max-width: min(92vw, 340px); padding: 6px; border-radius: 16px; background: var(--md-sys-color-surface-container, var(--md-sys-color-surface-variant)); color: var(--md-sys-color-on-surface); box-shadow: 0 8px 28px rgba(0,0,0,.35); font-family: inherit; -webkit-text-fill-color: currentColor; font-size: 1rem; font-weight: 400; letter-spacing: 0; }
+  .model-pick { position: relative; }
+  .model-pick .model-title { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 2px; cursor: pointer; border-radius: 999px; padding: 4px 6px 4px 12px; border: 1px solid var(--md-sys-color-outline-variant, rgba(255,255,255,.2)); color: var(--md-sys-color-on-surface-variant); font-size: 12px; font-weight: 500; transition: background .15s; }
+  .model-pick .model-title:hover, .model-pick .model-title[aria-expanded="true"] { background: var(--md-sys-color-surface-variant); }
+  .model-pick .model-title:focus-visible { outline: 2px solid var(--md-sys-color-primary); }
+  .model-pick .model-title .material-symbols-rounded { font-size: 18px; color: inherit; transition: transform .18s; }
+  .model-pick .model-title[aria-expanded="true"] .material-symbols-rounded { transform: rotate(180deg); }
+  .model-menu { position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 120; min-width: 250px; max-width: min(92vw, 340px); padding: 6px; border-radius: 16px; background: var(--md-sys-color-surface-container, var(--md-sys-color-surface-variant)); color: var(--md-sys-color-on-surface); box-shadow: 0 8px 28px rgba(0,0,0,.35); font-family: inherit; -webkit-text-fill-color: currentColor; font-size: 1rem; font-weight: 400; letter-spacing: 0; }
   .model-menu[hidden] { display: none; }
   .model-menu button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 12px; cursor: pointer; }
   .model-menu button:hover, .model-menu button:focus-visible { background: var(--md-sys-state-hover, rgba(255,255,255,.08)); }
@@ -148,7 +149,12 @@
   .msg.user .msg-bubble { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); border-bottom-right-radius: 4px; }
   .msg.assistant .msg-bubble { border-bottom-left-radius: 4px; }
   .msg-bubble.error { color: var(--md-sys-color-error); }
-  .msg-actions { display: flex; margin-top: 4px; }
+  .msg-actions { display: flex; margin-top: 4px; position: relative; }
+  .msg-more { position: absolute; left: 0; top: calc(100% + 2px); z-index: 60; min-width: 190px; padding: 6px; border-radius: 14px; background: var(--md-sys-color-surface-container, var(--md-sys-color-surface-variant)); color: var(--md-sys-color-on-surface); box-shadow: 0 8px 28px rgba(0,0,0,.35); }
+  .msg-more[hidden] { display: none; }
+  .msg-more button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border-radius: 10px; cursor: pointer; font-size: 14px; }
+  .msg-more button:hover, .msg-more button:focus-visible { background: var(--md-sys-state-hover, rgba(255,255,255,.08)); }
+  .msg-more .material-symbols-rounded { font-size: 18px; color: var(--md-sys-color-on-surface-variant); }
   /* one integration (optional — settings.html › epic AI) */
   .chat-inputbar { position: relative; }
   #oneDocBtn { border: none; background: transparent; cursor: pointer; }
@@ -420,6 +426,9 @@
   }
   .chats-panel.open { transform: translateX(0); }
   .chats-panel-header { display: flex; align-items: center; justify-content: space-between; }
+  .brand { margin: 0; display: flex; align-items: center; gap: 10px; font-family: var(--oe-font-override, 'Google Sans', 'Product Sans', sans-serif); font-size: 1.4rem; font-weight: 500; letter-spacing: 0; color: var(--md-sys-color-on-surface); }
+  .brand .epic-mark { width: 26px; height: 26px; }
+  .brand .epic-face { width: 30px; height: 37px; flex: none; }
   .chats-panel-header h3 { font-family: var(--oe-font-override, 'Google Sans', 'Product Sans', sans-serif); font-size: 18px; font-weight: 500; }
   .new-chat-btn {
     display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary);
@@ -467,7 +476,7 @@
       transform: none; box-shadow: none; border-right: 1px solid var(--md-sys-color-outline-variant);
     }
     .chats-overlay { display: none; }
-    .chats-panel-header, #chatsCloseBtn { display: none; }
+    #chatsCloseBtn { display: none; }
     #chatsBtn { display: none; }
   }
 
@@ -597,7 +606,7 @@
 <div class="ai-shell">
   <div class="chats-panel" id="chatsPanel">
     <div class="chats-panel-header">
-      <h3>chats</h3>
+      <h1 class="brand">epic AI</h1>
       <button id="chatsCloseBtn" class="header-icon-btn" title="close" style="width:36px;height:36px;"><span class="material-symbols-rounded">close</span></button>
     </div>
     <button id="newChatBtn" class="new-chat-btn"><span class="material-symbols-rounded">edit_square</span> New chat</button>
@@ -608,7 +617,6 @@
     <div class="chats-list" id="chatsList"></div>
     <div class="drawer-foot">
       <button type="button" id="inboxBtn" class="drawer-row"><span class="material-symbols-rounded">inbox</span>Inbox<span id="inboxBadge" style="display:none;margin-left:auto;background:var(--md-sys-color-primary,#a8c7fa);color:var(--md-sys-color-on-primary,#062e6f);border-radius:10px;padding:0 8px;font-size:.8em;font-weight:600"></span></button>
-      <button type="button" id="memoryBtn" class="drawer-row"><span class="material-symbols-rounded">psychology</span>Your memory file</button>
       <a class="drawer-row" href="/usage"><span class="material-symbols-rounded">bar_chart</span>Usage</a>
       <a class="drawer-row" href="/redeem"><span class="material-symbols-rounded">redeem</span>Codes</a>
       <a class="drawer-row" href="/settings"><span class="material-symbols-rounded">settings</span>Settings</a>
@@ -620,7 +628,7 @@
     <header class="header">
       <div class="header-row">
         <button id="chatsBtn" class="header-icon-btn" title="chats"><span class="material-symbols-rounded">menu</span></button>
-        <h1>epic AI<button type="button" id="modelTitle" class="model-title" title="choose the model" aria-haspopup="menu" aria-expanded="false"><span id="modelName">Gemma</span><span class="material-symbols-rounded">expand_more</span></button><div class="model-menu" id="modelMenu" role="menu" hidden></div></h1>
+        <div style="flex:1"></div>
         <button id="newChatHeaderBtn" class="header-icon-btn" title="new chat"><span class="material-symbols-rounded">edit</span></button>
         <a id="acctBtn" class="header-avatar" href="/settings" title="account"><span class="material-symbols-rounded">person</span></a>
       </div>
@@ -639,7 +647,7 @@
           </div>
         </div>
 
-        <div class="model-bar" id="modelBar"></div>
+        <div class="model-bar" id="modelBar"><div class="model-pick"><button type="button" id="modelTitle" class="model-title" title="choose the model" aria-haspopup="menu" aria-expanded="false"><span id="modelName">Gemma</span><span class="material-symbols-rounded">expand_more</span></button><div class="model-menu" id="modelMenu" role="menu" hidden></div></div></div>
 
         <div class="doc-chip" id="docChip" style="display:none;">
           <span class="material-symbols-rounded">description</span>
@@ -657,9 +665,6 @@
           <button id="sendBtn" class="send-btn" title="send"><span class="material-symbols-rounded">arrow_upward</span></button>
         </div>
       </div>
-      <p class="chat-footnote">
-        <button id="clearBtn" class="link-btn">clear chat</button>
-      </p>
     </div>
   </div>
 </div>
@@ -694,7 +699,7 @@ import { runResearch } from './shared/ai-research.js?v=1';
 import { mountInbox } from './shared/ai-inbox.js?v=1';
 import { applySection, profilePrompt, PROFILE_MAX, GET_TO_KNOW, factKey, factTimeline, factAge } from './shared/ai-memory.js?v=2';
 import { recallPrompt, recallFound } from './shared/ai-recall.js?v=2';
-import { makeRefs, refFromStatus, basedOnEl } from './shared/ai-based-on.js?v=1';
+import { makeRefs, refFromStatus, basedOnEl } from './shared/ai-based-on.js?v=2';
 import { oeAlert, oeConfirm, oePrompt } from './shared/dialog.js?v=4';
 import { observeList } from './shared/motion.js?v=3';
 import { beginUpload, updateUpload, finishUpload } from './shared/upload-queue.js?v=3';
@@ -711,6 +716,7 @@ import { chatFetch, providerLabel } from './shared/ai-provider.js?v=4';
 import { askAI, aiFeaturesEnabled, onAiFeaturesChange, listOneDocs, readOneDocText, sanitizeForOne, createWordDoc, oneDocUrl } from './shared/ai-features.js?v=7';
 import { doc, getDoc, onSnapshot, setDoc, deleteDoc, deleteField, serverTimestamp, arrayUnion, arrayRemove, collection, query, where, getDocs } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 showStorageNotice();
+{ const n = document.getElementById('oeStorageNotice'); if (n) { n.style.bottom = 'auto'; n.style.top = 'calc(64px + env(safe-area-inset-top, 0px))'; } }
 injectCodeBlockStyles();
 
 const AI_ENDPOINT = 'https://oeper-ai.oeper.workers.dev';
@@ -874,17 +880,13 @@ function renderAssistantContent(bubble, reasoningBuf, contentBuf, done) {
 const modelDropdown = createDropdown([{ value: '', label: 'a small local model (default)' }], { value: localStorage.getItem('oe-ai-model') || '', onChange: v => { try { localStorage.setItem('oe-ai-model', v || ''); } catch {} } });
 document.getElementById('modelBar').appendChild(modelDropdown.el);
 modelDropdown.el.style.display = 'none'; // the header title ("epic AI Gemma") is the model picker now
-// how epic AI talks: straight (default), gentle, roast, brief — the worker swaps its voice rules (body.mode)
-const MODE_LABELS = [{ value: '', label: 'mode: straight talk' }, { value: 'gentle', label: 'mode: gentle' }, { value: 'roast', label: 'mode: roast me' }, { value: 'brief', label: 'mode: brief' }, { value: 'study', label: 'mode: study (tutor)' }];
-const modeDropdown = createDropdown(MODE_LABELS, { value: localStorage.getItem('oe-ai-mode') || '', onChange: v => { try { localStorage.setItem('oe-ai-mode', v || ''); } catch {} } });
-document.getElementById('modelBar').appendChild(modeDropdown.el);
+// how epic AI talks (straight, gentle, roast, brief, study) is chosen in settings (localStorage `oe-ai-mode`) and read when a message is sent
 // With the person's own provider switched on (settings > epic AI) the model picker is replaced by its name.
 function paintProviderBar() {
   const bar = document.getElementById('modelBar'), lbl = providerLabel();
   let t = document.getElementById('customModelLabel');
   modelDropdown.el.style.display = 'none';
   const mt = document.getElementById('modelTitle'); if (mt) mt.style.display = lbl ? 'none' : '';
-  modeDropdown.el.style.display = lbl ? 'none' : '';
   if (!lbl) { if (t) t.remove(); return; }
   if (!t) { t = document.createElement('a'); t.id = 'customModelLabel'; t.href = '/settings'; t.title = 'change in settings'; t.style.cssText = 'color:var(--md-sys-color-on-surface-variant,#c4c7c5);font-size:13px;text-decoration:none;'; bar.appendChild(t); }
   t.textContent = 'your model: ' + lbl;
@@ -949,7 +951,8 @@ function openModelMenu() {
 }
 document.getElementById('modelTitle')?.addEventListener('click', e => { e.stopPropagation(); document.getElementById('modelMenu').hidden ? openModelMenu() : closeModelMenu(); });
 document.addEventListener('click', e => { if (!e.target.closest?.('#modelMenu')) closeModelMenu(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModelMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModelMenu(); document.querySelectorAll('.msg-more').forEach(x => { x.hidden = true; }); } });
+document.addEventListener('click', e => { if (!e.target.closest?.('.msg-more, [data-more-msg]')) document.querySelectorAll('.msg-more').forEach(x => { x.hidden = true; }); });
 paintModelTitle();
 
 onSnapshot(doc(db, 'config', 'aiModels'), snap => {
@@ -1045,7 +1048,7 @@ localStorage.setItem(CURRENT_CHAT_KEY, currentChatId);
 function getCurrentChat() { return chats.find(c => c.id === currentChatId); }
 
 const messagesEl = document.getElementById('chatMessages');
-{ const h1 = document.querySelector('.header h1'); if (h1) { h1.insertAdjacentHTML('afterbegin', stillFaceMarkup('face-head')); } }
+{ const h1 = document.querySelector('.brand'); if (h1) { h1.insertAdjacentHTML('afterbegin', stillFaceMarkup('face-head')); } }
 const EMPTY_STATE_HTML = '<div class="chat-empty" id="chatEmpty">' + stillFaceMarkup('face-big') + '<div class="hello">Hello</div><div class="hello-sub">How can I help you today?</div><div class="chip-row"><button type="button" class="sugg" data-q="Explain something simply: how do vaccines work?">Explain something simply</button><button type="button" class="sugg" data-q="Help me write a short, friendly email asking my teacher for an extension.">Help me write something</button><button type="button" class="sugg" data-q="Show me a bar chart of the five largest planets by diameter, interactive.">Draw me a chart</button><button type="button" class="sugg" data-q="Give me a plan for a productive day.">Plan my day</button></div></div>';
 const EPIC_MARK_SVG = '<svg class="epic-mark" viewBox="0 0 381 486" aria-hidden="true"><g fill="currentColor"><rect x="2" width="80" height="300" rx="40"/><rect x="297" width="80" height="300" rx="40"/></g><path d="M40 421C140 454.333 240 454.333 340 421" fill="none" stroke="currentColor" stroke-width="80" stroke-linecap="round"/></svg>';
 const inputEl = document.getElementById('chatInput');
@@ -1289,7 +1292,7 @@ function addMessageEl(role, content, imageUrl, index, docLinks, botLinks, images
   const modelTag = mm && mm.label ? `<span class="model-tag" title="${mm.fellBack ? 'the model you picked was busy, so the everyday one answered' : 'the model that wrote this answer'}">${escHtml(mm.fellBack ? 'answered by ' + mm.label : mm.label)}</span>` : '';
   const actionsHtml = index === undefined ? '' : role === 'user'
     ? `<div class="msg-actions"><button type="button" class="msg-action-btn" data-edit-msg="${index}" title="edit"><span class="material-symbols-rounded">edit</span></button></div>`
-    : `<div class="msg-actions">${ratingBtnsHtml(index)}<button type="button" class="msg-action-btn" data-share-msg="${index}" title="share this answer"><span class="material-symbols-rounded">ios_share</span></button><button type="button" class="msg-action-btn" data-copy-msg title="copy"><span class="material-symbols-rounded">content_copy</span></button><button type="button" class="msg-action-btn" data-speak-msg="${index}" title="read aloud"><span class="material-symbols-rounded">volume_up</span></button><button type="button" class="msg-action-btn" data-regen-msg="${index}" title="try again"><span class="material-symbols-rounded">refresh</span></button>${aiFeaturesEnabled() ? `<button type="button" class="msg-action-btn" data-save-one="${index}" title="save to oneWord"><span class="material-symbols-rounded">note_add</span></button>` : ''}${modelTag}</div>`;
+    : `<div class="msg-actions"><button type="button" class="msg-action-btn" data-regen-msg="${index}" title="try again"><span class="material-symbols-rounded">refresh</span></button><button type="button" class="msg-action-btn" data-copy-msg title="copy"><span class="material-symbols-rounded">content_copy</span></button><button type="button" class="msg-action-btn" data-share-msg="${index}" title="share this answer"><span class="material-symbols-rounded">ios_share</span></button><button type="button" class="msg-action-btn" data-more-msg title="more" aria-haspopup="menu"><span class="material-symbols-rounded">more_horiz</span></button>${modelTag}<div class="msg-more" role="menu" hidden><button type="button" role="menuitem" data-speak-msg="${index}"><span class="material-symbols-rounded">volume_up</span>read aloud</button>${aiFeaturesEnabled() ? `<button type="button" role="menuitem" data-save-one="${index}"><span class="material-symbols-rounded">note_add</span>save to oneWord</button>` : ''}<button type="button" role="menuitem" data-feedback-msg="${index}"><span class="material-symbols-rounded">rate_review</span>give feedback</button></div></div>`;
   wrap.innerHTML = `
     ${role === 'user' ? '' : `<div class="msg-avatar">${stillFaceMarkup('face-msg')}</div>`}
     <div class="msg-col">
@@ -1318,6 +1321,9 @@ function addMessageEl(role, content, imageUrl, index, docLinks, botLinks, images
   if (role === 'assistant' && index !== undefined) { const rl = getCurrentChat()?.messages[index]?.refs; const bo = rl && basedOnEl(rl, basedOnHandlers()); if (bo) bubble.after(bo); }
   if (images && images.length) images.forEach(p => fillPicSlot(wrap.querySelector(`[data-pic="${CSS.escape(p.id)}"]`), p));
   if (localPic) PicStore.get(localPic.id).then(rec => { const im = wrap.querySelector('[data-local-pic]'); if (rec && im) { im.src = picSrc(rec); im.style.display = ''; } });
+  wrap.querySelector('[data-more-msg]')?.addEventListener('click', e => { e.stopPropagation(); const m = wrap.querySelector('.msg-more'); const open = m.hidden; document.querySelectorAll('.msg-more').forEach(x => { x.hidden = true; }); m.hidden = !open; });
+  wrap.querySelectorAll('.msg-more button').forEach(b => b.addEventListener('click', () => { wrap.querySelector('.msg-more').hidden = true; }));
+  wrap.querySelector('[data-feedback-msg]')?.addEventListener('click', () => { const m = getCurrentChat()?.messages[index]; window.open('/feedback?kind=other&about=' + encodeURIComponent(String((m && m.content) || '').replace(/\s+/g, ' ').slice(0, 300)), '_blank', 'noopener'); });
   wrap.querySelector('[data-save-one]')?.addEventListener('click', () => saveReplyToOne(index));
   wrap.querySelector('[data-edit-msg]')?.addEventListener('click', () => editMessage(index));
   wrap.querySelector('[data-regen-msg]')?.addEventListener('click', () => regenerateResponse(index));
@@ -1496,6 +1502,7 @@ function openChatMenu(id, anchor) {
     { icon: 'push_pin', label: pinned ? 'Unpin' : 'Pin', fn: () => { shelf.pinned = pinned ? shelf.pinned.filter(x => x !== id) : [...shelf.pinned, id]; saveShelf(); renderChatsList(); } },
     { icon: 'menu_book', label: 'Add to notebook', keepOpen: true, fn: () => openNotebookPicker(chat, anchor) },
     { icon: 'edit', label: 'Rename', fn: () => renameChat(chat) },
+    { icon: 'cleaning_services', label: 'Clear messages', danger: true, fn: () => clearChatMessages(id) },
     { icon: 'delete', label: 'Delete', danger: true, fn: () => deleteChat(id) },
   ]);
 }
@@ -1689,10 +1696,7 @@ document.getElementById('newChatBtn').addEventListener('click', startNewChat);
 const memoryOverlay = document.getElementById('memoryOverlay');
 function openMemoryPanel() { renderMemoryPanel(); memoryOverlay.classList.add('open'); }
 function closeMemoryPanel() { memoryOverlay.classList.remove('open'); }
-document.getElementById('memoryBtn').addEventListener('click', () => {
-  if (!getCurrentUser()) { oeAlert('sign in to see what epic AI remembers about you.'); return; }
-  openMemoryPanel();
-});
+// the memory file panel opens from the "Memory" chip under an answer
 document.getElementById('memoryCloseBtn').addEventListener('click', closeMemoryPanel);
 memoryOverlay.addEventListener('click', e => { if (e.target === memoryOverlay) closeMemoryPanel(); });
 const memoryFileEl = document.getElementById('memoryFile'), memorySaveBtn = document.getElementById('memorySave'), memoryLearnEl = document.getElementById('memoryLearn');
@@ -2552,7 +2556,7 @@ async function sendToModel(chat) {
     const me = getCurrentUser();
     const counted = await workerCountsUsage();
     const authHeaders = counted && me ? { Authorization: 'Bearer ' + await me.getIdToken() } : undefined;
-    const res = await chatFetch(AI_ENDPOINT, { ...(counted ? { app: 'epicai' } : {}), messages: wireMessages, model: modelDropdown.getValue() || undefined, mode: modeDropdown.getValue() || undefined, oneTools: aiFeaturesEnabled() || undefined, botTools: aiFeaturesEnabled() || undefined, imageTools: (counted && me) ? true : undefined, googleTools: (counted && me && googleConnectedCached()) ? true : undefined }, controller.signal, authHeaders);
+    const res = await chatFetch(AI_ENDPOINT, { ...(counted ? { app: 'epicai' } : {}), messages: wireMessages, model: modelDropdown.getValue() || undefined, mode: (() => { try { return localStorage.getItem('oe-ai-mode') || undefined; } catch { return undefined; } })(), oneTools: aiFeaturesEnabled() || undefined, botTools: aiFeaturesEnabled() || undefined, imageTools: (counted && me) ? true : undefined, googleTools: (counted && me && googleConnectedCached()) ? true : undefined }, controller.signal, authHeaders);
     if (!res.ok || !res.body) {
       let msg = `Server error (${res.status})`;
       try { msg = (await res.json()).error || msg; } catch {}
@@ -2700,15 +2704,16 @@ inputEl.addEventListener('keydown', e => {
   }
 });
 
-document.getElementById('clearBtn').addEventListener('click', () => {
-  if (controller) controller.abort();
-  const chat = getCurrentChat();
-  chat.messages = [];
-  chat.title = 'new chat';
+// clearing a chat's messages lives in the chat menu (with a confirmation), not as a loose link under the composer
+async function clearChatMessages(id) {
+  const chat = chats.find(c => c.id === id); if (!chat || !chat.messages.length) return;
+  if (!await oeConfirm('clear every message in "' + (chat.title || 'this chat') + '"? this cannot be undone.', { danger: true, okLabel: 'clear' })) return;
+  if (id === currentChatId && controller) controller.abort();
+  chat.messages = []; chat.title = 'new chat'; chat.updatedAt = Date.now();
   saveChats();
-  renderChatFromHistory();
+  if (id === currentChatId) renderChatFromHistory();
   renderChatsList();
-});
+}
 
 // One-time "get the epic AI app" card for Android visitors. It is shown a single time (remembered in localStorage whether or not it
 // was used); the same download stays available in /tools. The APK comes from the newest GitHub release (oeper/releases, epicai-latest), which publishUpdate refreshes.

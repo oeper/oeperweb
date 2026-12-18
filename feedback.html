@@ -139,6 +139,7 @@ mountFooter();
 const $ = id => document.getElementById(id);
 let kind = new URLSearchParams(location.search).get('kind');
 if (!['bug', 'idea', 'legal', 'other'].includes(kind)) kind = 'bug';
+{ const about = new URLSearchParams(location.search).get('about'); if (about && $('msg')) $('msg').value = 'About this answer: "' + about.slice(0, 300) + '"\n\nMy feedback: '; }
 function paint() { document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.k === kind))); }
 paint();
 $('chips').addEventListener('click', e => { const c = e.target.closest('.chip'); if (c) { kind = c.dataset.k; paint(); } });

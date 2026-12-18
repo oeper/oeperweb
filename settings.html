@@ -243,6 +243,14 @@
     </div>
   </div>
 
+  <div class="settings-section" id="toneSection">
+    <h2>epic AI's tone</h2>
+    <p class="section-desc">how epic AI talks to you. this is saved in this browser.</p>
+    <div class="group">
+      <div class="row-block"><div class="pf" style="margin-top:0"><label for="modeSelect">tone</label><select id="modeSelect"></select><div class="hint" id="modeHint"></div></div></div>
+    </div>
+  </div>
+
   <div class="settings-section" id="voiceSection">
     <h2>epic AI voice</h2>
     <p class="section-desc">the voice epic AI uses when you press the speaker under an answer. these are the voices your browser and device have, so the list is different on every device. it only affects this browser.</p>
@@ -720,6 +728,11 @@ function updateSubtitle(id) {
 mountThemePicker(document.getElementById('themePicker'), id => updateSubtitle(id));
 updateSubtitle(localStorage.getItem(window.OE_THEME_KEY) || 'material-dark');
 
+{ const MODES = [['', 'straight talk', 'direct and frank. this is the default.'], ['gentle', 'gentle', 'softer and more encouraging.'], ['roast', 'roast me', 'playful teasing.'], ['brief', 'brief', 'short answers with no extras.'], ['study', 'study (tutor)', 'teaches step by step and quizzes you.']];
+  const sel = document.getElementById('modeSelect'), hint = document.getElementById('modeHint');
+  if (sel) { sel.innerHTML = MODES.map(m => '<option value="' + m[0] + '">' + m[1] + '</option>').join(''); let cur = ''; try { cur = localStorage.getItem('oe-ai-mode') || ''; } catch {} sel.value = MODES.some(m => m[0] === cur) ? cur : '';
+    const paintHint = () => { const m = MODES.find(x => x[0] === sel.value); hint.textContent = m ? m[2] : ''; }; paintHint();
+    sel.addEventListener('change', () => { try { localStorage.setItem('oe-ai-mode', sel.value); } catch {} paintHint(); }); } }
 import('/shared/ai-voice.js?v=1').then(m => m.mountVoicePicker(document.getElementById('voiceHost'))).catch(() => {});
 </script>
 </body>
