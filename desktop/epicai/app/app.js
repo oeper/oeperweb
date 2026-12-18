@@ -31,11 +31,35 @@ const $ = id => document.getElementById(id);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const MARK = '<svg viewBox="0 0 381 486" aria-hidden="true"><g fill="currentColor"><rect x="2" width="80" height="300" rx="40"/><rect x="297" width="80" height="300" rx="40"/></g><path d="M40 421C140 454.333 240 454.333 340 421" fill="none" stroke="currentColor" stroke-width="80" stroke-linecap="round"/></svg>';
 // The only face that changes: the one beside the newest answer (every other answer shows the still face).
+// There is ONE face, and it sits in the spot beside the newest answer; a new answer makes it glide there from the old spot.
+let faceEl = null;
 function liveFace(wrap) {
-  const av = wrap && wrap.querySelector('.mark'); if (!av || av.querySelector('[data-live]')) return;
-  document.querySelectorAll('#messages .mark .epic-face[data-live]').forEach(f => { f.outerHTML = stillFaceMarkup('face-msg'); });
-  av.innerHTML = faceMarkup('face-msg');
-  const f = av.querySelector('.epic-face'); f.dataset.live = '1'; mountFace(f);
+  const av = wrap && wrap.querySelector('.mark'); if (!av) return;
+  if (faceEl && av.contains(faceEl)) return;
+  const from = faceEl && faceEl.isConnected ? faceEl.getBoundingClientRect() : null;
+  if (!faceEl) { av.innerHTML = faceMarkup('face-msg'); faceEl = av.querySelector('.epic-face'); faceEl.dataset.live = '1'; }
+  else av.appendChild(faceEl);
+  mountFace(faceEl);
+  if (from && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const to = faceEl.getBoundingClientRect(), dx = from.left - to.left, dy = from.top - to.top;
+    if (Math.abs(dx) + Math.abs(dy) > 1) {
+      faceEl.style.transition = 'none'; faceEl.style.transform = `translate(${dx}px, ${dy}px)`;
+      faceEl.getBoundingClientRect();
+      faceEl.style.transition = 'transform .5s cubic-bezier(.2,.8,.2,1)'; faceEl.style.transform = '';
+    }
+  }
+}
+// Reply to a message: a bar over the composer, the sent message carries a quote (replyTo) and the model is told what it answers.
+let replyTo = null;
+function replyQuote(rt) { const q = el('div', 'reply-quote', '<b></b><span></span>'); q.querySelector('b').textContent = rt.role === 'assistant' ? 'epic AI' : 'You'; q.querySelector('span').textContent = rt.text; return q; }
+function setReply(rt) {
+  replyTo = rt; const bar = $('replyBar'); if (!bar) return; bar.hidden = !rt;
+  if (rt) { $('replyBarWho').textContent = 'Replying to ' + (rt.role === 'assistant' ? 'epic AI' : 'yourself'); $('replyBarText').textContent = rt.text; }
+}
+function startReply(i) {
+  const m = cur() && cur().messages[i]; if (!m || typeof m.content !== 'string') return;
+  const text = splitDoc(m.content).text.replace(/\s+/g, ' ').trim().slice(0, 200); if (!text) return;
+  setReply({ role: m.role, text }); $('input').focus();
 }
 const endFace = b => { if (b && b.classList.contains('error')) flashEmotion('dead', 4200); else setEmotion('neutral'); };
 const KEYS = { chats: 'oe-ai-chats', cur: 'oe-ai-current-chat', settings: 'epic-desktop-settings' };
@@ -167,12 +191,13 @@ function userEl(m, i) {
   if (shot) { const img = el('img', 'shot'); img.src = shot; img.addEventListener('click', () => viewImage(shot)); wrap.appendChild(img); }
   else if (m.screen) wrap.appendChild(el('div', 'shot-tag', '<span class="ms">screenshot_monitor</span>Screen shown (not saved)'));
   const { text, title } = splitDoc(m.content);
+  if (m.replyTo) wrap.appendChild(replyQuote(m.replyTo));
   if (text || title) {
     const b = el('div', 'bubble'); b.textContent = text || '';
     if (title) b.appendChild(el('div', 'doc-chip', `<span class="material-symbols-rounded">description</span>${escHtml(title)}`));
     wrap.appendChild(b);
   }
-  wrap.appendChild(actions(['content_copy', 'Copy', () => copyToClipboard(text || '').then(() => toast('Copied'))], ['edit', 'Edit', () => editMessage(i)]));
+  wrap.appendChild(actions(['content_copy', 'Copy', () => copyToClipboard(text || '').then(() => toast('Copied'))], ['reply', 'Reply', () => startReply(i)], ['edit', 'Edit', () => editMessage(i)]));
   return wrap;
 }
 // ── pictures epic AI drew: the picture lives in this app's IndexedDB; the chat only keeps a small note about it ──
@@ -202,7 +227,7 @@ async function fillPic(slot, p) {
   else slot.innerHTML = '<div class="pic-missing">This picture is saved on the device where it was made.' + (p.prompt ? ' It was drawn from: “' + escHtml(String(p.prompt).slice(0, 160)) + '”' : '') + '</div>';
 }
 function assistantEl(m, i, last) {
-  const wrap = el('div', 'msg assistant', `<div class="mark">${stillFaceMarkup('face-msg')}</div><div class="col"><div class="bubble"></div></div>`);
+  const wrap = el('div', 'msg assistant', `<div class="mark"></div><div class="col"><div class="bubble"></div></div>`);
   const bubble = wrap.querySelector('.bubble');
   if (m.steps && m.steps.length && !m.error) {
     // a reply that used tools: its text and its tool steps in the order they happened
@@ -216,6 +241,7 @@ function assistantEl(m, i, last) {
   for (const p of (m.images || [])) { const slot = el('div'); wrap.querySelector('.col').appendChild(slot); fillPic(slot, p); }
   const btns = [['content_copy', 'Copy', () => copyToClipboard(m.content || '').then(() => toast('Copied'))]];
   if (!m.error && m.content) {
+    btns.push(['reply', 'Reply', () => startReply(i)]);
     btns.push(['volume_up', 'Read aloud', () => readAloud(m.content)]);
     btns.push(['ios_share', 'Share this answer', () => { const c = cur(); sh.openShare(c, i > 0 && c.messages[i - 1].role === 'user' ? i - 1 : i, i + 1); }]);
     btns.push(['thumb_up', 'Good answer', () => rate(m, 1)]);
@@ -329,7 +355,7 @@ async function send(opts = {}) {
     const c = ensureChat(), fresh = !c.messages.length;
     c.messages.push({ role: 'user', content: text }); renderChat();
     c.messages.pop();   // shown, never saved
-    $('messages').appendChild(el('div', 'msg assistant', `<div class="mark">${stillFaceMarkup('face-msg')}</div><div class="col"><div class="bubble thinking"></div></div>`));
+    $('messages').appendChild(el('div', 'msg assistant', `<div class="mark"></div><div class="col"><div class="bubble thinking"></div></div>`));
     try { await new Promise(r => setTimeout(r, 10000)); } finally { setSending(false); }
     if (fresh) deleteChat(c.id);
     if (fresh) newChat(); else renderChat();
@@ -342,6 +368,7 @@ async function send(opts = {}) {
   input.value = ''; autoGrow();
   const c = ensureChat();
   const msg = { role: 'user', content: text };
+  if (replyTo) { msg.replyTo = replyTo; setReply(null); }
   setSending(true);
   try {
     if (image) {
@@ -359,7 +386,7 @@ async function send(opts = {}) {
 // Deep research (oeper+ / owners): the steps run in ai-research.js (a copy of shared/ai-research.js); this shows progress and saves the report as a normal reply.
 async function sendResearch(c, topic) {
   controller = new AbortController(); setSending(true); setEmotion('working'); following = true;
-  const wrap = el('div', 'msg assistant', `<div class="mark">${stillFaceMarkup('face-msg')}</div><div class="col"><div class="status"></div><div class="bubble thinking"></div></div>`);
+  const wrap = el('div', 'msg assistant', `<div class="mark"></div><div class="col"><div class="status"></div><div class="bubble thinking"></div></div>`);
   const bubble = wrap.querySelector('.bubble'), statusEl = wrap.querySelector('.status');
   $('messages').appendChild(wrap); liveFace(wrap); follow();
   const show = md => { bubble.classList.remove('thinking'); renderAnswer(bubble, '', md, false); follow(); };
@@ -396,7 +423,7 @@ async function sendToModel(c, { retried = false } = {}) {
   const lastUser = [...c.messages].reverse().find(m => m.role === 'user');
   const canLook = settings.screen !== 'off' && !retried && lastUser && !shots.has(lastUser) && !lastUser.imageUrl;
   const box = $('messages');
-  const wrap = el('div', 'msg assistant', `<div class="mark">${stillFaceMarkup('face-msg')}</div><div class="col"><div class="status"></div><div class="bubble thinking"></div></div>`);
+  const wrap = el('div', 'msg assistant', `<div class="mark"></div><div class="col"><div class="status"></div><div class="bubble thinking"></div></div>`);
   const col = wrap.querySelector('.col'), statusEl = wrap.querySelector('.status');
   let bubble = wrap.querySelector('.bubble');
   box.appendChild(wrap); liveFace(wrap); follow();
@@ -622,6 +649,7 @@ async function toggleMic() {
   mr.start();
 }
 $('micBtn').addEventListener('click', toggleMic);
+$('replyBarClose').addEventListener('click', () => setReply(null));
 
 // ── composer ──
 $('sendBtn').addEventListener('click', () => controller ? controller.abort() : send());
@@ -635,6 +663,7 @@ $('acct').addEventListener('click', openAccount);
 
 function newChat(projectId) {
   if (controller) controller.abort();
+  setReply(null);
   closePage();
   const c = chats[0];
   if (c && !c.messages.length) curId = c.id; else { const n = makeChat(); chats.unshift(n); curId = n.id; }
@@ -644,6 +673,7 @@ function newChat(projectId) {
 }
 function openChatById(id) {
   if (!chats.some(c => c.id === id)) return;
+  if (id !== curId) setReply(null);
   if (controller && id !== curId) controller.abort();
   closePage(); curId = id; save(); renderChat(); renderList();
 }

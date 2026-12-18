@@ -49,7 +49,8 @@ export async function compactChat(chat, onSaved) {
  * extra: more instructions for the system message (session notes, the screen hint).
  */
 export async function toWireMessages(msgs, { summary, selfContext, memoryFacts, memoryProfile, memoryLearn, extra, shots, chats, curId, refs }) {
-  const wire = await Promise.all(msgs.slice(-MAX_WIRE_HISTORY).map(async m => {
+  const wire = await Promise.all(msgs.slice(-MAX_WIRE_HISTORY).map(async m0 => {
+    const m = m0.replyTo ? { ...m0, content: '[This message is a reply to ' + (m0.replyTo.role === 'assistant' ? 'your earlier message' : 'their own earlier message') + ': "' + m0.replyTo.text + '"]\n' + (m0.content || '') } : m0;
     const shot = shots && shots.get(m);
     let url = shot || null;
     if (!url && m.imageUrl) { try { url = await urlToDataUrl(m.imageUrl); } catch { url = m.imageUrl; } }

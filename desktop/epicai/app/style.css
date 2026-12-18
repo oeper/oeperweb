@@ -99,9 +99,18 @@ body.mac.side-closed #top { padding-left: 82px; }
 .msg.user .shot-tag .ms { font-size: 16px; }
 .doc-chip { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 10px 4px 8px; border-radius: 999px; background: rgba(127,127,127,0.22); font-size: 12px; }
 .msg.assistant { display: flex; gap: 14px; align-items: flex-start; }
-.msg.assistant .mark { width: 28px; height: 28px; border-radius: 50%; background: var(--surface-2); color: var(--primary); display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px; }
+.msg.assistant .mark { width: 28px; height: 28px; border-radius: 50%; color: var(--primary); display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px; }
 .msg.assistant .mark svg { width: 15px; height: 15px; }
-.msg.assistant .mark .epic-face { width: 15px; height: 19px; overflow: visible; }
+.msg.assistant .mark .epic-face { width: 20px; height: 25px; overflow: visible; position: relative; z-index: 3; }
+.reply-bar { display: flex; align-items: center; gap: 8px; margin: 0 6px 8px; padding: 6px 6px 6px 12px; border-left: 3px solid var(--primary); border-radius: 8px; background: var(--surface-2); font-size: 13px; color: var(--muted); }
+.reply-bar[hidden] { display: none; }
+.reply-bar .ms { font-size: 18px; }
+.reply-bar-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.reply-bar-text b { font-weight: 600; color: var(--text); font-size: 12px; }
+.reply-bar-text span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reply-quote { display: block; max-width: 100%; margin: 0 0 4px; padding: 5px 10px; border-left: 3px solid var(--primary); border-radius: 8px; background: var(--surface-2); font-size: 12.5px; color: var(--muted); text-align: left; }
+.reply-quote b { display: block; font-weight: 600; font-size: 11.5px; color: var(--text); }
+.reply-quote span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .msg.assistant .col { flex: 1; min-width: 0; }
 .msg.assistant .bubble { line-height: 1.62; word-wrap: break-word; }
 .pic { margin-top: 10px; display: inline-block; max-width: min(100%, 520px); }
