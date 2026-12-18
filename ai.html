@@ -157,6 +157,18 @@
   .msg-more .material-symbols-rounded { font-size: 18px; color: var(--md-sys-color-on-surface-variant); }
   /* one integration (optional — settings.html › epic AI) */
   .chat-inputbar { position: relative; }
+  .reply-bar { display: flex; align-items: center; gap: 8px; margin: 0 6px 6px; padding: 6px 8px 6px 12px; border-left: 3px solid var(--md-sys-color-primary); border-radius: 8px; background: var(--md-sys-color-surface-container, rgba(127,127,127,.12)); font-size: 13px; color: var(--md-sys-color-on-surface-variant); }
+  .reply-bar[hidden] { display: none; }
+  .reply-close { width: 28px; height: 28px; border: none; border-radius: 50%; background: none; color: inherit; cursor: pointer; display: flex; align-items: center; justify-content: center; flex: none; }
+  .reply-close:hover { background: var(--md-sys-state-hover, rgba(127,127,127,.2)); }
+  .reply-close .material-symbols-rounded { font-size: 18px; }
+  .reply-bar > .material-symbols-rounded { font-size: 18px; }
+  .reply-bar-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .reply-bar-text b { font-weight: 600; color: var(--md-sys-color-on-surface); font-size: 12px; }
+  .reply-bar-text span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .reply-quote { display: block; max-width: 100%; margin: 0 0 4px; padding: 5px 10px; border-left: 3px solid var(--md-sys-color-primary); border-radius: 8px; background: var(--md-sys-color-surface-container, rgba(127,127,127,.12)); font-size: 12.5px; color: var(--md-sys-color-on-surface-variant); text-align: left; }
+  .reply-quote b { display: block; font-weight: 600; font-size: 11.5px; color: var(--md-sys-color-on-surface); }
+  .reply-quote span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   #oneDocBtn { border: none; background: transparent; cursor: pointer; }
   .doc-chip { display: flex; align-items: center; gap: 8px; align-self: flex-start; margin: 0 0 8px; padding: 6px 6px 6px 12px; border-radius: 100px; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-size: 13px; max-width: 100%; }
   .doc-chip .material-symbols-rounded { font-size: 18px; }
@@ -548,7 +560,8 @@
   .msg.assistant .msg-avatar { background: none; width: 24px; height: 24px; margin-top: 5px; color: var(--md-sys-color-on-surface); }
   .msg.assistant .msg-avatar .epic-mark { width: 22px; height: 22px; }
   .msg.assistant .msg-avatar { height: auto; }
-  .msg.assistant .msg-avatar .epic-face { width: 22px; height: 27.5px; }
+  .msg.assistant .msg-avatar { min-height: 28px; }
+  .msg.assistant .msg-avatar .epic-face { width: 22px; height: 27.5px; position: relative; z-index: 3; }
   .msg.assistant .msg-col { flex: 1; max-width: calc(100% - 36px); }
   .msg.assistant .msg-bubble { background: none; padding: 2px 0; border-radius: 0; font-size: 16px; line-height: 1.65; }
   .msg.user .msg-bubble { background: var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface); border: 1px solid var(--md-sys-color-outline);
@@ -659,6 +672,7 @@
           <span class="doc-chip-name" id="docChipName"></span>
           <button type="button" id="docChipRemove" class="attach-remove-btn" title="remove"><span class="material-symbols-rounded">close</span></button>
         </div>
+        <div class="reply-bar" id="replyBar" hidden><span class="material-symbols-rounded">reply</span><div class="reply-bar-text"><b id="replyBarWho"></b><span id="replyBarText"></span></div><button type="button" id="replyBarClose" class="reply-close" title="cancel reply" aria-label="cancel reply"><span class="material-symbols-rounded">close</span></button></div>
         <div class="chat-inputbar">
           <div class="one-doc-menu" id="oneDocMenu"></div>
           <button type="button" class="attach-btn" id="oneDocBtn" title="attach a one document" style="display:none;"><span class="material-symbols-rounded">note_stack</span></button>
@@ -1291,12 +1305,24 @@ function rateMessage(index, v, wrap) {
   if (m.rating === 1 && getCurrentUser()) workerCall('POST', '/api/feedback', { kind: 'rating', message: '👍 Helpful answer', app: 'site' }).catch(() => {});
 }
 // The only face that changes: the one beside the newest answer (every other answer, the header and the empty chat show the still face).
+// There is ONE face in the chat, and it sits in the spot beside the newest answer: when a new answer starts it glides there
+// from the old spot (older answers keep an empty spot of the same size, so the text stays lined up).
+let faceEl = null;
 function liveFace(wrap) {
   const av = wrap && wrap.querySelector('.msg-avatar'); if (!av) return;
-  messagesEl.querySelectorAll('.msg-avatar .epic-face[data-live]').forEach(f => { if (f.closest('.msg') !== wrap) f.outerHTML = stillFaceMarkup('face-msg'); });
-  if (av.querySelector('[data-live]')) return;
-  av.innerHTML = faceMarkup('face-msg');
-  const f = av.querySelector('.epic-face'); f.dataset.live = '1'; mountFace(f);
+  if (faceEl && av.contains(faceEl)) return;
+  const from = faceEl && faceEl.isConnected ? faceEl.getBoundingClientRect() : null;
+  if (!faceEl) { av.innerHTML = faceMarkup('face-msg'); faceEl = av.querySelector('.epic-face'); faceEl.dataset.live = '1'; }
+  else av.appendChild(faceEl);
+  mountFace(faceEl);
+  if (from && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const to = faceEl.getBoundingClientRect(), dx = from.left - to.left, dy = from.top - to.top;
+    if (Math.abs(dx) + Math.abs(dy) > 1) {
+      faceEl.style.transition = 'none'; faceEl.style.transform = `translate(${dx}px, ${dy}px)`;
+      faceEl.getBoundingClientRect();
+      faceEl.style.transition = 'transform .5s cubic-bezier(.2,.8,.2,1)'; faceEl.style.transform = '';
+    }
+  }
 }
 function addMessageEl(role, content, imageUrl, index, docLinks, botLinks, images, localPic) {
   document.getElementById('chatEmpty')?.remove();
@@ -1305,10 +1331,10 @@ function addMessageEl(role, content, imageUrl, index, docLinks, botLinks, images
   const mm = role === 'assistant' && index !== undefined ? (getCurrentChat()?.messages[index]?.model) : null;
   const modelTag = mm && mm.label ? `<span class="model-tag" title="${mm.fellBack ? 'the model you picked was busy, so the everyday one answered' : 'the model that wrote this answer'}">${escHtml(mm.fellBack ? 'answered by ' + mm.label : mm.label)}</span>` : '';
   const actionsHtml = index === undefined ? '' : role === 'user'
-    ? `<div class="msg-actions"><button type="button" class="msg-action-btn" data-edit-msg="${index}" title="edit"><span class="material-symbols-rounded">edit</span></button></div>`
-    : `<div class="msg-actions"><button type="button" class="msg-action-btn" data-regen-msg="${index}" title="try again"><span class="material-symbols-rounded">refresh</span></button><button type="button" class="msg-action-btn" data-copy-msg title="copy"><span class="material-symbols-rounded">content_copy</span></button><button type="button" class="msg-action-btn" data-share-msg="${index}" title="share this answer"><span class="material-symbols-rounded">ios_share</span></button><button type="button" class="msg-action-btn" data-more-msg title="more" aria-haspopup="menu"><span class="material-symbols-rounded">more_horiz</span></button>${modelTag}<div class="msg-more" role="menu" hidden><button type="button" role="menuitem" data-speak-msg="${index}"><span class="material-symbols-rounded">volume_up</span>read aloud</button>${aiFeaturesEnabled() ? `<button type="button" role="menuitem" data-save-one="${index}"><span class="material-symbols-rounded">note_add</span>save to oneWord</button>` : ''}<button type="button" role="menuitem" data-feedback-msg="${index}"><span class="material-symbols-rounded">rate_review</span>give feedback</button></div></div>`;
+    ? `<div class="msg-actions"><button type="button" class="msg-action-btn" data-reply-msg="${index}" title="reply"><span class="material-symbols-rounded">reply</span></button><button type="button" class="msg-action-btn" data-edit-msg="${index}" title="edit"><span class="material-symbols-rounded">edit</span></button></div>`
+    : `<div class="msg-actions"><button type="button" class="msg-action-btn" data-regen-msg="${index}" title="try again"><span class="material-symbols-rounded">refresh</span></button><button type="button" class="msg-action-btn" data-copy-msg title="copy"><span class="material-symbols-rounded">content_copy</span></button><button type="button" class="msg-action-btn" data-share-msg="${index}" title="share this answer"><span class="material-symbols-rounded">ios_share</span></button><button type="button" class="msg-action-btn" data-more-msg title="more" aria-haspopup="menu"><span class="material-symbols-rounded">more_horiz</span></button>${modelTag}<div class="msg-more" role="menu" hidden><button type="button" role="menuitem" data-reply-msg="${index}"><span class="material-symbols-rounded">reply</span>reply</button><button type="button" role="menuitem" data-speak-msg="${index}"><span class="material-symbols-rounded">volume_up</span>read aloud</button>${aiFeaturesEnabled() ? `<button type="button" role="menuitem" data-save-one="${index}"><span class="material-symbols-rounded">note_add</span>save to oneWord</button>` : ''}<button type="button" role="menuitem" data-feedback-msg="${index}"><span class="material-symbols-rounded">rate_review</span>give feedback</button></div></div>`;
   wrap.innerHTML = `
-    ${role === 'user' ? '' : `<div class="msg-avatar">${stillFaceMarkup('face-msg')}</div>`}
+    ${role === 'user' ? '' : '<div class="msg-avatar"></div>'}
     <div class="msg-col">
       ${imageUrl ? `<img class="msg-attach-img" src="${escHtml(imageUrl)}" alt="">` : localPic ? '<img class="msg-attach-img" data-local-pic alt="" style="display:none">' : ''}
       <div class="msg-bubble"></div>
@@ -1332,6 +1358,7 @@ function addMessageEl(role, content, imageUrl, index, docLinks, botLinks, images
     }
   }
   else if (content) { if (images && images.length) bubble._pics = images; renderAssistantContent(bubble, '', content, true); }
+  { const rt = index !== undefined ? getCurrentChat()?.messages[index]?.replyTo : null; if (rt) bubble.before(replyQuoteEl(rt)); }
   if (role === 'assistant' && index !== undefined) { const rl = getCurrentChat()?.messages[index]?.refs; const bo = rl && basedOnEl(rl, basedOnHandlers()); if (bo) bubble.after(bo); }
   if (images && images.length) images.forEach(p => fillPicSlot(wrap.querySelector(`[data-pic="${CSS.escape(p.id)}"]`), p));
   if (localPic) PicStore.get(localPic.id).then(rec => { const im = wrap.querySelector('[data-local-pic]'); if (rec && im) { im.src = picSrc(rec); im.style.display = ''; } });
@@ -1339,6 +1366,7 @@ function addMessageEl(role, content, imageUrl, index, docLinks, botLinks, images
   wrap.querySelectorAll('.msg-more button').forEach(b => b.addEventListener('click', () => { wrap.querySelector('.msg-more').hidden = true; }));
   wrap.querySelector('[data-feedback-msg]')?.addEventListener('click', () => { const m = getCurrentChat()?.messages[index]; window.open('/feedback?kind=other&about=' + encodeURIComponent(String((m && m.content) || '').replace(/\s+/g, ' ').slice(0, 300)), '_blank', 'noopener'); });
   wrap.querySelector('[data-save-one]')?.addEventListener('click', () => saveReplyToOne(index));
+  wrap.querySelectorAll('[data-reply-msg]').forEach(b => b.addEventListener('click', () => startReply(index)));
   wrap.querySelector('[data-edit-msg]')?.addEventListener('click', () => editMessage(index));
   wrap.querySelector('[data-regen-msg]')?.addEventListener('click', () => regenerateResponse(index));
   wrap.querySelector('[data-share-msg]')?.addEventListener('click', () => shareMessage(index));
@@ -1372,6 +1400,26 @@ function renderChatFromHistory() {
 // not restore an attached image (this page's image flow is anonymous
 // per-upload, not worth re-threading for an edit); text-only is the
 // common case anyway.
+// Reply to a message: a small bar over the composer names what you are answering; the sent message carries a quote of it
+// (saved as replyTo) and the model is told which message it is a reply to.
+let replyTo = null;
+function replyQuoteEl(rt) {
+  const q = document.createElement('div'); q.className = 'reply-quote';
+  q.innerHTML = '<b>' + (rt.role === 'assistant' ? 'epic AI' : 'You') + '</b><span></span>'; q.querySelector('span').textContent = rt.text;
+  return q;
+}
+function setReply(rt) {
+  replyTo = rt;
+  const bar = document.getElementById('replyBar'); bar.hidden = !rt;
+  if (rt) { document.getElementById('replyBarWho').textContent = 'Replying to ' + (rt.role === 'assistant' ? 'epic AI' : 'yourself'); document.getElementById('replyBarText').textContent = rt.text; }
+}
+function startReply(index) {
+  const m = getCurrentChat()?.messages[index]; if (!m || typeof m.content !== 'string') return;
+  const text = splitDocMarker(m.content).text.replace(/\s+/g, ' ').trim().slice(0, 200); if (!text) return;
+  setReply({ role: m.role, text }); inputEl.focus();
+}
+document.getElementById('replyBarClose').addEventListener('click', () => setReply(null));
+
 function editMessage(index) {
   if (controller) return;
   const chat = getCurrentChat();
@@ -1666,6 +1714,7 @@ messagesEl.addEventListener('click', e => {
 });
 
 function switchChat(id) {
+  setReply(null);
   if (id === currentChatId) { closeChatsPanel(); return; }
   if (controller) controller.abort();
   currentChatId = id;
@@ -2339,7 +2388,8 @@ function basedOnHandlers() { return { openChat: id => { if (id === currentChatId
 
 async function toWireMessages(msgs, summary) {
   turnRefs = makeRefs();
-  const wire = await Promise.all(msgs.slice(-MAX_WIRE_HISTORY).map(async m => {
+  const wire = await Promise.all(msgs.slice(-MAX_WIRE_HISTORY).map(async m0 => {
+    const m = m0.replyTo ? { ...m0, content: '[This message is a reply to ' + (m0.replyTo.role === 'assistant' ? 'your earlier message' : 'their own earlier message') + ': "' + m0.replyTo.text + '"]\n' + (m0.content || '') } : m0;
     if (m.imageUrl) {
       let dataUrl;
       try {
@@ -2452,7 +2502,7 @@ async function sendMessage() {
         catch { uploadingBubble.textContent = 'Could not upload image: ' + err.message; uploadingBubble.classList.add('error'); flashEmotion('dead', 4200); return; }
       }
     } else {
-      addMessageEl('user', text);
+      { const ub = addMessageEl('user', text); if (replyTo) ub.before(replyQuoteEl(replyTo)); }
     }
 
     // Omit imageUrl entirely for plain-text messages rather than setting it
@@ -2467,6 +2517,7 @@ async function sendMessage() {
     // imageUrl string is a valid Firestore value) — which is exactly the
     // reported pattern.
     const userMsg = imageUrl ? { role: 'user', content: text, imageUrl } : localPic ? { role: 'user', content: text, localPic } : { role: 'user', content: text };
+    if (replyTo) { userMsg.replyTo = replyTo; setReply(null); }
     chat.messages.push(userMsg);
     if (chat.title === 'new chat' && text) chat.title = text.slice(0, 40) + (text.length > 40 ? '…' : '');
     chat.updatedAt = Date.now();
