@@ -90,13 +90,27 @@ function openDetail(ref, h) {
   document.body.appendChild(back);
 }
 
+/** Keeps the row right after `anchor` (the answer's bubble) in step with `refs`: creates, replaces or removes it. Call it again whenever a chip is added. */
+export function syncBasedOn(anchor, refs, handlers = {}) {
+  if (!anchor) return null;
+  const next = anchor.nextElementSibling;
+  const old = next && next.classList && next.classList.contains('based-on') ? next : null;
+  const now = Array.isArray(refs) ? refs : [];
+  const sig = now.map(r => r.l).join('|');
+  if (old && old.dataset.sig === sig) return old;   // same chips: leave the row (and an open dialog's button) alone
+  const row = basedOnEl(now, handlers);
+  if (row) row.dataset.sig = sig;
+  if (old) old.remove();
+  if (row) anchor.after(row);
+  return row;
+}
+
 /** The "Based on" row for an answer, or null when it drew on nothing. handlers: { openChat(id), chatExists(id), openMemory() } (all optional). */
 export function basedOnEl(refs, handlers = {}) {
   if (!Array.isArray(refs) || !refs.length) return null;
   style();
   const row = document.createElement('div');
   row.className = 'based-on';
-  row.innerHTML = '<span>Based on</span>';
   refs.forEach(r => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'bo-chip'; b.title = r.l; b.setAttribute('aria-label', r.l + ': what this answer was based on');

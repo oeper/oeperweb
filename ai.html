@@ -563,6 +563,10 @@
   .chats-search { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 24px; border: 1px solid var(--md-sys-color-outline); color: var(--md-sys-color-on-surface-variant); }
   .chats-search input { flex: 1; min-width: 0; background: none; border: none; outline: none; color: var(--md-sys-color-on-surface); font: inherit; font-size: 14px; }
   .chats-search .material-symbols-rounded { font-size: 20px; }
+  .chats-group { font-size: 12px; font-weight: 500; color: var(--md-sys-color-on-surface-variant); padding: 12px 14px 4px; }
+  .to-bottom { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--md-sys-color-outline-variant, rgba(255,255,255,.2)); background: var(--md-sys-color-surface-container, var(--md-sys-color-surface-variant)); color: var(--md-sys-color-on-surface); cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0,0,0,.3); opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; z-index: 5; }
+  .to-bottom.show { opacity: 1; pointer-events: auto; }
+  .to-bottom:hover { background: var(--md-sys-color-surface-variant); }
   .chats-heading { font-size: 13px; color: var(--md-sys-color-on-surface-variant); padding: 10px 14px 2px; font-weight: 500; }
   .chat-row { border-radius: 24px; padding: 11px 14px; }
   .chat-row > .material-symbols-rounded:first-child { display: none; }
@@ -640,6 +644,7 @@
       </div>
 
       <div class="chat-input-area">
+        <button type="button" class="to-bottom" id="toBottomBtn" title="jump to the newest message" aria-label="jump to the newest message"><span class="material-symbols-rounded">arrow_downward</span></button>
         <div class="attach-preview" id="attachPreview" style="display:none;">
           <div class="attach-preview-item">
             <img id="attachPreviewImg" src="" alt="">
@@ -699,7 +704,7 @@ import { runResearch } from './shared/ai-research.js?v=1';
 import { mountInbox } from './shared/ai-inbox.js?v=1';
 import { applySection, profilePrompt, PROFILE_MAX, GET_TO_KNOW, factKey, factTimeline, factAge } from './shared/ai-memory.js?v=2';
 import { recallPrompt, recallFound } from './shared/ai-recall.js?v=2';
-import { makeRefs, refFromStatus, basedOnEl } from './shared/ai-based-on.js?v=2';
+import { makeRefs, refFromStatus, basedOnEl, syncBasedOn } from './shared/ai-based-on.js?v=3';
 import { oeAlert, oeConfirm, oePrompt } from './shared/dialog.js?v=4';
 import { observeList } from './shared/motion.js?v=3';
 import { beginUpload, updateUpload, finishUpload } from './shared/upload-queue.js?v=3';
@@ -1100,6 +1105,15 @@ window.addEventListener('scroll', () => {
   lastY = y;
 }, { passive: true });
 window.addEventListener('touchend', () => { if (pageBottom() - window.scrollY < 60) following = true; }, { passive: true });
+// "jump to the newest message": shown once you are well above the bottom (also while an answer is still being written)
+{
+  const btn = document.getElementById('toBottomBtn');
+  const paint = () => btn.classList.toggle('show', pageBottom() - window.scrollY > 320);
+  window.addEventListener('scroll', paint, { passive: true });
+  window.addEventListener('resize', paint);
+  setInterval(paint, 400);
+  btn.addEventListener('click', () => { following = true; ownScrollUntil = Date.now() + 900; window.scrollTo({ top: pageBottom(), behavior: 'smooth' }); setTimeout(scheduleScroll, 950); });
+}
 function readerIsScrolling() { return readerTouching || Date.now() - lastReaderScroll < 220; }
 
 // Delegated once (not per-render) since bubbles get their innerHTML
@@ -1410,21 +1424,24 @@ function renderChatsList() {
   renderNotebooks();
   const nb = shelf.notebooks.find(n => n.id === activeNotebook);
   if (!nb) activeNotebook = null;
-  document.getElementById('chatsHeading').textContent = nb ? 'Chats in ' + nb.name : 'Recent';
+  { const h = document.getElementById('chatsHeading'); h.textContent = nb ? 'Chats in ' + nb.name : 'Recent'; h.style.display = nb ? '' : 'none'; }   // without a notebook the date groups below are the headings
   if (!chats.length) { list.innerHTML = '<p class="chats-empty">no chats yet.</p>'; return; }
   const q = (document.getElementById('chatsSearch')?.value || '').trim().toLowerCase();
   const pin = c => shelf.pinned.includes(c.id) ? 1 : 0;
   const sorted = chats.filter(c => !nb || nb.chats.includes(c.id)).sort((x, y) => (pin(y) - pin(x)) || (y.updatedAt - x.updatedAt))
     .filter(c => !q || String(c.title || '').toLowerCase().includes(q) || (c.messages || []).some(m => typeof m.content === 'string' && m.content.toLowerCase().includes(q)));
   if (!sorted.length) { list.innerHTML = '<p class="chats-empty">' + (q ? 'nothing matches.' : nb ? 'open a chat\'s menu and choose add to notebook.' : 'no chats yet.') + '</p>'; return; }
-  list.innerHTML = sorted.map(c => `
+  const today = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); })();
+  const groupOf = c => { if (shelf.pinned.includes(c.id)) return 'Pinned'; const t = c.updatedAt || 0; if (t >= today) return 'Today'; if (t >= today - 864e5) return 'Yesterday'; if (t >= today - 7 * 864e5) return 'Previous 7 days'; if (t >= today - 30 * 864e5) return 'Previous 30 days'; return 'Older'; };
+  let lastGroup = '';
+  list.innerHTML = sorted.map(c => { const g = groupOf(c); const head = g !== lastGroup ? `<div class="chats-group">${g}</div>` : ''; lastGroup = g; return head + `
     <div class="chat-row ${c.id === currentChatId ? 'active' : ''}" data-id="${c.id}">
       <span class="material-symbols-rounded">chat_bubble</span>
       <span class="chat-row-text"><span class="chat-row-title">${escHtml(c.title)}</span>${q ? chatSnippet(c, q) : ''}</span>
       ${shelf.pinned.includes(c.id) ? '<span class="material-symbols-rounded pin-ind" title="pinned">push_pin</span>' : ''}
       <button class="chat-row-menu" data-id="${c.id}" title="more"><span class="material-symbols-rounded">more_vert</span></button>
     </div>
-  `).join('');
+  `; }).join('');
   list.querySelectorAll('.chat-row').forEach(row => {
     row.addEventListener('click', e => {
       if (e.target.closest('.chat-row-menu')) return;
@@ -2242,7 +2259,7 @@ function autoGrow() {
 inputEl.addEventListener('input', autoGrow);
 // "/" in the composer offers the slash commands (shared/ai-slash.js)
 {
-  const area = inputEl.closest('.chat-input-area'); area.style.position = area.style.position || 'relative';
+  const area = inputEl.closest('.chat-input-area'); if (getComputedStyle(area).position === 'static') area.style.position = 'relative';   // never override the sticky composer
   const box = document.createElement('div');
   box.style.cssText = 'display:none;position:absolute;left:12px;right:12px;bottom:100%;margin-bottom:6px;background:var(--md-sys-color-surface-container,#1e1f20);border:1px solid var(--md-sys-color-outline-variant,#444);border-radius:14px;padding:6px;z-index:30;max-height:260px;overflow:auto;box-shadow:0 6px 24px rgba(0,0,0,.35)';
   area.appendChild(box);
@@ -2550,6 +2567,7 @@ async function sendToModel(chat) {
   try {
     const compact = await compactChat(chat);
     const wireMessages = await toWireMessages(compact.msgs, compact.summary);
+    syncBasedOn(bubble, turnRefs.list(), basedOnHandlers());
     // the oeper.dev model, or the person's own provider (settings > epic AI); ai-provider.js hands back the same stream either way
     // app:"epicai" + the sign-in token let the worker count this against the person's daily tokens (their own provider is never counted)
     // (only when the worker knows about limits: an older worker would reject the Authorization header at the CORS check)
@@ -2583,7 +2601,7 @@ async function sendToModel(chat) {
           const json = JSON.parse(payload);
           if (json.model) { answeredBy = json.model; continue; }
           // while it searches or reads a page the face holds a magnifying glass
-          if (json.status) { refFromStatus(turnRefs, json.status); if (first && /^(Searching|Reading|Looking)/i.test(String(json.status))) setEmotion('searching'); continue; }
+          if (json.status) { refFromStatus(turnRefs, json.status); syncBasedOn(bubble, turnRefs.list(), basedOnHandlers()); if (first && /^(Searching|Reading|Looking)/i.test(String(json.status))) setEmotion('searching'); continue; }
           if (json.profile) { profileFromModel(json.profile.section, json.profile.text); continue; }
           if (json.remember) { rememberFact(json.remember); continue; }
           if (json.updateMemory) { updateMemoryFact(json.updateMemory.old, json.updateMemory.new); continue; }
@@ -2668,7 +2686,7 @@ async function sendToModel(chat) {
       if (madePics.length) reply.images = madePics;
       if (answeredBy && answeredBy.label) reply.model = { label: String(answeredBy.label).slice(0, 40), fellBack: !!answeredBy.fellBack };
       if (createdDocs.length) reply.docLinks = createdDocs;
-      { const rl = turnRefs.list(); if (rl.length && !bubble.classList.contains('error')) { reply.refs = rl; const bo = basedOnEl(rl, basedOnHandlers()); if (bo) bubble.closest('.msg-col')?.insertBefore(bo, bubble.nextSibling); } }
+      { const rl = turnRefs.list(); if (rl.length && !bubble.classList.contains('error')) { reply.refs = rl; syncBasedOn(bubble, rl, basedOnHandlers()); } else syncBasedOn(bubble, [], basedOnHandlers()); }
       if (botResults.length) reply.botLinks = botResults;
       chat.messages.push(reply);
       chat.updatedAt = Date.now();
