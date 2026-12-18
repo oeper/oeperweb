@@ -19,7 +19,7 @@ const DEFS = {
   neutral: { L: line(42, 40, 42, 260), M: NEUTRAL_MOUTH },
   thinking: { L: line(56, 73, 56, 243), R: line(330.5, 12.5, 330.5, 192.5), M: [151.1, 442.3, 200.6, 431.7, 260, 418.6, 338.5, 388.4], T: [337.3, 388.1, 330.7, 410, 322.4, 436.3, 299, 472], mw: 56, x: ['dots'] },
   listening: { L: line(42, 10, 42, 285), M: line(150, 445, 230, 445), mw: 56, wob: { y: 3, ms: 1400 } },
-  speaking: { L: line(42, 40, 42, 260), M: [60, 415, 140, 470, 240, 470, 320, 415], mw: 66, loopM: { to: [150, 425, 160, 495, 220, 495, 230, 425], ms: 320 } },
+  speaking: { L: line(42, 40, 42, 260), M: [60, 415, 140, 470, 240, 470, 320, 415], mw: 66, loopM: { to: line(172, 456, 208, 456), ms: 340, w: 112 } },   // the mouth really opens: the smile shrinks to a short stroke that gets fat, a round open mouth, and back
   excited: { L: [-6, 172, 15.6, 62.9, 68.4, 62.9, 90, 172], R: [385, 172, 363.4, 62.9, 310.6, 62.9, 289, 172], ew: 56, M: [10, 385, 120, 505, 260, 505, 370, 385], mw: 84, wob: { y: 14, ms: 340 }, x: ['spark'], back: true },
   proud: { L: [-7.8, 189.1, 17.7, 243, 68.1, 238.6, 83.9, 181.1], R: [377.7, 155.4, 362, 212.9, 311.6, 217.3, 286.1, 163.4], ew: 50, M: [86.6, 418.8, 169.2, 444.7, 248.8, 437.7, 325.7, 397.8], mw: 66 },
   confused: { L: [56.5, 57.7, 51.4, 115.8, 46.3, 174, 41.3, 232], R: [355.6, 23.6, 350.4, 83.4, 345.2, 143.2, 339.9, 203], M: [22.3, 426.1, 106.8, 378.3, 236.6, 500.1, 322, 442.3], mw: 58, x: ['q'] },
@@ -101,7 +101,7 @@ function render(now) {
     for (let i = 0; i < 8; i++) p[o + i] += (c[i] - p[o + i]) * b;
     p[24] += (52 - p[24]) * b;
   }
-  if (d.loopM && !still) { const k = (Math.sin(now / d.loopM.ms * 2 * Math.PI) + 1) / 2; for (let i = 0; i < 8; i++) p[16 + i] += (d.loopM.to[i] - p[16 + i]) * k; }
+  if (d.loopM && !still) { const k = (Math.sin(now / d.loopM.ms * 2 * Math.PI) + 1) / 2; for (let i = 0; i < 8; i++) p[16 + i] += (d.loopM.to[i] - p[16 + i]) * k; if (d.loopM.w) p[25] += (d.loopM.w - p[25]) * k; }
   let dx = 0, dy = 0;
   if (d.wob && !still) {
     if (d.wob.once) { const ph = (now - st.t0) / d.wob.ms * 2 * Math.PI; dx = (d.wob.x || 0) * Math.sin(ph); dy = (d.wob.y || 0) * (1 - Math.cos(ph)) / 2; }   // nod = down and back up, shake = left and right
