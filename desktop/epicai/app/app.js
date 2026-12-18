@@ -49,6 +49,20 @@ function liveFace(wrap, glide = true) {
     }
   }
 }
+// When the newest answer is scrolled out of view, the face stays on screen: it sits beside the last answer that IS in view.
+let faceViewRAF = 0;
+function faceFollowView() {
+  faceViewRAF = 0;
+  if (!faceEl || !faceEl.isConnected) return;
+  const sr = scroller.getBoundingClientRect(), all = scroller.querySelectorAll('.msg.assistant');
+  for (let i = all.length - 1; i >= 0; i--) {
+    const r = all[i].getBoundingClientRect();
+    if (r.bottom > sr.top + 32 && r.top < sr.bottom - 32) {
+      if (!all[i].contains(faceEl)) { liveFace(all[i], false); faceEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 }); }
+      return;
+    }
+  }
+}
 // Reply to a message: a bar over the composer, the sent message carries a quote (replyTo) and the model is told what it answers.
 let replyTo = null;
 function replyQuote(rt) { const q = el('div', 'reply-quote', '<b></b><span></span>'); q.querySelector('b').textContent = rt.role === 'assistant' ? 'epic AI' : 'You'; q.querySelector('span').textContent = rt.text; return q; }
@@ -159,6 +173,7 @@ let following = true, ownScrollUntil = 0, easing = false;
 const nearBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 90;
 scroller.addEventListener('scroll', () => { if (performance.now() > ownScrollUntil) following = nearBottom(); });
 scroller.addEventListener('wheel', e => { if (e.deltaY < 0) following = false; }, { passive: true });
+scroller.addEventListener('scroll', () => { if (!faceViewRAF) faceViewRAF = requestAnimationFrame(faceFollowView); }, { passive: true });
 function follow() {
   if (!following || easing) return;
   easing = true;
@@ -198,6 +213,17 @@ function userEl(m, i) {
     wrap.appendChild(b);
   }
   wrap.appendChild(actions(['content_copy', 'Copy', () => copyToClipboard(text || '').then(() => toast('Copied'))], ['reply', 'Reply', () => startReply(i)], ['edit', 'Edit', () => editMessage(i)]));
+  // press and hold (or right-click) a sent message: copy, edit, reply, delete
+  const bub = wrap.querySelector('.bubble');
+  if (bub) bub.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    sh.showMenu({ x: e.clientX, y: e.clientY }, null, [
+      { icon: 'content_copy', label: 'Copy', fn: () => copyToClipboard(text || '').then(() => toast('Copied')) },
+      ...(controller ? [] : [{ icon: 'edit', label: 'Edit', fn: () => editMessage(i) }]),
+      { icon: 'reply', label: 'Reply', fn: () => startReply(i) },
+      ...(controller ? [] : [{ icon: 'delete', label: 'Delete', danger: true, fn: () => deleteExchange(i) }]),
+    ]);
+  });
   return wrap;
 }
 // ── pictures epic AI drew: the picture lives in this app's IndexedDB; the chat only keeps a small note about it ──
@@ -248,8 +274,10 @@ function assistantEl(m, i, last) {
     btns.push(['thumb_down', 'Not good', () => rate(m, -1)]);
   }
   if (last) btns.push(['refresh', 'Try again', () => regenerate(i)]);
-  if (m.refs && m.refs.length && !m.error) { const bo = basedOnEl(m.refs, { openChat: id => openChatById(id), chatExists: id => chats.some(x => x.id === id), openMemory: () => openAccount() }); if (bo) wrap.querySelector('.col').prepend(bo); }
+  let basedRow = null;
+  if (m.refs && m.refs.length && !m.error) { const bo = basedOnEl(m.refs, { openChat: id => openChatById(id), chatExists: id => chats.some(x => x.id === id), openMemory: () => openAccount() }); if (bo) basedRow = bo; }
   const row = actions(...btns);
+  if (basedRow) row.appendChild(basedRow);   // the Based on icons sit beside the buttons
   if (m.model && m.model.label) { const tag = el('span', 'model-tag'); tag.textContent = (m.model.fellBack ? 'answered by ' + m.model.label + ' (your pick was busy)' : m.model.label); row.appendChild(tag); }
   const marks = row.querySelectorAll('.act');
   btns.forEach((b, k) => { if ((b[0] === 'thumb_up' && m.rating === 1) || (b[0] === 'thumb_down' && m.rating === -1)) marks[k].classList.add('on'); });
@@ -297,6 +325,12 @@ function renderChat(keepScroll) {
   if (keepScroll && !following) { ownScrollUntil = performance.now() + 80; scroller.scrollTop = was; } else jumpToEnd();
 }
 
+function deleteExchange(i) {
+  if (controller) return;
+  const c = cur(); const m = c.messages[i]; if (!m || m.role !== 'user') return;
+  c.messages.splice(i, c.messages[i + 1] && c.messages[i + 1].role === 'assistant' ? 2 : 1);
+  c.updatedAt = Date.now(); save(); renderChat(); renderList();
+}
 function editMessage(i) {
   if (controller) return;
   const c = cur(); const m = c.messages[i]; if (!m) return;

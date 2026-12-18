@@ -718,7 +718,7 @@ import { runResearch } from './shared/ai-research.js?v=1';
 import { mountInbox } from './shared/ai-inbox.js?v=1';
 import { applySection, profilePrompt, PROFILE_MAX, GET_TO_KNOW, factKey, factTimeline, factAge } from './shared/ai-memory.js?v=2';
 import { recallPrompt, recallFound } from './shared/ai-recall.js?v=2';
-import { makeRefs, refFromStatus, basedOnEl, syncBasedOn } from './shared/ai-based-on.js?v=4';
+import { makeRefs, refFromStatus, basedOnEl, syncBasedOn } from './shared/ai-based-on.js?v=5';
 import { oeAlert, oeConfirm, oePrompt } from './shared/dialog.js?v=4';
 import { observeList } from './shared/motion.js?v=3';
 import { beginUpload, updateUpload, finishUpload } from './shared/upload-queue.js?v=3';
@@ -1308,10 +1308,10 @@ function rateMessage(index, v, wrap) {
 // There is ONE face in the chat, and it sits in the spot beside the newest answer: when a new answer starts it glides there
 // from the old spot (older answers keep an empty spot of the same size, so the text stays lined up).
 let faceEl = null;
-function liveFace(wrap) {
+function liveFace(wrap, glide = true) {
   const av = wrap && wrap.querySelector('.msg-avatar'); if (!av) return;
   if (faceEl && av.contains(faceEl)) return;
-  const from = faceEl && faceEl.isConnected ? faceEl.getBoundingClientRect() : null;
+  const from = glide && faceEl && faceEl.isConnected ? faceEl.getBoundingClientRect() : null;
   if (!faceEl) { av.innerHTML = faceMarkup('face-msg'); faceEl = av.querySelector('.epic-face'); faceEl.dataset.live = '1'; }
   else av.appendChild(faceEl);
   mountFace(faceEl);
@@ -1324,6 +1324,22 @@ function liveFace(wrap) {
     }
   }
 }
+// When the newest answer is scrolled out of view, the face stays on screen: it sits beside the last answer that IS in view (and goes back to the newest one when that comes into view).
+let faceViewRAF = 0;
+function faceFollowView() {
+  faceViewRAF = 0;
+  if (!faceEl || !faceEl.isConnected) return;
+  const top = 56, bottom = (inputEl ? inputEl.getBoundingClientRect().top : innerHeight) - 8;
+  const all = messagesEl.querySelectorAll('.msg.assistant');
+  for (let i = all.length - 1; i >= 0; i--) {
+    const r = all[i].getBoundingClientRect();
+    if (r.bottom > top + 32 && r.top < bottom - 32) {
+      if (!all[i].contains(faceEl)) { liveFace(all[i], false); faceEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 }); }
+      return;
+    }
+  }
+}
+addEventListener('scroll', () => { if (!faceViewRAF) faceViewRAF = requestAnimationFrame(faceFollowView); }, { passive: true });
 function addMessageEl(role, content, imageUrl, index, docLinks, botLinks, images, localPic) {
   document.getElementById('chatEmpty')?.remove();
   const wrap = document.createElement('div');
@@ -1331,7 +1347,7 @@ function addMessageEl(role, content, imageUrl, index, docLinks, botLinks, images
   const mm = role === 'assistant' && index !== undefined ? (getCurrentChat()?.messages[index]?.model) : null;
   const modelTag = mm && mm.label ? `<span class="model-tag" title="${mm.fellBack ? 'the model you picked was busy, so the everyday one answered' : 'the model that wrote this answer'}">${escHtml(mm.fellBack ? 'answered by ' + mm.label : mm.label)}</span>` : '';
   const actionsHtml = index === undefined ? '' : role === 'user'
-    ? `<div class="msg-actions"><button type="button" class="msg-action-btn" data-reply-msg="${index}" title="reply"><span class="material-symbols-rounded">reply</span></button><button type="button" class="msg-action-btn" data-edit-msg="${index}" title="edit"><span class="material-symbols-rounded">edit</span></button></div>`
+    ? `<div class="msg-actions"><button type="button" class="msg-action-btn" data-reply-msg="${index}" title="reply"><span class="material-symbols-rounded">reply</span></button><button type="button" class="msg-action-btn" data-copy-msg title="copy"><span class="material-symbols-rounded">content_copy</span></button><button type="button" class="msg-action-btn" data-edit-msg="${index}" title="edit"><span class="material-symbols-rounded">edit</span></button></div>`
     : `<div class="msg-actions"><button type="button" class="msg-action-btn" data-regen-msg="${index}" title="try again"><span class="material-symbols-rounded">refresh</span></button><button type="button" class="msg-action-btn" data-copy-msg title="copy"><span class="material-symbols-rounded">content_copy</span></button><button type="button" class="msg-action-btn" data-share-msg="${index}" title="share this answer"><span class="material-symbols-rounded">ios_share</span></button><button type="button" class="msg-action-btn" data-more-msg title="more" aria-haspopup="menu"><span class="material-symbols-rounded">more_horiz</span></button>${modelTag}<div class="msg-more" role="menu" hidden><button type="button" role="menuitem" data-reply-msg="${index}"><span class="material-symbols-rounded">reply</span>reply</button><button type="button" role="menuitem" data-speak-msg="${index}"><span class="material-symbols-rounded">volume_up</span>read aloud</button>${aiFeaturesEnabled() ? `<button type="button" role="menuitem" data-save-one="${index}"><span class="material-symbols-rounded">note_add</span>save to oneWord</button>` : ''}<button type="button" role="menuitem" data-feedback-msg="${index}"><span class="material-symbols-rounded">rate_review</span>give feedback</button></div></div>`;
   wrap.innerHTML = `
     ${role === 'user' ? '' : '<div class="msg-avatar"></div>'}
@@ -1359,7 +1375,7 @@ function addMessageEl(role, content, imageUrl, index, docLinks, botLinks, images
   }
   else if (content) { if (images && images.length) bubble._pics = images; renderAssistantContent(bubble, '', content, true); }
   { const rt = index !== undefined ? getCurrentChat()?.messages[index]?.replyTo : null; if (rt) bubble.before(replyQuoteEl(rt)); }
-  if (role === 'assistant' && index !== undefined) { const rl = getCurrentChat()?.messages[index]?.refs; const bo = rl && basedOnEl(rl, basedOnHandlers()); if (bo) bubble.before(bo); }
+  if (role === 'assistant' && index !== undefined) { const rl = getCurrentChat()?.messages[index]?.refs; const bo = rl && basedOnEl(rl, basedOnHandlers()); if (bo) { const act = wrap.querySelector('.msg-actions'); if (act) act.insertBefore(bo, act.querySelector('.model-tag')); else bubble.after(bo); } }
   if (images && images.length) images.forEach(p => fillPicSlot(wrap.querySelector(`[data-pic="${CSS.escape(p.id)}"]`), p));
   if (localPic) PicStore.get(localPic.id).then(rec => { const im = wrap.querySelector('[data-local-pic]'); if (rec && im) { im.src = picSrc(rec); im.style.display = ''; } });
   wrap.querySelector('[data-more-msg]')?.addEventListener('click', e => { e.stopPropagation(); const m = wrap.querySelector('.msg-more'); const open = m.hidden; document.querySelectorAll('.msg-more').forEach(x => { x.hidden = true; }); m.hidden = !open; });
@@ -1370,10 +1386,27 @@ function addMessageEl(role, content, imageUrl, index, docLinks, botLinks, images
   wrap.querySelector('[data-edit-msg]')?.addEventListener('click', () => editMessage(index));
   wrap.querySelector('[data-regen-msg]')?.addEventListener('click', () => regenerateResponse(index));
   wrap.querySelector('[data-share-msg]')?.addEventListener('click', () => shareMessage(index));
+  // press and hold (or right-click) a sent message: copy, edit, reply, share, delete
+  if (role === 'user' && index !== undefined) {
+    const bub = wrap.querySelector('.msg-bubble');
+    bub.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      const c = getCurrentChat(), m = c && c.messages[index]; if (!m) return;
+      const txt = splitDocMarker(m.content).text;
+      showMsgMenu(e.clientX, e.clientY, [
+        ['content_copy', 'Copy', async () => { if (await copyToClipboard(txt)) toastMsg('Copied'); }],
+        ['edit', 'Edit', () => editMessage(index), !!controller],
+        ['reply', 'Reply', () => startReply(index)],
+        ['ios_share', 'Share', () => { if (navigator.share) navigator.share({ text: txt }).catch(() => {}); else copyToClipboard(txt).then(() => toastMsg('Copied')); }],
+        null,
+        ['delete', 'Delete', () => deleteExchange(index), !!controller],
+      ]);
+    });
+  }
   wrap.querySelector('[data-speak-msg]')?.addEventListener('click', () => readAloud(index));
   wrap.querySelector('[data-copy-msg]')?.addEventListener('click', async e => {
     const b = e.currentTarget, c = getCurrentChat(), m = c && c.messages[index];
-    if (await copyToClipboard(m ? m.content : content)) { const ic = b.querySelector('.material-symbols-rounded'); ic.textContent = 'check'; setTimeout(() => { ic.textContent = 'content_copy'; }, 1200); }
+    if (await copyToClipboard(m ? (m.role === 'user' ? splitDocMarker(m.content).text : m.content) : content)) { const ic = b.querySelector('.material-symbols-rounded'); ic.textContent = 'check'; setTimeout(() => { ic.textContent = 'content_copy'; }, 1200); }
   });
   wrap.querySelectorAll('[data-rate-msg]').forEach(b => b.addEventListener('click', () => rateMessage(index, +b.dataset.rateMsg, wrap)));
   followNow();
@@ -1412,6 +1445,36 @@ function setReply(rt) {
   replyTo = rt;
   const bar = document.getElementById('replyBar'); bar.hidden = !rt;
   if (rt) { document.getElementById('replyBarWho').textContent = 'Replying to ' + (rt.role === 'assistant' ? 'epic AI' : 'yourself'); document.getElementById('replyBarText').textContent = rt.text; }
+}
+function toastMsg(t) { const d = document.createElement('div'); d.textContent = t; d.style.cssText = 'position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:300;padding:8px 16px;border-radius:999px;background:var(--md-sys-color-inverse-surface,#333);color:var(--md-sys-color-inverse-on-surface,#fff);font-size:13px'; document.body.appendChild(d); setTimeout(() => d.remove(), 1400); }
+// A small menu at the pointer: items = [icon, label, fn, disabled?] or null for a divider; closes on any outside click, scroll or Esc.
+function showMsgMenu(x, y, items) {
+  document.querySelectorAll('.ctx-menu').forEach(m => m.remove());
+  const menu = document.createElement('div'); menu.className = 'msg-more ctx-menu'; menu.setAttribute('role', 'menu');
+  menu.style.cssText = 'position:fixed;z-index:200;left:0;top:0;visibility:hidden';
+  for (const it of items) {
+    if (!it) { const hr = document.createElement('hr'); hr.style.cssText = 'border:0;border-top:1px solid var(--md-sys-color-outline-variant,#555);margin:4px 0'; menu.appendChild(hr); continue; }
+    const [icon, label, fn, off] = it;
+    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.disabled = !!off; if (off) b.style.opacity = '.45';
+    b.innerHTML = `<span class="material-symbols-rounded">${icon}</span>${label}`;
+    b.addEventListener('click', () => { close(); fn(); }); menu.appendChild(b);
+  }
+  document.body.appendChild(menu);
+  const r = menu.getBoundingClientRect();
+  menu.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';
+  menu.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
+  menu.style.visibility = '';
+  function close() { menu.remove(); removeEventListener('pointerdown', away, true); removeEventListener('scroll', close, true); removeEventListener('keydown', esc, true); }
+  function away(e) { if (!menu.contains(e.target)) close(); }
+  function esc(e) { if (e.key === 'Escape') close(); }
+  setTimeout(() => { addEventListener('pointerdown', away, true); addEventListener('scroll', close, true); addEventListener('keydown', esc, true); }, 0);
+}
+// Removes a sent message together with the answer that followed it.
+function deleteExchange(index) {
+  if (controller) return;
+  const chat = getCurrentChat(); const m = chat && chat.messages[index]; if (!m || m.role !== 'user') return;
+  chat.messages.splice(index, chat.messages[index + 1] && chat.messages[index + 1].role === 'assistant' ? 2 : 1);
+  chat.updatedAt = Date.now(); saveChats(); renderChatFromHistory(); renderChatsList();
 }
 function startReply(index) {
   const m = getCurrentChat()?.messages[index]; if (!m || typeof m.content !== 'string') return;

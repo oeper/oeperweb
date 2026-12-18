@@ -33,9 +33,10 @@ function style() {
   if (styled) return; styled = true;
   const st = document.createElement('style');
   st.textContent = `
-.based-on{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin:0 0 6px -4px;font-size:12px;color:var(--md-sys-color-on-surface-variant,#999)}
+.based-on{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin:2px 0 0 -4px;font-size:12px;color:var(--md-sys-color-on-surface-variant,#999)}
 .based-on .bo-chip{font:inherit;color:inherit;background:none;border:0;border-radius:999px;width:26px;height:26px;opacity:.8;padding:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .based-on .bo-chip .material-symbols-rounded{font-size:16px}
+.msg-actions .based-on{flex-wrap:nowrap;margin:0 0 0 4px;padding-left:6px;border-left:1px solid var(--md-sys-color-outline-variant,#555);align-self:center}
 .based-on .bo-chip:hover,.based-on .bo-chip:focus-visible{opacity:1;background:color-mix(in srgb,var(--md-sys-color-on-surface,#fff) 8%,transparent)}
 .bo-back{position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px}
 .bo-card{background:var(--md-sys-color-surface-container-high,var(--md-sys-color-surface,#2b2b2b));color:var(--md-sys-color-on-surface,#eee);border-radius:20px;padding:20px 22px;max-width:420px;width:100%;max-height:80vh;overflow:auto;box-shadow:0 8px 40px rgba(0,0,0,.4)}
@@ -90,18 +91,18 @@ function openDetail(ref, h) {
   document.body.appendChild(back);
 }
 
-/** Keeps the row right before `anchor` (the answer's bubble: what the answer drew on is shown above it) in step with `refs`: creates, replaces or removes it. Call it again whenever a chip is added. */
+/** Keeps the row of icons beside the answer's action buttons (or right after `anchor`, the bubble, while there are none) in step with `refs`: creates, replaces or removes it. Call it again whenever a chip is added. */
 export function syncBasedOn(anchor, refs, handlers = {}) {
   if (!anchor) return null;
-  const prev = anchor.previousElementSibling;
-  const old = prev && prev.classList && prev.classList.contains('based-on') ? prev : null;
+  const col = anchor.closest('.msg-col, .col') || anchor.parentElement;
+  const old = col ? col.querySelector('.based-on') : null;
   const now = Array.isArray(refs) ? refs : [];
   const sig = now.map(r => r.l).join('|');
   if (old && old.dataset.sig === sig) return old;   // same chips: leave the row (and an open dialog's button) alone
   const row = basedOnEl(now, handlers);
   if (row) row.dataset.sig = sig;
   if (old) old.remove();
-  if (row) anchor.before(row);
+  if (row) { const act = col && col.querySelector('.msg-actions'); if (act) act.insertBefore(row, act.querySelector('.model-tag')); else anchor.after(row); }   // beside the action buttons; an answer still being written has none yet
   return row;
 }
 
