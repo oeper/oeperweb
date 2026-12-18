@@ -12,7 +12,7 @@ import * as sh from './shelf.js';
 import { slashExpand, slashSuggest } from './ai-slash.js';
 import { mountInbox } from './ai-inbox.js';
 import { utteranceFor, mountVoicePicker } from './ai-voice.js';
-import { faceMarkup, stillFaceMarkup, mountFace, setEmotion, flashEmotion, currentEmotion } from './epic-face.js';
+import { faceMarkup, stillFaceMarkup, mountFace, setEmotion, flashEmotion, currentEmotion, gestureFor, GESTURE_MS } from './epic-face.js';
 import { makeRefs, refFromStatus, basedOnEl } from './ai-based-on.js';
 // the Claude-style parts (desktop only): side panes, projects, tools on this computer, plugins, pages
 import * as desk from './desk.js';
@@ -61,7 +61,7 @@ function startReply(i) {
   const text = splitDoc(m.content).text.replace(/\s+/g, ' ').trim().slice(0, 200); if (!text) return;
   setReply({ role: m.role, text }); $('input').focus();
 }
-const endFace = b => { if (b && b.classList.contains('error')) flashEmotion('dead', 4200); else setEmotion('neutral'); };
+const endFace = (b, text, done) => { if (b && b.classList.contains('error')) flashEmotion('dead', 4200); else { const g = !done && gestureFor(text); if (g) flashEmotion(g, GESTURE_MS[g]); else setEmotion('neutral'); } };
 const KEYS = { chats: 'oe-ai-chats', cur: 'oe-ai-current-chat', settings: 'epic-desktop-settings' };
 const SUGGESTIONS = [
   ['Explain something simply', 'Explain something simply: how do vaccines work?'],
@@ -248,7 +248,7 @@ function assistantEl(m, i, last) {
     btns.push(['thumb_down', 'Not good', () => rate(m, -1)]);
   }
   if (last) btns.push(['refresh', 'Try again', () => regenerate(i)]);
-  if (m.refs && m.refs.length && !m.error) { const bo = basedOnEl(m.refs, { openChat: id => openChatById(id), chatExists: id => chats.some(x => x.id === id), openMemory: () => openAccount() }); if (bo) wrap.querySelector('.col').appendChild(bo); }
+  if (m.refs && m.refs.length && !m.error) { const bo = basedOnEl(m.refs, { openChat: id => openChatById(id), chatExists: id => chats.some(x => x.id === id), openMemory: () => openAccount() }); if (bo) wrap.querySelector('.col').prepend(bo); }
   const row = actions(...btns);
   if (m.model && m.model.label) { const tag = el('span', 'model-tag'); tag.textContent = (m.model.fellBack ? 'answered by ' + m.model.label + ' (your pick was busy)' : m.model.label); row.appendChild(tag); }
   const marks = row.querySelectorAll('.act');
@@ -429,7 +429,7 @@ async function sendToModel(c, { retried = false } = {}) {
   const col = wrap.querySelector('.col'), statusEl = wrap.querySelector('.status');
   let bubble = wrap.querySelector('.bubble');
   box.appendChild(wrap); liveFace(wrap); follow();
-  let reasoning = '', content = '', timedOut = false, lastActivity = Date.now(), lastPaint = 0, paintTimer = null, sawText = false, busyWithTools = false;
+  let reasoning = '', content = '', timedOut = false, lastActivity = Date.now(), lastPaint = 0, paintTimer = null, sawText = false, busyWithTools = false, gestured = false;
   const asksScreen = t => canLook && t.trim() && ('<<screen>>'.startsWith(t.trim()) || t.trim().startsWith('<<screen>>'));
   const paint = () => {
     paintTimer = null; lastPaint = Date.now();
@@ -483,6 +483,7 @@ async function sendToModel(c, { retried = false } = {}) {
         },
         onDelta: (cn, rs) => {
           content = cn; reasoning = rs;
+          if (!gestured && cn.length >= 12) { gestured = true; const g = gestureFor(cn); if (g) flashEmotion(g, GESTURE_MS[g], 'speaking'); }
           if (!sawText) { sawText = true; setEmotion('speaking'); bubble.classList.remove('thinking'); statusEl.textContent = ''; }
           const gap = Math.min(600, 100 + Math.floor((rs.length + cn.length) / 150));
           const wait = gap - (Date.now() - lastPaint);
@@ -531,7 +532,7 @@ async function sendToModel(c, { retried = false } = {}) {
     else if (err.name === 'AbortError') { if (!content) bubble.textContent = '(stopped)'; }
     else { bubble.textContent = content || (err.isLimit ? err.message : 'Could not reach epic AI: ' + err.message); bubble.classList.add('error'); }
   } finally {
-    clearInterval(watchdog); controller = null; setSending(false); endFace(bubble);
+    clearInterval(watchdog); controller = null; setSending(false); endFace(bubble, content, gestured);
   }
   // it could not tell what the message refers to: look at the screen (asking first unless allowed) and ask again, once
   if (!failed && canLook && !rounds && answer.trim().startsWith('<<screen>>')) {

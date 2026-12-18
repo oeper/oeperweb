@@ -718,7 +718,7 @@ import { runResearch } from './shared/ai-research.js?v=1';
 import { mountInbox } from './shared/ai-inbox.js?v=1';
 import { applySection, profilePrompt, PROFILE_MAX, GET_TO_KNOW, factKey, factTimeline, factAge } from './shared/ai-memory.js?v=2';
 import { recallPrompt, recallFound } from './shared/ai-recall.js?v=2';
-import { makeRefs, refFromStatus, basedOnEl, syncBasedOn } from './shared/ai-based-on.js?v=3';
+import { makeRefs, refFromStatus, basedOnEl, syncBasedOn } from './shared/ai-based-on.js?v=4';
 import { oeAlert, oeConfirm, oePrompt } from './shared/dialog.js?v=4';
 import { observeList } from './shared/motion.js?v=3';
 import { beginUpload, updateUpload, finishUpload } from './shared/upload-queue.js?v=3';
@@ -727,7 +727,7 @@ import { escHtml, parseAiMarkdown, splitThinking } from './shared/ai-markdown.js
 import { hydrateDiagrams, DIAGRAM_PROMPT } from './shared/ai-diagrams.js?v=3';
 import { utteranceFor } from './shared/ai-voice.js?v=1';
 import { ACTIVITY_PROMPT, FILE_PROMPT, foldActivities } from './shared/ai-activity.js?v=8';
-import { faceMarkup, stillFaceMarkup, mountFace, setEmotion, flashEmotion, currentEmotion } from './shared/epic-face.js?v=11';
+import { faceMarkup, stillFaceMarkup, mountFace, setEmotion, flashEmotion, currentEmotion, gestureFor, GESTURE_MS } from './shared/epic-face.js?v=12';
 import { googleConnectedCached, googleStatus } from './shared/google-link.js?v=1';
 import { call as workerCall } from './shared/codes-api.js?v=2';
 import { readFileForAI, FILE_ACCEPT, isImage } from './shared/ai-files.js?v=1';
@@ -1359,7 +1359,7 @@ function addMessageEl(role, content, imageUrl, index, docLinks, botLinks, images
   }
   else if (content) { if (images && images.length) bubble._pics = images; renderAssistantContent(bubble, '', content, true); }
   { const rt = index !== undefined ? getCurrentChat()?.messages[index]?.replyTo : null; if (rt) bubble.before(replyQuoteEl(rt)); }
-  if (role === 'assistant' && index !== undefined) { const rl = getCurrentChat()?.messages[index]?.refs; const bo = rl && basedOnEl(rl, basedOnHandlers()); if (bo) bubble.after(bo); }
+  if (role === 'assistant' && index !== undefined) { const rl = getCurrentChat()?.messages[index]?.refs; const bo = rl && basedOnEl(rl, basedOnHandlers()); if (bo) bubble.before(bo); }
   if (images && images.length) images.forEach(p => fillPicSlot(wrap.querySelector(`[data-pic="${CSS.escape(p.id)}"]`), p));
   if (localPic) PicStore.get(localPic.id).then(rec => { const im = wrap.querySelector('[data-local-pic]'); if (rec && im) { im.src = picSrc(rec); im.style.display = ''; } });
   wrap.querySelector('[data-more-msg]')?.addEventListener('click', e => { e.stopPropagation(); const m = wrap.querySelector('.msg-more'); const open = m.hidden; document.querySelectorAll('.msg-more').forEach(x => { x.hidden = true; }); m.hidden = !open; });
@@ -2585,7 +2585,7 @@ async function sendToModel(chat) {
 
   controller = new AbortController();
   let reasoningBuf = '';
-  let contentBuf = '';
+  let contentBuf = '', gestured = false;
   const createdDocs = []; // documents the model wrote into oneWord this turn (create_document)
   const createdBots = []; // promises for Discord bots the model coded this turn (create_discord_bot)
   let answeredBy = null; // the worker's {model:{key,label,fellBack}} event: only sent when it isn't the everyday model
@@ -2683,6 +2683,7 @@ async function sendToModel(chat) {
           if (delta.content) contentBuf += delta.content;
           if (delta.reasoning_content || delta.content) {
             if (first) { bubble.classList.remove('thinking'); first = false; setEmotion('speaking'); }
+            if (!gestured && contentBuf.length >= 12) { gestured = true; const g = gestureFor(contentBuf); if (g) flashEmotion(g, GESTURE_MS[g], 'speaking'); }   // nods at a yes, shakes at a no
             // Re-parsing the whole answer for every token is what froze the page on long replies, so a render happens at most every
             // 100 ms (a bit less often as the answer grows); the final render below always runs.
             const gap = Math.min(600, 100 + Math.floor((reasoningBuf.length + contentBuf.length) / 150));
@@ -2713,7 +2714,7 @@ async function sendToModel(chat) {
     setSending(false);
     // the face's reaction: dead when the request failed or a limit was hit, otherwise back to normal (neutral is the happy face)
     if (bubble.classList.contains('error')) flashEmotion('dead', 4200);
-    else setEmotion('neutral');
+    else { const g = !gestured && gestureFor(contentBuf); if (g) flashEmotion(g, GESTURE_MS[g]); else setEmotion('neutral'); }   // a short "Yes." / "No." answer gets its nod or shake at the end
     // the desktop app: tell the person when the answer is ready while they are in another window
     if (window.epicDesktop && contentBuf && !document.hasFocus() && !bubble.classList.contains('error')) {
       try {

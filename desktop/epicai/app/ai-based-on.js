@@ -33,10 +33,10 @@ function style() {
   if (styled) return; styled = true;
   const st = document.createElement('style');
   st.textContent = `
-.based-on{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 2px;font-size:12px;color:var(--md-sys-color-on-surface-variant,#999)}
-.based-on .bo-chip{font:inherit;color:inherit;background:none;border:1px solid var(--md-sys-color-outline-variant,#555);border-radius:999px;width:28px;height:28px;padding:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.based-on{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin:0 0 6px -4px;font-size:12px;color:var(--md-sys-color-on-surface-variant,#999)}
+.based-on .bo-chip{font:inherit;color:inherit;background:none;border:0;border-radius:999px;width:26px;height:26px;opacity:.8;padding:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .based-on .bo-chip .material-symbols-rounded{font-size:16px}
-.based-on .bo-chip:hover{background:color-mix(in srgb,var(--md-sys-color-on-surface,#fff) 8%,transparent)}
+.based-on .bo-chip:hover,.based-on .bo-chip:focus-visible{opacity:1;background:color-mix(in srgb,var(--md-sys-color-on-surface,#fff) 8%,transparent)}
 .bo-back{position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px}
 .bo-card{background:var(--md-sys-color-surface-container-high,var(--md-sys-color-surface,#2b2b2b));color:var(--md-sys-color-on-surface,#eee);border-radius:20px;padding:20px 22px;max-width:420px;width:100%;max-height:80vh;overflow:auto;box-shadow:0 8px 40px rgba(0,0,0,.4)}
 .bo-card h3{margin:0 0 10px;font-size:17px;font-weight:600}
@@ -90,18 +90,18 @@ function openDetail(ref, h) {
   document.body.appendChild(back);
 }
 
-/** Keeps the row right after `anchor` (the answer's bubble) in step with `refs`: creates, replaces or removes it. Call it again whenever a chip is added. */
+/** Keeps the row right before `anchor` (the answer's bubble: what the answer drew on is shown above it) in step with `refs`: creates, replaces or removes it. Call it again whenever a chip is added. */
 export function syncBasedOn(anchor, refs, handlers = {}) {
   if (!anchor) return null;
-  const next = anchor.nextElementSibling;
-  const old = next && next.classList && next.classList.contains('based-on') ? next : null;
+  const prev = anchor.previousElementSibling;
+  const old = prev && prev.classList && prev.classList.contains('based-on') ? prev : null;
   const now = Array.isArray(refs) ? refs : [];
   const sig = now.map(r => r.l).join('|');
   if (old && old.dataset.sig === sig) return old;   // same chips: leave the row (and an open dialog's button) alone
   const row = basedOnEl(now, handlers);
   if (row) row.dataset.sig = sig;
   if (old) old.remove();
-  if (row) anchor.after(row);
+  if (row) anchor.before(row);
   return row;
 }
 

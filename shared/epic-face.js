@@ -29,6 +29,9 @@ const DEFS = {
   dead: { L: line(42, 40, 42, 260), hide: true, M: [52, 376.6, 136.4, 351.1, 244.9, 441.1, 330.3, 408.7], T: [224, 445, 224, 533, 341.7, 486.3, 328.5, 409.5], mw: 56, x: ['xeyes'] },
   // searching: eyes follow a magnifying glass that sweeps beside the face (mag = the glass extra, pose slot 43)
   searching: { L: line(66, 50, 66, 235), R: line(337, 50, 337, 235), M: [90, 420, 160, 448, 250, 448, 330, 415], mw: 66, mag: true },
+  // yes / no gestures: the head moves for a couple of beats (once = starts from rest when the emotion starts), then the caller goes back to whatever it was doing
+  nod: { L: line(42, 40, 42, 260), M: [40, 415, 140, 462, 240, 462, 340, 415], wob: { y: 20, ms: 600, once: true } },
+  shake: { L: line(42, 40, 42, 260), M: line(120, 440, 260, 440), mw: 60, wob: { x: 22, ms: 400, once: true } },
   curious: { L: [58.4, -9.8, 52.1, 80, 45.8, 169.8, 39.6, 259.6], R: [347.8, 80.6, 344.1, 133.8, 340.4, 187.1, 336.6, 240.3], M: line(172.1, 429.2, 184, 430.1), mw: 64 },
 };
 export const EMOTIONS = Object.keys(DEFS);
@@ -100,7 +103,10 @@ function render(now) {
   }
   if (d.loopM && !still) { const k = (Math.sin(now / d.loopM.ms * 2 * Math.PI) + 1) / 2; for (let i = 0; i < 8; i++) p[16 + i] += (d.loopM.to[i] - p[16 + i]) * k; }
   let dx = 0, dy = 0;
-  if (d.wob && !still) { const a = Math.sin(now / d.wob.ms * 2 * Math.PI); dx = (d.wob.x || 0) * a; dy = (d.wob.y || 0) * Math.sin(now / d.wob.ms * 2 * Math.PI + (d.wob.x ? 1.3 : 0)); }
+  if (d.wob && !still) {
+    if (d.wob.once) { const ph = (now - st.t0) / d.wob.ms * 2 * Math.PI; dx = (d.wob.x || 0) * Math.sin(ph); dy = (d.wob.y || 0) * (1 - Math.cos(ph)) / 2; }   // nod = down and back up, shake = left and right
+    else { const a = Math.sin(now / d.wob.ms * 2 * Math.PI); dx = (d.wob.x || 0) * a; dy = (d.wob.y || 0) * Math.sin(now / d.wob.ms * 2 * Math.PI + (d.wob.x ? 1.3 : 0)); }
+  }
   for (const svg of st.faces) {
     if (!svg.isConnected) continue;
     const r = refs(svg);
@@ -168,6 +174,16 @@ export function flashEmotion(name, ms, next) {
   clearTimeout(st.flash); st.flash = setTimeout(() => setEmotion(next || 'neutral'), ms);
 }
 export const currentEmotion = () => st.name;
+
+/** 'nod' when an answer opens with a yes, 'shake' when it opens with a no, else null (so the face can nod or shake along). */
+export function gestureFor(text) {
+  const t = String(text || '').replace(/^[\s"'*_>#-]+/, '').slice(0, 40);
+  if (/^(yes|yeah|yep|yup|sure|absolutely|definitely|correct|exactly|of course|indeed)\b/i.test(t)) return 'nod';
+  if (/^(no(?!\s+(problem|worries|doubt))|nope|nah|not really|not quite|unfortunately|sadly|never)\b/i.test(t)) return 'shake';
+  return null;
+}
+/** How long the gesture lasts (two nods / three shakes). */
+export const GESTURE_MS = { nod: 1200, shake: 1200 };
 
 /** Make an <svg> made by faceMarkup() show the face. */
 export function mountFace(svg) {
