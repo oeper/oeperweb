@@ -56,7 +56,7 @@ const st = { name: 'neutral', cur: [...POSES.neutral], from: [...POSES.neutral],
 
 export const faceMarkup = cls => `<svg class="epic-face ${cls || ''}" viewBox="-40 -50 461 576" aria-hidden="true"><g class="ef-body"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">`
   + '<path class="ef-l"/><path class="ef-r"/><path class="ef-m"/><path class="ef-t"/></g>'
-  + '<g class="ef-x ef-dots" fill="currentColor"><circle cx="540" cy="235" r="30"/><circle cx="630" cy="235" r="30"/><circle cx="720" cy="235" r="30"/></g>'
+  + '<g class="ef-x ef-dots" fill="currentColor"><circle cx="660" cy="235" r="30"/><circle cx="750" cy="235" r="30"/><circle cx="840" cy="235" r="30"/></g>'
   + '<g class="ef-x ef-zzz" fill="currentColor" font-family="system-ui,sans-serif" font-weight="800"><text x="290" y="70" font-size="70">z</text><text x="330" y="10" font-size="56">z</text><text x="362" y="-36" font-size="42">z</text></g>'
   + '<g class="ef-x ef-xeyes" fill="none" stroke="currentColor" stroke-width="34" stroke-linecap="round"><path d="M20.5 99L88.6 189.4M99.8 110.1L9.4 178.2M312.7 140.1L380.7 230.4M391.9 151.2L301.5 219.3"/></g>'
   + '<g class="ef-x ef-spark" fill="none" stroke="currentColor" stroke-width="14" stroke-linecap="round"><path d="M-12 40h40M8 20v40M372 20h40M392 0v40M368 300h36M386 282v36"/></g>'
@@ -200,12 +200,12 @@ export function staticFaceSvg(name) {
   const w = (a, id, sw, op) => `<path id="${id}" d="${dPath(a)}" stroke-width="${f(sw)}"${op === 0 ? ' opacity="0"' : ''}/>`;
   const on = n => d.x && d.x.includes(n);
   const extra = [];
-  if (on('dots')) extra.push('<g id="dots" fill="#111" stroke="none"><circle cx="540" cy="235" r="30"/><circle cx="630" cy="235" r="30"/><circle cx="720" cy="235" r="30"/></g>');
+  if (on('dots')) extra.push('<g id="dots" fill="#111" stroke="none"><circle cx="660" cy="235" r="30"/><circle cx="750" cy="235" r="30"/><circle cx="840" cy="235" r="30"/></g>');
   if (on('zzz')) extra.push('<g id="zzz" fill="#111" stroke="none" font-family="sans-serif" font-weight="800"><text x="290" y="70" font-size="70">z</text><text x="330" y="10" font-size="56">z</text><text x="362" y="-36" font-size="42">z</text></g>');
   if (on('xeyes')) extra.push('<path id="x-eyes" d="M20.5 99L88.6 189.4M99.8 110.1L9.4 178.2M312.7 140.1L380.7 230.4M391.9 151.2L301.5 219.3" stroke-width="34"/>');
   if (on('spark')) extra.push('<path id="sparks" d="M-12 40h40M8 20v40M372 20h40M392 0v40M368 300h36M386 282v36" stroke-width="14"/>');
   if (d.mag) extra.push('<g id="magnifier"><circle cx="520" cy="170" r="62" stroke-width="24"/><path d="M566 216L626 280" stroke-width="30"/></g>');
   if (on('q')) extra.push('<text id="question" x="158" y="175" font-size="120" font-weight="800" font-family="sans-serif" fill="#111" stroke="none">?</text>');
   const body = `<g fill="none" stroke="#111" stroke-linecap="round" stroke-linejoin="round">${d.hide ? '' : w(p.slice(0, 8), 'eye-left', p[24]) + w(p.slice(8, 16), 'eye-right', p[24])}${w(p.slice(16, 24), 'mouth', p[25])}${p[42] ? w(p.slice(34, 42), 'mouth', p[25]) : ''}${extra.join('')}</g>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 860 606" width="860" height="606"><g transform="translate(0 ${f(p[28])}) rotate(${f(p[27])} 190 230)">${body}</g></svg>\n`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 980 606" width="980" height="606"><g transform="translate(0 ${f(p[28])}) rotate(${f(p[27])} 190 230)">${body}</g></svg>\n`;
 }
