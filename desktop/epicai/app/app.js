@@ -32,11 +32,11 @@ const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls)
 const MARK = '<svg viewBox="0 0 381 486" aria-hidden="true"><g fill="currentColor"><rect x="2" width="80" height="300" rx="40"/><rect x="297" width="80" height="300" rx="40"/></g><path d="M40 421C140 454.333 240 454.333 340 421" fill="none" stroke="currentColor" stroke-width="80" stroke-linecap="round"/></svg>';
 // The only face that changes: the one beside the newest answer (every other answer shows the still face).
 // There is ONE face, and it sits in the spot beside the newest answer; a new answer makes it glide there from the old spot.
-let faceEl = null;
-function liveFace(wrap) {
+let faceEl = null, faceLast = null;   // faceLast = where it was just before the chat was redrawn (sending redraws the chat, which takes the face out of the page for a moment)
+function liveFace(wrap, glide = true) {
   const av = wrap && wrap.querySelector('.mark'); if (!av) return;
   if (faceEl && av.contains(faceEl)) return;
-  const from = faceEl && faceEl.isConnected ? faceEl.getBoundingClientRect() : null;
+  const from = !glide ? null : faceEl && faceEl.isConnected ? faceEl.getBoundingClientRect() : faceLast && performance.now() - faceLast.t < 1500 ? faceLast.r : null;
   if (!faceEl) { av.innerHTML = faceMarkup('face-msg'); faceEl = av.querySelector('.epic-face'); faceEl.dataset.live = '1'; }
   else av.appendChild(faceEl);
   mountFace(faceEl);
@@ -274,7 +274,9 @@ function rate(m, v) {
 let shownChat = null;
 function renderChat(keepScroll) {
   const was = scroller.scrollTop;
-  const box = $('messages'); box.innerHTML = '';
+  const box = $('messages');
+  if (faceEl && faceEl.isConnected) faceLast = { r: faceEl.getBoundingClientRect(), t: performance.now() };
+  box.innerHTML = '';
   const c = cur();
   if (!pageOpen()) $('title').textContent = c && c.messages.length ? c.title : 'New chat';
   renderChips();
@@ -290,7 +292,7 @@ function renderChat(keepScroll) {
     box.appendChild(w);
   } else {
     c.messages.forEach((m, i) => box.appendChild(m.role === 'user' ? userEl(m, i) : assistantEl(m, i, i === c.messages.length - 1)));
-    if (c.messages[c.messages.length - 1].role === 'assistant') liveFace([...box.querySelectorAll('.msg.assistant')].pop());
+    if (c.messages[c.messages.length - 1].role === 'assistant') liveFace([...box.querySelectorAll('.msg.assistant')].pop(), false);
   }
   if (keepScroll && !following) { ownScrollUntil = performance.now() + 80; scroller.scrollTop = was; } else jumpToEnd();
 }
