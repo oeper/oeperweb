@@ -1752,7 +1752,7 @@ function deleteChat(id) {
 
 const chatsOverlay = document.getElementById('chatsOverlay');
 const chatsPanel = document.getElementById('chatsPanel');
-function openChatsPanel() { renderChatsList(); chatsOverlay.classList.add('open'); chatsPanel.classList.add('open'); }
+function openChatsPanel() { { const ae = document.activeElement; if (ae && /^(TEXTAREA|INPUT)$/.test(ae.tagName) && !chatsPanel.contains(ae)) ae.blur(); } renderChatsList(); chatsOverlay.classList.add('open'); chatsPanel.classList.add('open'); }
 function closeChatsPanel() { chatsOverlay.classList.remove('open'); chatsPanel.classList.remove('open'); }
 document.getElementById('chatsBtn').addEventListener('click', openChatsPanel);
 document.getElementById('chatsCloseBtn').addEventListener('click', closeChatsPanel);
