@@ -10,7 +10,10 @@
       "summary": "oeper's own AI assistant: chat, read your screen, control your phone, talk, draw and work with your documents.",
       "description": "epic AI answers questions, reads what is on your screen, can operate other apps for you, speaks and listens, draws pictures, remembers what you tell it and works with oneWord documents. On Android it can also be your phone's assistant. One account syncs your chats and memory across the website, the desktop apps and the phone app.",
       "icon": "https://oeper.dev/epicai.png",
-      "screenshots": ["https://oeper.dev/epicenter/shots/epicai-0.webp?v=1", "https://oeper.dev/epicenter/shots/epicai-1.webp?v=1"],
+      "screenshots": [
+        "https://oeper.dev/epicenter/shots/epicai-0.webp?v=1",
+        "https://oeper.dev/epicenter/shots/epicai-1.webp?v=1"
+      ],
       "categories": [
         "ai",
         "productivity"
@@ -56,7 +59,10 @@
       "summary": "Host your own Minecraft server (Java and Bedrock) and control it from anywhere, on a phone, tablet or computer.",
       "description": "Searver turns a spare Android phone or tablet, or a Windows or Linux computer, into a game server host. It runs Minecraft (Paper for Java, with a Geyser bridge so Bedrock players can join too), a Cloudflare tunnel so friends can reach it without opening ports, plugins from Modrinth, backups and a file manager. Control it from another phone or the web remote, see who is online, and update itself from this page. Your own web server code is optional.",
       "icon": "https://oeper.dev/searver.png?v=2",
-      "screenshots": ["https://oeper.dev/epicenter/shots/searver-1.webp?v=1", "https://oeper.dev/epicenter/shots/searver-2.webp?v=1"],
+      "screenshots": [
+        "https://oeper.dev/epicenter/shots/searver-1.webp?v=1",
+        "https://oeper.dev/epicenter/shots/searver-2.webp?v=1"
+      ],
       "categories": [
         "tools",
         "developer"
@@ -103,7 +109,10 @@
       "summary": "oeper.dev's app store: install and update oeper's apps and the community's.",
       "description": "Epicenter installs apps from oeper.dev and the community, keeps them up to date, and has For you, Top charts, Categories, full app pages with screenshots, ratings and reviews. It also updates itself.",
       "icon": "https://oeper.dev/icon.png",
-      "screenshots": ["https://oeper.dev/epicenter/shots/epicenter-1.webp?v=1", "https://oeper.dev/epicenter/shots/epicenter-2.webp?v=1"],
+      "screenshots": [
+        "https://oeper.dev/epicenter/shots/epicenter-1.webp?v=1",
+        "https://oeper.dev/epicenter/shots/epicenter-2.webp?v=1"
+      ],
       "categories": [
         "tools"
       ],
@@ -127,7 +136,11 @@
       "summary": "Make invoices and quotations on your phone and send them as PDFs.",
       "description": "Quick Invoice makes invoices and quotations on your phone. Keep your clients and business profiles, add your logo and signature, set your currency, tax and discounts, turn a quotation into an invoice, then share it as a PDF or print it. Export a backup to keep your data safe. It checks Epicenter for updates when it opens.",
       "icon": "https://oeper.dev/quickinvoice.png?v=2",
-      "screenshots": ["https://oeper.dev/epicenter/shots/quickinvoice-1.webp?v=1", "https://oeper.dev/epicenter/shots/quickinvoice-2.webp?v=1", "https://oeper.dev/epicenter/shots/quickinvoice-3.webp?v=1"],
+      "screenshots": [
+        "https://oeper.dev/epicenter/shots/quickinvoice-1.webp?v=1",
+        "https://oeper.dev/epicenter/shots/quickinvoice-2.webp?v=1",
+        "https://oeper.dev/epicenter/shots/quickinvoice-3.webp?v=1"
+      ],
       "categories": [
         "productivity",
         "tools"
@@ -150,7 +163,9 @@
       "summary": "See and control your Android devices on your Windows PC, several at once, with an adb terminal built in.",
       "description": "multiscrcpy shows every connected Android phone and tablet inside one window, over USB or Wi-Fi. Arrange the screens, device list and terminal however you like: split, tab, float, zoom and save layouts. It also takes screenshots, records, installs APKs, manages apps and works as an MCP server for AI tools. You need scrcpy installed: multiscrcpy uses your own copy and does not include it.",
       "icon": "https://oeper.dev/multiscrcpy/icon.png",
-      "screenshots": ["https://oeper.dev/epicenter/shots/multiscrcpy-1.webp?v=1"],
+      "screenshots": [
+        "https://oeper.dev/epicenter/shots/multiscrcpy-1.webp?v=1"
+      ],
       "categories": [
         "developer",
         "tools"
@@ -198,7 +213,9 @@
       "summary": "A better status widget for the MacBook touch bar (needs Pock).",
       "description": "Double-click Status.pock.zip to unzip it, then choose Status.pock and click Install Widget, then Install.",
       "icon": "https://raw.githubusercontent.com/oeper/pock.status/refs/heads/main/image.png",
-      "screenshots": ["https://oeper.dev/epicenter/shots/pock-status-1.webp?v=1"],
+      "screenshots": [
+        "https://oeper.dev/epicenter/shots/pock-status-1.webp?v=1"
+      ],
       "categories": [
         "utilities"
       ],
@@ -218,7 +235,9 @@
       "summary": "Window control buttons for the MacBook touch bar (needs Pock).",
       "description": "Double-click traffic-light.pock.zip to unzip it, then choose traffic-light.pock and click Install Widget, then Install.",
       "icon": "https://raw.githubusercontent.com/oeper/traffic-lights/refs/heads/main/image.png",
-      "screenshots": ["https://oeper.dev/epicenter/shots/pock-trafficlight-1.webp?v=1"],
+      "screenshots": [
+        "https://oeper.dev/epicenter/shots/pock-trafficlight-1.webp?v=1"
+      ],
       "categories": [
         "utilities"
       ],
@@ -239,7 +258,11 @@
       "summary": "Make and sequence haptic effects and vibration patterns on your phone.",
       "description": "Hapgen is a haptic studio for your phone. Build a pattern from the motor's built-in effects (tick, click, thud, rise, fall and more) plus buzzes and ramps you draw yourself, drag bars on a timeline to retime them or change their strength, or switch on Record and tap out a rhythm. Start from 12 starter feels such as Correct, Wrong, Streak up and Heartbeat, loop a pattern, then export it as Kotlin code or share it as JSON. Needs a phone with a vibration motor; strength control and the built-in effects depend on the motor.",
       "icon": "https://oeper.dev/hapgen.png?v=1",
-      "screenshots": ["https://oeper.dev/epicenter/shots/hapgen-1.webp?v=2", "https://oeper.dev/epicenter/shots/hapgen-2.webp?v=1", "https://oeper.dev/epicenter/shots/hapgen-3.webp?v=1"],
+      "screenshots": [
+        "https://oeper.dev/epicenter/shots/hapgen-1.webp?v=2",
+        "https://oeper.dev/epicenter/shots/hapgen-2.webp?v=1",
+        "https://oeper.dev/epicenter/shots/hapgen-3.webp?v=1"
+      ],
       "categories": [
         "tools",
         "developer"
@@ -263,7 +286,11 @@
       "summary": "A keyboard laid out like Gboard, with its own glide typing and a vocabulary you can export and import.",
       "description": "epickey is a keyboard that looks and behaves like Gboard, with the parts that annoyed people changed. It has its own glide typing decoder that reads the shape of your swipe, where it starts and ends, and how likely each word is. Suggestions and auto-correction fix one-letter slips, backspace after a glide removes the whole word, and the layout, long-press accents, symbols and emoji pages work the way you expect. The words it learns stay on your phone and you can save them as a word list, a Gboard-style dictionary zip or a JSON backup, and load them into any other keyboard. To bring words from Gboard, export its Personal dictionary and import the zip here, or import Android's own personal dictionary. Since 1.1.0 it also has the Gboard-style toolbar (four squares, emoji, settings, text editing, clipboard), a clipboard with pins and one-hour history, a text-editing keypad, emoji with categories and recents, number pad, one-handed mode, and plenty of ways to make it yours: accent colours, key shape and size, width and side, text shortcuts, and a settings file you can move to another phone. Since 1.2.0 it uses Google Sans everywhere and you can set your own colours, a picture behind the keys, key opacity and outline, and a separate height for landscape. Since 1.3.0 keys sink in as you press, a ripple spreads from your finger, popups pop and suggestions slide in (with a switch and a strength slider), and glide typing still finds the word when your swipe starts or ends on the wrong key. Not included yet: other languages, voice typing, translate, GIFs and emoji search.",
       "icon": "https://oeper.dev/epickey.png?v=1",
-      "screenshots": ["https://oeper.dev/epicenter/shots/epickey-1.webp?v=1", "https://oeper.dev/epicenter/shots/epickey-2.webp?v=1", "https://oeper.dev/epicenter/shots/epickey-3.webp?v=1"],
+      "screenshots": [
+        "https://oeper.dev/epicenter/shots/epickey-1.webp?v=1",
+        "https://oeper.dev/epicenter/shots/epickey-2.webp?v=1",
+        "https://oeper.dev/epicenter/shots/epickey-3.webp?v=1"
+      ],
       "categories": [
         "tools"
       ],
@@ -300,6 +327,33 @@
           "format": "apk",
           "url": "https://oeper.dev/download/torkh.apk",
           "manifest": "https://github.com/oeper/releases/releases/download/torkh-latest/update.json",
+          "minSdk": 26,
+          "arch": "universal"
+        }
+      ]
+    },
+    {
+      "id": "dev.oeper.nisw",
+      "package": "dev.oeper.nisw",
+      "name": "No Internet So What",
+      "summary": "14 multiplayer games for a flight, over Bluetooth or a hotspot, with no signal needed.",
+      "description": "No Internet So What (nisw) is a pocket games night that works with no internet at all. One phone hosts a room, friends join over Bluetooth or a hotspot (Android picks the link for you), and you play together. Games: Krill Race (a rarity-scored answer race), Word Duel (a shared Wordle), Draw & Guess, Chess, Battleships, Checkers, Connect Four, Crazy Cards, Tic-Tac-Toe, Reversi, Mancala, Dots & Boxes, Memory Match and Rock Paper Scissors. Bots fill empty seats and let you play solo. Everyone needs the app on an Android phone, and Bluetooth and Wi-Fi switched on (they work in airplane mode). The first time you host or join, Android asks for nearby-devices permission. Try a quick room together on the ground before you fly.",
+      "icon": "https://oeper.dev/nisw.png?v=1",
+      "screenshots": [
+        "https://oeper.dev/epicenter/shots/nisw-1.webp?v=1",
+        "https://oeper.dev/epicenter/shots/nisw-2.webp?v=1",
+        "https://oeper.dev/epicenter/shots/nisw-3.webp?v=1"
+      ],
+      "categories": [
+        "games"
+      ],
+      "author": "oeper",
+      "assets": [
+        {
+          "platform": "android",
+          "format": "apk",
+          "url": "https://oeper.dev/download/nisw.apk",
+          "manifest": "https://github.com/oeper/releases/releases/download/nisw-latest/update.json",
           "minSdk": 26,
           "arch": "universal"
         }
