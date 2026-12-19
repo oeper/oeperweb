@@ -337,7 +337,8 @@
   .toast {
     position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%) translateY(20px); background-color: #303034;
     box-shadow: 0 4px 12px rgba(0,0,0,0.4); border-radius: 16px; padding: 14px 24px; font-family: var(--oe-font-override, 'Google Sans', 'Product Sans', sans-serif);
-    font-size: 14px; color: #e3e2e6; opacity: 0; transition: opacity 0.25s, transform 0.25s; pointer-events: none; z-index: 100; white-space: nowrap;
+    font-size: 14px; color: #e3e2e6; opacity: 0; transition: opacity 0.25s, transform 0.25s; pointer-events: none; z-index: 100;
+    width: max-content; max-width: min(92vw, 560px); white-space: normal; overflow-wrap: anywhere; text-align: center; line-height: 1.4;
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
@@ -556,11 +557,14 @@ function timeAgo(ms) {
   if (s < 2592000) return Math.floor(s / 86400) + 'd ago';
   return new Date(ms).toLocaleDateString();
 }
+let toastTimer = 0;
 function showToast(msg) {
   const t = document.getElementById('toast');
   t.textContent = msg;
   t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 2800);
+  clearTimeout(toastTimer);
+  // long messages (errors) stay long enough to read in full
+  toastTimer = setTimeout(() => t.classList.remove('show'), Math.min(12000, Math.max(2800, String(msg).length * 70)));
 }
 function expiryLabel(expiresAt) {
   if (!expiresAt) return '';

@@ -99,6 +99,9 @@ function ensureWidget() {
     #oeUploadQueue .oe-uq-label { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
     #oeUploadQueue .oe-uq-label .material-symbols-rounded { font-size: 16px; color: var(--md-sys-color-primary, #a8c7fa); flex-shrink: 0; }
     #oeUploadQueue .oe-uq-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #oeUploadQueue .oe-uq-item.error { width: 340px; }
+    #oeUploadQueue .oe-uq-item.error .oe-uq-label { align-items: flex-start; }
+    #oeUploadQueue .oe-uq-item.error .oe-uq-text { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
     #oeUploadQueue .oe-uq-cancel {
       flex-shrink: 0; width: 20px; height: 20px; border: none; border-radius: 50%; background: none;
       color: inherit; opacity: 0.6; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0;
@@ -154,7 +157,9 @@ function renderWidget() {
     item.classList.toggle('error', !!u.error);
     item.classList.toggle('cancelled', !!u.cancelled);
     item.querySelector('.oe-uq-label > .material-symbols-rounded').textContent = icon;
-    item.querySelector('.oe-uq-text').textContent = text;
+    const textEl = item.querySelector('.oe-uq-text');
+    textEl.textContent = text;
+    textEl.title = text;
     item.querySelector('.oe-uq-cancel').style.display = (u.done || !u.cancel) ? 'none' : '';
     item.querySelector('.oe-uq-bar-fill').style.width = fillPct + '%';
   }
