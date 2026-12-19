@@ -104,6 +104,9 @@ body.mac.side-closed #top { padding-left: 82px; }
 .msg.assistant .mark .epic-face { width: 20px; height: 25px; overflow: visible; position: relative; z-index: 3; }
 .reply-bar { display: flex; align-items: center; gap: 8px; margin: 0 6px 8px; padding: 6px 6px 6px 12px; border-left: 3px solid var(--primary); border-radius: 8px; background: var(--surface-2); font-size: 13px; color: var(--muted); }
 .reply-bar[hidden] { display: none; }
+.reply-quote p, .reply-bar-text p { display: inline; margin: 0; }
+.reply-quote :is(h1,h2,h3,h4,h5,h6), .reply-bar-text :is(h1,h2,h3,h4,h5,h6) { display: inline; margin: 0; font-size: inherit; font-weight: 700; }
+.reply-quote :is(ul,ol,li,blockquote,pre,table), .reply-bar-text :is(ul,ol,li,blockquote,pre,table) { display: inline; margin: 0; padding: 0; border: 0; }
 .reply-bar .ms { font-size: 18px; }
 .reply-bar-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .reply-bar-text b { font-weight: 600; color: var(--text); font-size: 12px; }

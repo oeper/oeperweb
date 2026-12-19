@@ -159,6 +159,9 @@
   .chat-inputbar { position: relative; }
   .reply-bar { display: flex; align-items: center; gap: 8px; margin: 0 6px 6px; padding: 6px 8px 6px 12px; border-left: 3px solid var(--md-sys-color-primary); border-radius: 8px; background: var(--md-sys-color-surface-container, rgba(127,127,127,.12)); font-size: 13px; color: var(--md-sys-color-on-surface-variant); }
   .reply-bar[hidden] { display: none; }
+  .reply-quote p, .reply-bar-text p { display: inline; margin: 0; }
+  .reply-quote :is(h1,h2,h3,h4,h5,h6), .reply-bar-text :is(h1,h2,h3,h4,h5,h6) { display: inline; margin: 0; font-size: inherit; font-weight: 700; }
+  .reply-quote :is(ul,ol,li,blockquote,pre,table), .reply-bar-text :is(ul,ol,li,blockquote,pre,table) { display: inline; margin: 0; padding: 0; border: 0; }
   .reply-close { width: 28px; height: 28px; border: none; border-radius: 50%; background: none; color: inherit; cursor: pointer; display: flex; align-items: center; justify-content: center; flex: none; }
   .reply-close:hover { background: var(--md-sys-state-hover, rgba(127,127,127,.2)); }
   .reply-close .material-symbols-rounded { font-size: 18px; }
@@ -1440,15 +1443,21 @@ function renderChatFromHistory() {
 // Reply to a message: a small bar over the composer names what you are answering; the sent message carries a quote of it
 // (saved as replyTo) and the model is told which message it is a reply to.
 let replyTo = null;
+// the quoted text keeps its formatting (bold, italics, code, links); a cut at 200 characters can leave a half-open marker, which is dropped
+function quoteHtml(text) {
+  let t = String(text);
+  for (const mk of ['**', '`', '__']) { const n = t.split(mk).length - 1; if (n % 2) { const i = t.lastIndexOf(mk); t = t.slice(0, i) + t.slice(i + mk.length); } }
+  return parseAiMarkdown(t);
+}
 function replyQuoteEl(rt) {
   const q = document.createElement('div'); q.className = 'reply-quote';
-  q.innerHTML = '<b>' + (rt.role === 'assistant' ? 'epic AI' : 'You') + '</b><span></span>'; q.querySelector('span').textContent = rt.text;
+  q.innerHTML = '<b>' + (rt.role === 'assistant' ? 'epic AI' : 'You') + '</b><span></span>'; q.querySelector('span').innerHTML = quoteHtml(rt.text);
   return q;
 }
 function setReply(rt) {
   replyTo = rt;
   const bar = document.getElementById('replyBar'); bar.hidden = !rt;
-  if (rt) { document.getElementById('replyBarWho').textContent = 'Replying to ' + (rt.role === 'assistant' ? 'epic AI' : 'yourself'); document.getElementById('replyBarText').textContent = rt.text; }
+  if (rt) { document.getElementById('replyBarWho').textContent = 'Replying to ' + (rt.role === 'assistant' ? 'epic AI' : 'yourself'); document.getElementById('replyBarText').innerHTML = quoteHtml(rt.text); }
 }
 function toastMsg(t) { const d = document.createElement('div'); d.textContent = t; d.style.cssText = 'position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:300;padding:8px 16px;border-radius:999px;background:var(--md-sys-color-inverse-surface,#333);color:var(--md-sys-color-inverse-on-surface,#fff);font-size:13px'; document.body.appendChild(d); setTimeout(() => d.remove(), 1400); }
 // A small menu at the pointer: items = [icon, label, fn, disabled?] or null for a divider; closes on any outside click, scroll or Esc.

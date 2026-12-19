@@ -69,10 +69,16 @@ function faceFollowView() {
 }
 // Reply to a message: a bar over the composer, the sent message carries a quote (replyTo) and the model is told what it answers.
 let replyTo = null;
-function replyQuote(rt) { const q = el('div', 'reply-quote', '<b></b><span></span>'); q.querySelector('b').textContent = rt.role === 'assistant' ? 'epic AI' : 'You'; q.querySelector('span').textContent = rt.text; return q; }
+// the quoted text keeps its formatting (bold, italics, code, links); a cut at 200 characters can leave a half-open marker, which is dropped
+function quoteHtml(text) {
+  let t = String(text);
+  for (const mk of ['**', '`', '__']) { const n = t.split(mk).length - 1; if (n % 2) { const i = t.lastIndexOf(mk); t = t.slice(0, i) + t.slice(i + mk.length); } }
+  return parseAiMarkdown(t);
+}
+function replyQuote(rt) { const q = el('div', 'reply-quote', '<b></b><span></span>'); q.querySelector('b').textContent = rt.role === 'assistant' ? 'epic AI' : 'You'; q.querySelector('span').innerHTML = quoteHtml(rt.text); return q; }
 function setReply(rt) {
   replyTo = rt; const bar = $('replyBar'); if (!bar) return; bar.hidden = !rt;
-  if (rt) { $('replyBarWho').textContent = 'Replying to ' + (rt.role === 'assistant' ? 'epic AI' : 'yourself'); $('replyBarText').textContent = rt.text; }
+  if (rt) { $('replyBarWho').textContent = 'Replying to ' + (rt.role === 'assistant' ? 'epic AI' : 'yourself'); $('replyBarText').innerHTML = quoteHtml(rt.text); }
 }
 function startReply(i) {
   const m = cur() && cur().messages[i]; if (!m || typeof m.content !== 'string') return;
