@@ -2692,7 +2692,17 @@ async function sendToModel(chat) {
     const me = getCurrentUser();
     const counted = await workerCountsUsage();
     const authHeaders = counted && me ? { Authorization: 'Bearer ' + await me.getIdToken() } : undefined;
-    const res = await chatFetch(AI_ENDPOINT, { ...(counted ? { app: 'epicai' } : {}), messages: wireMessages, model: modelDropdown.getValue() || undefined, mode: (() => { try { return localStorage.getItem('oe-ai-mode') || undefined; } catch { return undefined; } })(), oneTools: aiFeaturesEnabled() || undefined, botTools: aiFeaturesEnabled() || undefined, imageTools: (counted && me) ? true : undefined, googleTools: (counted && me && googleConnectedCached()) ? true : undefined }, controller.signal, authHeaders);
+    // the picture epic AI drew (or edited) in its previous reply, so "make it look like ..." can edit it (the worker only uses it when edit_image needs one)
+    let lastPicture;
+    if (counted && me) {
+      try {
+        const prev = [...compact.msgs].reverse().find(m => m.role === 'assistant');
+        const note = prev && prev.images && prev.images[prev.images.length - 1];
+        const rec = note && await shrinkPicture(await PicStore.get(note.id));
+        if (rec && rec.data) lastPicture = 'data:' + (rec.mime || 'image/jpeg') + ';base64,' + rec.data;
+      } catch {}
+    }
+    const res = await chatFetch(AI_ENDPOINT, { ...(counted ? { app: 'epicai' } : {}), lastPicture, messages: wireMessages, model: modelDropdown.getValue() || undefined, mode: (() => { try { return localStorage.getItem('oe-ai-mode') || undefined; } catch { return undefined; } })(), oneTools: aiFeaturesEnabled() || undefined, botTools: aiFeaturesEnabled() || undefined, imageTools: (counted && me) ? true : undefined, googleTools: (counted && me && googleConnectedCached()) ? true : undefined }, controller.signal, authHeaders);
     if (!res.ok || !res.body) {
       let msg = `Server error (${res.status})`;
       try { msg = (await res.json()).error || msg; } catch {}
