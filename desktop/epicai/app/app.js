@@ -1056,10 +1056,17 @@ function paintModelBtn() {
   $('modelBtn').closest('.model-wrap').hidden = !items.length;
   $('modelName').textContent = cur ? shortModel(cur.label) : 'Gemma';
 }
-function closeModelMenu() { $('modelMenu').hidden = true; $('modelBtn').setAttribute('aria-expanded', 'false'); }
+function closeModelMenu() {
+  const m = $('modelMenu'); $('modelBtn').setAttribute('aria-expanded', 'false');
+  if (m.hidden || m.classList.contains('closing')) return;
+  m.classList.add('closing');   // fade out first, then hide (the timer covers reduced motion)
+  const done = () => { m.classList.remove('closing'); if ($('modelBtn').getAttribute('aria-expanded') !== 'true') m.hidden = true; };
+  m.addEventListener('animationend', e => { if (e.target === m) done(); }, { once: true });
+  setTimeout(() => { if (m.classList.contains('closing')) done(); }, 260);
+}
 $('modelBtn').addEventListener('click', e => {
   e.stopPropagation();
-  const menu = $('modelMenu'); if (!menu.hidden) { closeModelMenu(); return; }
+  const menu = $('modelMenu'); if (!menu.hidden && !menu.classList.contains('closing')) { closeModelMenu(); return; }
   const cur = $('modelPick').value; menu.innerHTML = '';
   for (const m of modelList.items || []) {
     const row = el('button', '', ''); row.setAttribute('role', 'menuitemradio'); row.setAttribute('aria-checked', String(m.key === cur));
@@ -1071,7 +1078,7 @@ $('modelBtn').addEventListener('click', e => {
     });
     menu.appendChild(row);
   }
-  menu.hidden = false; $('modelBtn').setAttribute('aria-expanded', 'true');
+  menu.classList.remove('closing'); menu.hidden = false; $('modelBtn').setAttribute('aria-expanded', 'true');
 });
 document.addEventListener('click', e => { if (!e.target.closest('#modelMenu')) closeModelMenu(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModelMenu(); });

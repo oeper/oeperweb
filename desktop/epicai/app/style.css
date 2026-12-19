@@ -517,6 +517,14 @@ body.on-page #scroll, body.on-page #dock { display: none; }
 .model-btn[aria-expanded="true"] .ms { transform: rotate(180deg); }
 .model-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 60; min-width: 250px; padding: 6px; border-radius: 16px; background: var(--surface-2, #2b2b2b); color: var(--text); box-shadow: 0 8px 28px rgba(0,0,0,.35); }
 .model-menu[hidden] { display: none; }
+.model-menu { transform-origin: top right; animation: mmIn .22s cubic-bezier(.2,.9,.3,1.15) both; }
+.model-menu.closing { animation: mmOut .15s ease-in both; pointer-events: none; }
+.model-menu > button { animation: mmRow .26s ease-out both; }
+.model-menu > button:nth-child(2) { animation-delay: .03s; } .model-menu > button:nth-child(3) { animation-delay: .06s; } .model-menu > button:nth-child(n+4) { animation-delay: .09s; }
+@keyframes mmIn { from { opacity: 0; transform: translateY(-8px) scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes mmOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-6px) scale(.95); } }
+@keyframes mmRow { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .model-menu, .model-menu.closing, .model-menu > button { animation: none !important; } }
 .model-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .model-menu button:hover { background: var(--hover, rgba(128,128,128,.16)); }
 .model-menu .mm-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
