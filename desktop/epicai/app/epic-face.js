@@ -9,6 +9,7 @@
 const mirror = a => [379 - a[0], a[1], 379 - a[2], a[3], 379 - a[4], a[5], 379 - a[6], a[7]];
 const line = (a, b, c, d) => [a, b, a + (c - a) / 3, b + (d - b) / 3, a + 2 * (c - a) / 3, b + 2 * (d - b) / 3, c, d];
 const arch = (cx, cy, hw, peak) => [cx - hw, cy, cx - hw * .55, cy - peak * 1.33, cx + hw * .55, cy - peak * 1.33, cx + hw, cy];
+const GESTURE_MS_ONCE = 1200;   // a nod (two beats) or shake (three) lasts this long and then the head rests
 const EXTRAS = ['dots', 'zzz', 'xeyes', 'spark', 'q'];
 const NEUTRAL_MOUTH = [40, 421, 140, 454.333, 240, 454.333, 340, 421];
 
@@ -19,7 +20,7 @@ const DEFS = {
   neutral: { L: line(42, 40, 42, 260), M: NEUTRAL_MOUTH },
   thinking: { L: line(56, 73, 56, 243), R: line(330.5, 12.5, 330.5, 192.5), M: [151.1, 442.3, 200.6, 431.7, 260, 418.6, 338.5, 388.4], T: [337.3, 388.1, 330.7, 410, 322.4, 436.3, 299, 472], mw: 56, x: ['dots'] },
   listening: { L: line(42, 10, 42, 285), M: line(150, 445, 230, 445), mw: 56, wob: { y: 3, ms: 1400 } },
-  speaking: { L: line(42, 40, 42, 260), M: [60, 415, 140, 470, 240, 470, 320, 415], mw: 66, loopM: { to: line(172, 456, 208, 456), ms: 340, w: 112 } },   // the mouth really opens: the smile shrinks to a short stroke that gets fat, a round open mouth, and back
+  speaking: { L: line(42, 40, 42, 260), M: [60, 415, 140, 470, 240, 470, 320, 415], mw: 66, loopM: { to: [60, 415, 142.5, 415, 241, 415, 320, 415], ms: 340 } },   // the owner's redesign (2026-12-19): the mouth flaps between the smile and a flat line of the same width
   excited: { L: [-6, 172, 15.6, 62.9, 68.4, 62.9, 90, 172], R: [385, 172, 363.4, 62.9, 310.6, 62.9, 289, 172], ew: 56, M: [10, 385, 120, 505, 260, 505, 370, 385], mw: 84, wob: { y: 14, ms: 340 }, x: ['spark'], back: true },
   proud: { L: [-7.8, 189.1, 17.7, 243, 68.1, 238.6, 83.9, 181.1], R: [377.7, 155.4, 362, 212.9, 311.6, 217.3, 286.1, 163.4], ew: 50, M: [86.6, 418.8, 169.2, 444.7, 248.8, 437.7, 325.7, 397.8], mw: 66 },
   confused: { L: [56.5, 57.7, 51.4, 115.8, 46.3, 174, 41.3, 232], R: [355.6, 23.6, 350.4, 83.4, 345.2, 143.2, 339.9, 203], M: [22.3, 426.1, 106.8, 378.3, 236.6, 500.1, 322, 442.3], mw: 58, x: ['q'] },
@@ -28,10 +29,10 @@ const DEFS = {
   working: { L: line(8, 125, 76, 175), ew: 64, M: line(110, 442, 270, 442), mw: 56, wob: { x: 6, ms: 1800 } },
   dead: { L: line(42, 40, 42, 260), hide: true, M: [52, 376.6, 136.4, 351.1, 244.9, 441.1, 330.3, 408.7], T: [224, 445, 224, 533, 341.7, 486.3, 328.5, 409.5], mw: 56, x: ['xeyes'] },
   // searching: eyes follow a magnifying glass that sweeps beside the face (mag = the glass extra, pose slot 43)
-  searching: { L: line(66, 50, 66, 235), R: line(337, 50, 337, 235), M: [90, 420, 160, 448, 250, 448, 330, 415], mw: 66, mag: true },
+  searching: { L: line(140, 50, 140, 235), R: line(349, 50, 349, 235), M: [108.5, 383.5, 249.5, 346.9, 340, 338, 324.5, 373], mw: 66, mag: true },   // redesigned 2026-12-19: eyes and mouth look right, toward the glass
   // yes / no gestures: the head moves for a couple of beats (once = starts from rest when the emotion starts), then the caller goes back to whatever it was doing
-  nod: { L: line(42, 40, 42, 260), M: [40, 415, 140, 462, 240, 462, 340, 415], wob: { y: 20, ms: 600, once: true } },
-  shake: { L: line(42, 40, 42, 260), M: line(120, 440, 260, 440), mw: 60, wob: { x: 22, ms: 400, once: true } },
+  nod: { L: line(42, 40, 42, 260), M: [40, 415, 140, 462, 240, 462, 340, 415], wob: { y: 10, ms: 600, once: true } },
+  shake: { L: line(42, 40, 42, 260), M: line(120, 440, 260, 440), mw: 60, wob: { x: 12, ms: 400, once: true } },
   curious: { L: [58.4, -9.8, 52.1, 80, 45.8, 169.8, 39.6, 259.6], R: [347.8, 80.6, 344.1, 133.8, 340.4, 187.1, 336.6, 240.3], M: line(172.1, 429.2, 184, 430.1), mw: 64 },
 };
 export const EMOTIONS = Object.keys(DEFS);
@@ -60,7 +61,7 @@ export const faceMarkup = cls => `<svg class="epic-face ${cls || ''}" viewBox="-
   + '<g class="ef-x ef-zzz" fill="currentColor" font-family="system-ui,sans-serif" font-weight="800"><text x="290" y="70" font-size="70">z</text><text x="330" y="10" font-size="56">z</text><text x="362" y="-36" font-size="42">z</text></g>'
   + '<g class="ef-x ef-xeyes" fill="none" stroke="currentColor" stroke-width="34" stroke-linecap="round"><path d="M20.5 99L88.6 189.4M99.8 110.1L9.4 178.2M312.7 140.1L380.7 230.4M391.9 151.2L301.5 219.3"/></g>'
   + '<g class="ef-x ef-spark" fill="none" stroke="currentColor" stroke-width="14" stroke-linecap="round"><path d="M-12 40h40M8 20v40M372 20h40M392 0v40M368 300h36M386 282v36"/></g>'
-  + '<g class="ef-mag"><g fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="520" cy="170" r="62" stroke-width="24"/><path d="M566 216L626 280" stroke-width="30"/></g></g>'
+  + '<g class="ef-mag"><g fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="530" cy="213" r="62" stroke-width="24"/><path d="M484 259L420 319" stroke-width="30"/></g></g>'
   + '<g class="ef-x ef-q"><text x="158" y="175" font-size="120" font-weight="800" font-family="system-ui,sans-serif" fill="currentColor">?</text></g>'
   + '</g></svg>';
 
@@ -101,10 +102,16 @@ function render(now) {
     for (let i = 0; i < 8; i++) p[o + i] += (c[i] - p[o + i]) * b;
     p[24] += (52 - p[24]) * b;
   }
+  // a nod / shake is the head TURNING, not the picture sliding: a nod tips the face forward (eyes drop toward the mouth, the face is squashed from top to bottom), a shake turns it side to side (features slide and squeeze together, a small tilt)
+  if (d.wob && d.wob.once && !still && now - st.t0 < GESTURE_MS_ONCE) {
+    const ph = (now - st.t0) / d.wob.ms * 2 * Math.PI;
+    if (d.wob.y) { const s = (1 - Math.cos(ph)) / 2, k = 1 - .2 * s; for (let i = 1; i < 16; i += 2) p[i] += 22 * s; for (let i = 1; i < 24; i += 2) p[i] = 230 + (p[i] - 230) * k; p[24] *= 1 - .08 * s; }
+    if (d.wob.x) { const g = Math.sin(ph), k = 1 - .16 * Math.abs(g); for (let i = 0; i < 16; i += 2) p[i] += 16 * g; for (let i = 16; i < 24; i += 2) p[i] += 6 * g; for (let i = 0; i < 24; i += 2) p[i] = 190 + (p[i] - 190) * k; p[27] += 5 * g; }
+  }
   if (d.loopM && !still) { const k = (Math.sin(now / d.loopM.ms * 2 * Math.PI) + 1) / 2; for (let i = 0; i < 8; i++) p[16 + i] += (d.loopM.to[i] - p[16 + i]) * k; if (d.loopM.w) p[25] += (d.loopM.w - p[25]) * k; }
   let dx = 0, dy = 0;
   if (d.wob && !still) {
-    if (d.wob.once) { const ph = (now - st.t0) / d.wob.ms * 2 * Math.PI; dx = (d.wob.x || 0) * Math.sin(ph); dy = (d.wob.y || 0) * (1 - Math.cos(ph)) / 2; }   // nod = down and back up, shake = left and right
+    if (d.wob.once) { if (now - st.t0 < GESTURE_MS_ONCE) { const ph = (now - st.t0) / d.wob.ms * 2 * Math.PI; dx = (d.wob.x || 0) * Math.sin(ph); dy = (d.wob.y || 0) * (1 - Math.cos(ph)) / 2; } }   // nod = down and back up, shake = left and right; it stops by itself after 1.2 s, never goes on forever
     else { const a = Math.sin(now / d.wob.ms * 2 * Math.PI); dx = (d.wob.x || 0) * a; dy = (d.wob.y || 0) * Math.sin(now / d.wob.ms * 2 * Math.PI + (d.wob.x ? 1.3 : 0)); }
   }
   for (const svg of st.faces) {
@@ -138,7 +145,7 @@ function frame(now) {
     if (t >= 1) { st.dur = 0; st.cur = [...st.to]; } else busy = true;
   }
   if (st.blinkT0 >= 0) busy = true;
-  if ((st.def.wob || st.def.loopM) && !reduced()) busy = true;
+  if ((st.def.wob || st.def.loopM) && !reduced() && !(st.def.wob && st.def.wob.once && now - st.t0 >= GESTURE_MS_ONCE && !st.def.loopM)) busy = true;
   render(now);
   if (busy) st.raf = requestAnimationFrame(frame);
 }
@@ -204,7 +211,7 @@ export function staticFaceSvg(name) {
   if (on('zzz')) extra.push('<g id="zzz" fill="#111" stroke="none" font-family="sans-serif" font-weight="800"><text x="290" y="70" font-size="70">z</text><text x="330" y="10" font-size="56">z</text><text x="362" y="-36" font-size="42">z</text></g>');
   if (on('xeyes')) extra.push('<path id="x-eyes" d="M20.5 99L88.6 189.4M99.8 110.1L9.4 178.2M312.7 140.1L380.7 230.4M391.9 151.2L301.5 219.3" stroke-width="34"/>');
   if (on('spark')) extra.push('<path id="sparks" d="M-12 40h40M8 20v40M372 20h40M392 0v40M368 300h36M386 282v36" stroke-width="14"/>');
-  if (d.mag) extra.push('<g id="magnifier"><circle cx="520" cy="170" r="62" stroke-width="24"/><path d="M566 216L626 280" stroke-width="30"/></g>');
+  if (d.mag) extra.push('<g id="magnifier"><circle cx="530" cy="213" r="62" stroke-width="24"/><path d="M484 259L420 319" stroke-width="30"/></g>');
   if (on('q')) extra.push('<text id="question" x="158" y="175" font-size="120" font-weight="800" font-family="sans-serif" fill="#111" stroke="none">?</text>');
   const body = `<g fill="none" stroke="#111" stroke-linecap="round" stroke-linejoin="round">${d.hide ? '' : w(p.slice(0, 8), 'eye-left', p[24]) + w(p.slice(8, 16), 'eye-right', p[24])}${w(p.slice(16, 24), 'mouth', p[25])}${p[42] ? w(p.slice(34, 42), 'mouth', p[25]) : ''}${extra.join('')}</g>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 980 606" width="980" height="606"><g transform="translate(0 ${f(p[28])}) rotate(${f(p[27])} 190 230)">${body}</g></svg>\n`;
