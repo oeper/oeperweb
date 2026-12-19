@@ -24,8 +24,17 @@
         {
           "platform": "android",
           "format": "apk",
+          "label": "Standard",
+          "url": "https://oeper.dev/download/epic-ai-android-safe.apk",
+          "manifest": "https://github.com/oeper/releases/releases/download/epicai-safe-latest/update.json",
+          "minSdk": 31,
+          "arch": "universal"
+        },
+        {
+          "platform": "android",
+          "format": "apk",
+          "label": "Full (phone control, notifications, floating face)",
           "url": "https://oeper.dev/download/epic-ai-android.apk",
-          "manifest": "https://github.com/oeper/releases/releases/download/epicai-latest/update.json",
           "minSdk": 31,
           "arch": "universal"
         },

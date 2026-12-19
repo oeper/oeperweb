@@ -11,6 +11,7 @@ const DESKTOP = 'https://github.com/oeper/oeperweb/releases/download/epicai-desk
 const EPIC_UI = 'https://oeper.dev/desktop/epicai/app/';
 const FILES = {
   'epic-ai-android.apk': ['https://github.com/oeper/releases/releases/download/epicai-latest/EpicAI.apk', 'EpicAI.apk', 'application/vnd.android.package-archive'],
+  'epic-ai-android-safe.apk': ['https://github.com/oeper/releases/releases/download/epicai-safe-latest/EpicAI-safe.apk', 'EpicAI-safe.apk', 'application/vnd.android.package-archive'],
   'epicenter-android.apk': ['https://github.com/oeper/releases/releases/download/epicenter-latest/Epicenter.apk', 'Epicenter.apk', 'application/vnd.android.package-archive'],
   'epic-ai-wear.apk': ['https://github.com/oeper/releases/releases/download/epicai-wear-latest/EpicAI-Wear.apk', 'EpicAI-Wear.apk', 'application/vnd.android.package-archive'],
   'quickinvoice.apk': ['https://github.com/oeper/releases/releases/download/quickinvoice-latest/QuickInvoice.apk', 'QuickInvoice.apk', 'application/vnd.android.package-archive'],
