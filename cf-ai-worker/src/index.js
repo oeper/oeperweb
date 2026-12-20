@@ -1021,6 +1021,18 @@ const TOOL_FUNCTIONS = {
 };
 const MAX_TOOL_ROUNDS = 3;
 
+/** Fixed answers to a fixed question; `null` when the newest message is not one of them. */
+function easterEgg(messages) {
+  const text = m => (m && m.role === 'user' ? (typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map(p => (p && typeof p.text === 'string' ? p.text : '')).join(' ') : '') : null);
+  const last = text(messages[messages.length - 1]);
+  if (last === null || last.length > 120) return null;
+  // "what does the cow say" right after the capital of France came up in this chat
+  if (/\bwhat\s+does\s+(the\s+|a\s+)?cow\s+say\b/i.test(last) && messages.slice(0, -1).some(m => /capital\s+of\s+france/i.test(text(m) || ''))) {
+    return 'oh moo moo moo, I speak that too. all day!';
+  }
+  return null;
+}
+
 async function handleChat(request, env) {
   let body;
   try {
@@ -1069,6 +1081,20 @@ async function handleChat(request, env) {
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   if (!checkRateLimit(ip)) {
     return json({ error: 'Too many requests — please slow down and try again in a few minutes.' }, 429, request);
+  }
+
+  // Easter eggs: a fixed answer for a fixed question, no model and nothing counted.
+  const egg = body.app === 'epicai' && body.quiet !== true ? easterEgg(messages) : null;
+  if (egg) {
+    const enc = new TextEncoder();
+    const eggStream = new ReadableStream({
+      start(c) {
+        c.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: egg } }] })}\n\n`));
+        c.enqueue(enc.encode('data: [DONE]\n\n'));
+        c.close();
+      },
+    });
+    return new Response(eggStream, { status: 200, headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', ...corsHeaders(request) } });
   }
 
   // epic AI's own chat (the site's ai page and the Android app say so with app:"epicai") has a daily token allowance per person.
