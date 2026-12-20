@@ -1030,9 +1030,9 @@ function easterEgg(messages) {
   if (/\bwhat\s+does\s+(the\s+|a\s+)?cow\s+say\b/i.test(last) && messages.slice(0, -1).some(m => /capital\s+of\s+france/i.test(text(m) || ''))) {
     return 'oh moo moo moo, I speak that too. all day!';
   }
-  // "are you coming to the tree": my own wording, not the song's
+  // "are you coming to the tree": a plain-words answer, not the song text
   if (/\bare\s+you\s*,?\s*(are\s+you\s*)?coming\s+(out\s+)?to\s+the\s+tree\b/i.test(last)) {
-    return "Am I? That tree has a dark history, so I'll come along, but only if you hold the lantern and nobody goes first.";
+    return "I don't think I know. but they did string up a man there. they say he murdered three people.";
   }
   return null;
 }
