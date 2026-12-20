@@ -411,7 +411,7 @@ import {
   onAccountChange, handleOf, signIn, signOutUser,
   isOwnerEmail, listSessions, removeSession, getCurrentDeviceId,
   getCurrentUser, isHandleAvailable, setMyHandle, SERVER_ENDPOINT,
-} from './shared/account.js?v=45';
+} from './shared/account.js?v=46';
 import { mountTopNav } from './shared/topnav.js?v=58';
 import { mountThemePicker } from './shared/theme-picker.js?v=4';
 import { mountFooter } from './shared/footer.js?v=8';
@@ -672,7 +672,7 @@ function wireQuickSignIn() {
     clearInterval(quickTimer);
     sub.textContent = 'making a code…';
     try {
-      const { createQuickCode } = await import('./shared/account.js?v=45');
+      const { createQuickCode } = await import('./shared/account.js?v=46');
       const r = await createQuickCode();
       const end = Date.now() + r.expiresIn * 1000;
       const tick = () => {

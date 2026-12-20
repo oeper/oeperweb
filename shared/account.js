@@ -468,6 +468,8 @@ onAuthStateChanged(auth, async user => {
   }
   authReady = true;
   notify();
+  // "is this you?" prompts for sign-ins started on another device (approveSignInStart); one watcher per tab, stops on sign-out
+  import('./approve-prompt.js?v=1').then(m => m.watchApprovals(user ? { base: APPROVE_API, token: () => user.getIdToken() } : null)).catch(() => {});
   if (!user) signInMethods(); // looked up ahead of the click so the sign-in popup still opens from the click (Safari is strict about that)
 });
 
@@ -573,8 +575,8 @@ export function signIn() {
   }
   // when Firebase has more than Google switched on, ask which one (shared/signin-ui.js); otherwise straight to Google as before
   return signInMethods().then(m => {
-    return import('./signin-ui.js?v=2').then(ui => ui.chooseSignIn({
-      methods: m, google: googleSignIn, other: signInWithOther, password: passwordSignIn, reset: passwordReset, code: quickCodeSignIn, phoneStart: m.phone ? phoneSignInStart : null,
+    return import('./signin-ui.js?v=3').then(ui => ui.chooseSignIn({
+      methods: m, google: googleSignIn, other: signInWithOther, password: passwordSignIn, reset: passwordReset, code: quickCodeSignIn, approve: approveSignInStart, phoneStart: m.phone ? phoneSignInStart : null,
     }));
   });
 }
@@ -679,6 +681,36 @@ export async function quickCodeSignIn(code) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.token) throw new Error(j.error || 'that code did not work');
   return (await signInWithCustomToken(auth, j.token)).user;
+}
+// ---- approve on another device (2026-12-20) ----
+// Signed out: type your email, this screen shows a 2-digit number, and any device already signed in as that email asks "is this you?" with
+// three numbers to choose from (shared/approve-prompt.js). Picking the right one signs this device in. 3 minutes, once.
+const APPROVE_API = 'https://oeper-ai.oeper.workers.dev/api/approve/';
+/** -> { number, expiresIn, done: Promise<user>, cancel() }  (done rejects with Error.code 'oe/approve-denied' | 'oe/approve-expired' | 'oe/approve-cancelled') */
+export async function approveSignInStart(email) {
+  if (!hasConsent() && !(await askConsent())) throw Object.assign(new Error('you need to agree to the terms first'), { code: 'oe/consent-declined' });
+  const r = await fetch(APPROVE_API + 'start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.id) throw new Error(j.error || 'could not start that');
+  let stop = false;
+  const fail = (code, msg) => Object.assign(new Error(msg), { code });
+  const done = (async () => {
+    const until = Date.now() + (j.expiresIn + 5) * 1000;
+    while (!stop && Date.now() < until) {
+      await new Promise(res => setTimeout(res, 2000));
+      if (stop) break;
+      const s = await fetch(APPROVE_API + 'status', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: j.id, secret: j.secret }) })
+        .then(x => x.json()).catch(() => null);
+      if (!s) continue; // offline for a moment: keep trying until it runs out
+      if (s.status === 'approved' && s.token) return (await signInWithCustomToken(auth, s.token)).user;
+      if (s.status === 'denied') throw fail('oe/approve-denied', 'that request was turned down on your other device.');
+      if (s.status === 'expired' || s.status === 'gone') break;
+      if (s.status === 'error') throw new Error(s.error || 'could not sign you in');
+    }
+    throw stop ? fail('oe/approve-cancelled', 'cancelled') : fail('oe/approve-expired', 'nobody approved it in time. try again.');
+  })();
+  done.catch(() => {});
+  return { number: j.number, expiresIn: j.expiresIn, done, cancel() { stop = true; } };
 }
 /** Sign in with a phone number that is linked to an account (settings > quick sign-in). Step 1: texts a 6-digit code. -> { confirm(code) } */
 let phoneCaptcha = null;

@@ -1337,6 +1337,48 @@ async function handleQuick(request, env, what) {
   try { return json({ token: await mintCustomToken(env, r.uid) }, 200, request); }
   catch (e) { return json({ error: 'Could not sign you in. Try again.' }, 500, request); }
 }
+// Approve-on-your-phone sign-in (2026-12-20): see Ledger.approveStart. start/status are for the signed-out device, pending/decide for a signed-in one.
+function deviceLabel(request) {
+  const ua = request.headers.get('user-agent') || '';
+  let os = 'a device';
+  if (/Android/i.test(ua)) os = 'Android'; else if (/iPhone|iPad|iPod/i.test(ua)) os = 'iOS'; else if (/Windows/i.test(ua)) os = 'Windows';
+  else if (/Mac OS X/i.test(ua)) os = 'macOS'; else if (/CrOS/i.test(ua)) os = 'ChromeOS'; else if (/Linux/i.test(ua)) os = 'Linux';
+  let app = 'a browser';
+  if (/EpicAI|epicai/i.test(ua)) app = 'epic AI'; else if (/Edg\//.test(ua)) app = 'Edge'; else if (/OPR\//.test(ua)) app = 'Opera';
+  else if (/Firefox\//.test(ua)) app = 'Firefox'; else if (/Chrome\//.test(ua)) app = 'Chrome'; else if (/Safari\//.test(ua)) app = 'Safari';
+  return app + ' on ' + os;
+}
+async function handleApprove(request, env, what) {
+  if (!serviceAccountConfigured(env)) return json({ error: 'Sign-in approval is not switched on yet.' }, 503, request);
+  const L = ledgerOf(env);
+  if (what === 'start') {
+    const body = await readBody(request);
+    const email = String(body.email || '').trim().toLowerCase();
+    if (!/^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(email)) return json({ error: "That doesn't look like an email address." }, 400, request);
+    const cf = request.cf || {};
+    const place = [cf.city, cf.country].filter(Boolean).join(', ');
+    const r = await L.approveStart(email, deviceLabel(request), place, request.headers.get('cf-connecting-ip') || 'unknown');
+    if (r.error) return json({ error: 'Too many requests. Wait a few minutes and try again.' }, 429, request);
+    // the same answer whether or not the address has an account, so this can't be used to find out who is signed up
+    return json({ id: r.id, secret: r.secret, number: r.num, expiresIn: Math.max(1, Math.round((r.exp - Date.now()) / 1000)) }, 200, request);
+  }
+  if (what === 'status') {
+    const body = await readBody(request);
+    const r = await L.approveStatus(String(body.id || ''), String(body.secret || ''));
+    if (r.status !== 'approved') return json({ status: r.status }, 200, request);
+    try { return json({ status: 'approved', token: await mintCustomToken(env, r.uid) }, 200, request); }
+    catch { return json({ status: 'error', error: 'Could not sign you in. Try again.' }, 500, request); }
+  }
+  const user = await userFromRequest(request, env);
+  if (!user || !user.uid || !user.email) return json({ error: 'Sign in first.' }, 401, request);
+  const email = user.email.toLowerCase();
+  if (what === 'pending') return json({ requests: await L.approvePending(email) }, 200, request);
+  const body = await readBody(request);
+  const r = await L.approveDecide(email, user.uid, String(body.id || ''), body.yes === true, body.pick);
+  if (r.error === 'wrong') return json({ error: 'That was not the number on the other screen, so the request was cancelled.' }, 400, request);
+  if (r.error) return json({ error: 'That request has expired.' }, 404, request);
+  return json({ ok: true, denied: !!r.denied }, 200, request);
+}
 async function handleShareDelete(request, env, id) {
   const user = await userFromRequest(request, env);
   if (!user) return json({ error: 'Sign in first.' }, 401, request);
@@ -1868,6 +1910,10 @@ export default {
       if (url.pathname === '/api/google/disconnect' && request.method === 'POST') return handleGoogle(request, env, 'disconnect');
       if (url.pathname === '/api/quick/create' && request.method === 'POST') return handleQuick(request, env, 'create');
       if (url.pathname === '/api/quick/redeem' && request.method === 'POST') return handleQuick(request, env, 'redeem');
+      if (url.pathname === '/api/approve/start' && request.method === 'POST') return handleApprove(request, env, 'start');
+      if (url.pathname === '/api/approve/status' && request.method === 'POST') return handleApprove(request, env, 'status');
+      if (url.pathname === '/api/approve/pending' && request.method === 'GET') return handleApprove(request, env, 'pending');
+      if (url.pathname === '/api/approve/decide' && request.method === 'POST') return handleApprove(request, env, 'decide');
       if (url.pathname === '/api/share' && request.method === 'POST') return handleShareSave(request, env);
       if (url.pathname === '/api/shares' && request.method === 'GET') return handleShareList(request, env);
       const sm = /^\/api\/share\/([A-Za-z0-9_-]{6,24})$/.exec(url.pathname);

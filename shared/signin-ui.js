@@ -33,6 +33,18 @@ export function chooseSignIn(api) {
         <div style="display:flex;align-items:center;gap:10px;margin:12px 0;font-size:12px;color:var(--md-sys-color-on-surface-variant,#c4c7c5);"><span style="flex:1;height:1px;background:currentColor;opacity:.3"></span>or use a quick code<span style="flex:1;height:1px;background:currentColor;opacity:.3"></span></div>
         <div style="font-size:13px;line-height:1.5;margin-bottom:8px;color:var(--md-sys-color-on-surface-variant,#c4c7c5);">on a device where you're already signed in, open settings &gt; quick sign-in and make a 6-digit code.</div>
         <div style="display:flex;gap:8px;"><input id="oeSiCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="6-digit code" style="${css.input}margin-bottom:0;letter-spacing:.2em;"><button type="button" id="oeSiCodeGo" style="${css.btn}${css.main}width:auto;padding:0 18px;">go</button></div>` : ''}
+        ${api.approve ? `
+        <div style="display:flex;align-items:center;gap:10px;margin:12px 0;font-size:12px;color:var(--md-sys-color-on-surface-variant,#c4c7c5);"><span style="flex:1;height:1px;background:currentColor;opacity:.3"></span>or approve on another device<span style="flex:1;height:1px;background:currentColor;opacity:.3"></span></div>
+        <div id="oeSiAp1">
+          <div style="font-size:13px;line-height:1.5;margin-bottom:8px;color:var(--md-sys-color-on-surface-variant,#c4c7c5);">we'll ask a device where you're already signed in.</div>
+          <div style="display:flex;gap:8px;"><input id="oeSiApEmail" type="email" autocomplete="email" placeholder="your email" style="${css.input}margin-bottom:0;"><button type="button" id="oeSiApGo" style="${css.btn}${css.main}width:auto;padding:0 18px;white-space:nowrap;">ask</button></div>
+        </div>
+        <div id="oeSiAp2" style="display:none;text-align:center;">
+          <div style="font-size:13px;line-height:1.5;color:var(--md-sys-color-on-surface-variant,#c4c7c5);">on your other device, tap this number:</div>
+          <div id="oeSiApNum" style="font-size:48px;font-weight:500;letter-spacing:.08em;margin:6px 0;"></div>
+          <div style="font-size:12px;color:var(--md-sys-color-on-surface-variant,#c4c7c5);">waiting for you to approve it…</div>
+          <button type="button" id="oeSiApNo" style="${css.link}">cancel</button>
+        </div>` : ''}
         ${api.phoneStart ? `
         <div style="display:flex;align-items:center;gap:10px;margin:12px 0;font-size:12px;color:var(--md-sys-color-on-surface-variant,#c4c7c5);"><span style="flex:1;height:1px;background:currentColor;opacity:.3"></span>or use your phone number<span style="flex:1;height:1px;background:currentColor;opacity:.3"></span></div>
         <div id="oeSiPh1" style="display:flex;gap:8px;"><input id="oeSiPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+60 12 345 6789" style="${css.input}margin-bottom:0;"><button type="button" id="oeSiPhoneGo" style="${css.btn}${css.main}width:auto;padding:0 18px;white-space:nowrap;">text me</button></div>
@@ -45,7 +57,8 @@ export function chooseSignIn(api) {
     const $ = id => back.querySelector('#' + id);
     const msg = (t, bad) => { const m = $('oeSiMsg'); m.textContent = t; m.style.color = bad ? 'var(--md-sys-color-error,#f2b8b5)' : ''; };
     const close = () => { back.remove(); document.removeEventListener('keydown', onKey, true); };
-    const cancel = () => { close(); reject(Object.assign(new Error('sign in cancelled'), { code: 'auth/popup-closed-by-user' })); };
+    let approving = null; // the "approve on another device" request that is waiting, if any
+    const cancel = () => { if (approving) approving.cancel(); close(); reject(Object.assign(new Error('sign in cancelled'), { code: 'auth/popup-closed-by-user' })); };
     const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); cancel(); } };
     document.addEventListener('keydown', onKey, true);
     back.addEventListener('click', e => { if (e.target === back) cancel(); });
@@ -86,6 +99,28 @@ export function chooseSignIn(api) {
       const go = () => { const c = $('oeSiCode').value.replace(/\D/g, ''); if (c.length !== 6) return msg('enter the 6-digit code', true); run(() => api.code(c)); };
       $('oeSiCodeGo').onclick = go;
       $('oeSiCode').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+    }
+    if (api.approve) {
+      const show = (waiting) => { $('oeSiAp1').style.display = waiting ? 'none' : ''; $('oeSiAp2').style.display = waiting ? 'block' : 'none'; };
+      const go = async () => {
+        const e = $('oeSiApEmail').value.trim();
+        if (!/^\S+@\S+\.\S+$/.test(e)) return msg('type the email of your oeper.dev account', true);
+        if (busy) return; busy = true; msg('');
+        try {
+          approving = await api.approve(e);
+          $('oeSiApNum').textContent = approving.number;
+          show(true);
+          const u = await approving.done;
+          close(); resolve(u);
+        } catch (err) {
+          approving = null; show(false);
+          if (err && err.code !== 'oe/approve-cancelled') msg(friendly(err), true);
+        }
+        busy = false;
+      };
+      $('oeSiApGo').onclick = go;
+      $('oeSiApEmail').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+      $('oeSiApNo').onclick = () => { if (approving) approving.cancel(); };
     }
     if (api.phoneStart) {
       let pending = null;

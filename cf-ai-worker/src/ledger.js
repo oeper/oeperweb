@@ -106,6 +106,9 @@ export class Ledger extends DurableObject {
     // quick sign-in: a six-digit code made on a signed-in device (2 minutes, one use) and the wrong guesses made against it
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS quickcodes (code TEXT PRIMARY KEY, uid TEXT NOT NULL, email TEXT NOT NULL, exp INTEGER NOT NULL)');
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS quickfails (ip TEXT NOT NULL, t INTEGER NOT NULL)');
+    // approve-on-your-phone sign-in: a new device asks for an account by email and shows a number; a signed-in device picks that number out of three
+    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS approvals (id TEXT PRIMARY KEY, secret TEXT NOT NULL, email TEXT NOT NULL, num INTEGER NOT NULL, choices TEXT NOT NULL, label TEXT, place TEXT, ip TEXT, created INTEGER NOT NULL, exp INTEGER NOT NULL, status TEXT NOT NULL, uid TEXT)');
+    ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS approvals_email ON approvals(email, status)');
     // Scheduled tasks (a daily brief, "watch this page"), their results (the inbox the apps show), and epic AI developer API keys (only a hash is kept)
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, email TEXT NOT NULL, kind TEXT NOT NULL, title TEXT, instruction TEXT NOT NULL, every_h INTEGER NOT NULL, at_hour INTEGER, next_run INTEGER NOT NULL, last_run INTEGER, last_hash TEXT, runs INTEGER DEFAULT 0, created INTEGER, active INTEGER DEFAULT 1)');
     ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS tasks_due ON tasks(active, next_run)');
@@ -353,6 +356,58 @@ export class Ledger extends DurableObject {
     if (!row) { sql.exec('INSERT INTO quickfails (ip, t) VALUES (?, ?)', ip, now); return { error: 'bad' }; }
     sql.exec('DELETE FROM quickcodes WHERE code = ?', code);
     return { uid: row.uid, email: row.email };
+  }
+
+  // ---- approve-on-your-phone sign-in ----
+  // The new device (signed out) calls approveStart(email) and shows `num`. Every device signed in as that email sees the request in
+  // approvePending() with THREE numbers (num + two decoys, never num on its own) and must tap the right one in approveDecide(); a wrong
+  // pick, "no", or the 3 minutes running out kills the request. Only the new device, holding `secret`, can collect the result.
+  approveStart(email, label, place, ip, now = Date.now()) {
+    const sql = this.ctx.storage.sql;
+    sql.exec('DELETE FROM approvals WHERE exp < ?', now - 60000);
+    const count = (q, ...a) => sql.exec(q, ...a).toArray()[0].n;
+    if (count('SELECT COUNT(*) AS n FROM approvals WHERE ip = ? AND created > ?', ip, now - 600000) >= 6) return { error: 'limited' };
+    sql.exec("DELETE FROM approvals WHERE email = ? AND ip = ? AND status = 'pending'", email, ip); // asking again replaces your own earlier ask
+    if (count("SELECT COUNT(*) AS n FROM approvals WHERE email = ? AND status = 'pending' AND exp > ?", email, now) >= 4) return { error: 'limited' };
+    const rnd = n => crypto.getRandomValues(new Uint32Array(1))[0] % n;
+    const hex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
+    const num = 10 + rnd(90);
+    const set = new Set([num]);
+    while (set.size < 3) set.add(10 + rnd(90));
+    const choices = [...set];
+    for (let i = choices.length - 1; i > 0; i--) { const j = rnd(i + 1); [choices[i], choices[j]] = [choices[j], choices[i]]; }
+    const id = hex(8), secret = hex(16), exp = now + 180000;
+    sql.exec('INSERT INTO approvals (id, secret, email, num, choices, label, place, ip, created, exp, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      id, secret, email, num, JSON.stringify(choices), String(label || '').slice(0, 80), String(place || '').slice(0, 80), ip, now, exp, 'pending');
+    return { id, secret, num, exp };
+  }
+  /** Open requests for a signed-in email, without the right answer. */
+  approvePending(email, now = Date.now()) {
+    return this.ctx.storage.sql.exec("SELECT id, label, place, created, exp, choices FROM approvals WHERE email = ? AND status = 'pending' AND exp > ? ORDER BY created DESC LIMIT 3", email, now)
+      .toArray().map(r => ({ id: r.id, label: r.label, place: r.place, created: r.created, exp: r.exp, choices: JSON.parse(r.choices) }));
+  }
+  /** yes + the number shown on the new device approves it; anything else ends the request. -> { ok } | { error } */
+  approveDecide(email, uid, id, yes, pick, now = Date.now()) {
+    const sql = this.ctx.storage.sql;
+    const row = sql.exec("SELECT num FROM approvals WHERE id = ? AND email = ? AND status = 'pending' AND exp > ?", String(id || ''), email, now).toArray()[0];
+    if (!row) return { error: 'gone' };
+    if (!yes) { sql.exec("UPDATE approvals SET status = 'denied' WHERE id = ?", id); return { ok: true, denied: true }; }
+    if (Number(pick) !== row.num) { sql.exec("UPDATE approvals SET status = 'denied' WHERE id = ?", id); return { error: 'wrong' }; }
+    sql.exec("UPDATE approvals SET status = 'approved', uid = ? WHERE id = ?", uid, id);
+    return { ok: true };
+  }
+  /** What the new device polls: pending | approved (once: -> { uid }) | denied | expired | gone */
+  approveStatus(id, secret, now = Date.now()) {
+    const sql = this.ctx.storage.sql;
+    const row = sql.exec('SELECT secret, status, uid, exp FROM approvals WHERE id = ?', String(id || '')).toArray()[0];
+    if (!row || row.secret !== String(secret || '')) return { status: 'gone' };
+    if (row.status === 'approved') {
+      sql.exec("UPDATE approvals SET status = 'used' WHERE id = ?", id);
+      return row.exp > now - 60000 ? { status: 'approved', uid: row.uid } : { status: 'expired' };
+    }
+    if (row.status === 'denied') return { status: 'denied' };
+    if (row.status !== 'pending') return { status: 'gone' };
+    return row.exp > now ? { status: 'pending' } : { status: 'expired' };
   }
 
   shareList(email) { return this.ctx.storage.sql.exec('SELECT id, title, created, updated, views FROM shares WHERE owner = ? ORDER BY updated DESC', email).toArray(); }
