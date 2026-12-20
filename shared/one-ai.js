@@ -15,6 +15,7 @@
 
 import { aiFeaturesEnabled, onAiFeaturesChange, askAI } from '/shared/ai-features.js?v=9';
 import { readFileForAI, isImage } from '/shared/ai-files.js?v=2';
+import { faceMarkup, mountFace, setEmotion, flashEmotion, currentEmotion, gestureFor, GESTURE_MS } from '/shared/epic-face.js?v=16';
 
 const MAX_CONTEXT_CHARS = 12000;
 const BUILD_CONTEXT_CHARS = 24000; // oneIdea outlines and oneSite pages are read whole, so they get more room
@@ -314,7 +315,7 @@ function injectStyles() {
   .oai-fab[hidden],.oai-panel[hidden]{display:none}
   .oai-fab .ms{font-size:22px}
   .epic-face{width:1em;height:1em;display:block;flex-shrink:0}
-  .oai-fab .epic-face{width:22px;height:22px}.oai-head .epic-face{width:22px;height:22px}.oai-home .epic-face{width:20px;height:20px}
+  .oai-fab .epic-face{width:22px;height:22px}.oai-head .epic-face{width:30px;height:30px}.oai-home .epic-face{width:20px;height:20px}
   .oai-panel{position:fixed;top:0;right:0;bottom:0;width:min(400px,100vw);z-index:41;display:flex;flex-direction:column;background:var(--surface-lowest,#fff);color:var(--on-surface,#1b1b1f);box-shadow:-8px 0 30px rgba(0,0,0,.25);font:14px "Google Sans",sans-serif;animation:oaiIn .22s cubic-bezier(.2,0,0,1)}
   @keyframes oaiIn{from{transform:translateX(30px);opacity:0}}
   .oai-head{display:flex;align-items:center;gap:10px;padding:16px 12px 12px 18px}
@@ -408,7 +409,7 @@ function build() {
   panel.className = 'oai-panel';
   panel.hidden = true;
   panel.innerHTML = `
-    <div class="oai-head"><svg class="epic-face" viewBox="0 0 381 486" aria-hidden="true" style="color:var(--primary)"><g fill="currentColor"><rect x="2" width="80" height="300" rx="40"/><rect x="297" width="80" height="300" rx="40"/></g><path d="M40 421C140 454.333 240 454.333 340 421" fill="none" stroke="currentColor" stroke-width="80" stroke-linecap="round"/></svg><b>epic AI</b><small id="oaiApp"></small><span class="grow"></span>
+    <div class="oai-head"><span class="oai-face" style="color:var(--primary);display:flex">${faceMarkup('')}</span><b>epic AI</b><small id="oaiApp"></small><span class="grow"></span>
       <button class="oai-new" type="button" id="oaiNew" title="New chat" aria-label="New chat"><span class="ms" aria-hidden="true">add_comment</span></button>
       <button class="oai-x" type="button" id="oaiClose" title="Close"><span class="ms" aria-hidden="true">close</span></button></div>
     <div class="oai-ctx"><span class="ms" aria-hidden="true">article</span><span id="oaiCtx"></span></div>
@@ -425,12 +426,30 @@ function build() {
       <input type="file" id="oaiFileIn" hidden accept=".pdf,application/pdf,.txt,.md,.csv,.tsv,.json,.log"><textarea id="oaiPrompt" placeholder="Ask epic AI… (Enter to send)" rows="1"></textarea>
       <button class="oai-send" type="button" id="oaiSend" title="Send"><span class="ms" aria-hidden="true">arrow_upward</span></button></div>`;
   document.body.append(panel);
+  mountFace(panel.querySelector('.oai-head .epic-face'));
   ui = {
     app: $('#oaiApp'), ctx: $('#oaiCtx'), chips: $('#oaiChips'), prompt: $('#oaiPrompt'), send: $('#oaiSend'), result: $('#oaiResult'),
     replace: $('#oaiReplace'), insert: $('#oaiInsert'), copy: $('#oaiCopy'), acts: $('#oaiActs'),
     file: $('#oaiFile'), fileName: $('#oaiFileName'), fileIn: $('#oaiFileIn'),
 
   };
+  // The face in the panel head shows what epic AI is doing. Every long job (chat, picture, deep notes) disables Send while it runs, so that is the
+  // "busy" signal; run() refines it (thinking -> searching -> speaking -> nod/shake, or dead on a failure).
+  {
+    const BUSY = ['thinking', 'working', 'searching', 'speaking'];
+    new MutationObserver(() => { const cur = currentEmotion(); if (ui.send.disabled) { if (!BUSY.includes(cur)) setEmotion('working'); } else if (BUSY.includes(cur)) setEmotion('neutral'); })
+      .observe(ui.send, { attributes: true, attributeFilter: ['disabled'] });
+    let typing = 0, idle = 0;
+    const calm = () => { clearTimeout(idle); idle = setTimeout(() => { if (!busy && currentEmotion() === 'neutral') setEmotion('sleepy'); }, 90000); };
+    const touch = () => { if (currentEmotion() === 'sleepy') setEmotion('waking'); calm(); };
+    panel.addEventListener('pointerdown', touch); panel.addEventListener('keydown', touch);
+    ui.prompt.addEventListener('input', () => {
+      touch();
+      if (['neutral', 'listening', 'waking'].includes(currentEmotion())) setEmotion('listening');
+      clearTimeout(typing); typing = setTimeout(() => { if (!busy && currentEmotion() === 'listening') setEmotion('neutral'); }, 1600);
+    });
+    calm();
+  }
   ui.chips.innerHTML = ACTIONS.map((a, i) => `<button class="oai-chip" type="button" data-i="${i}" hidden>${esc(a.label)}</button>`).join('');
   ui.chips.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b && !ui.send.disabled) { const a = ACTIONS[b.dataset.i]; if (a.find) { ui.prompt.value = 'Find the song '; ui.prompt.focus(); ui.prompt.setSelectionRange(ui.prompt.value.length, ui.prompt.value.length); } else if (a.pic) { ui.prompt.value = 'Draw a picture of '; ui.prompt.focus(); ui.prompt.setSelectionRange(ui.prompt.value.length, ui.prompt.value.length); } else if (a.deep) runDeep(a.instr); else run(a.instr); } });
   $('#oaiClose').onclick = closePanel;
@@ -657,7 +676,7 @@ async function runPicture(q) {
     am.d.append(img, bar); scrollLog();
     hist.push({ r: 'a', t: '<<picture>>' + prompt.slice(0, 200) + '<</picture>>' }); saveHist();
   } catch (err) {
-    if (!mine.signal.aborted) am.b.textContent = (err && err.message) || 'Couldn\'t make the picture.';
+    if (!mine.signal.aborted) { am.b.textContent = (err && err.message) || 'Couldn\'t make the picture.'; flashEmotion('dead', 4200); }
   } finally {
     if (busy === mine) busy = null;
     ui.send.disabled = false; refresh();
@@ -686,7 +705,7 @@ async function run(instruction) {
   addMsg('user', instruction, tag ? 'with ' + tag : '');
   lastAnswer = '';
   ui.acts.style.display = 'none';
-  ui.send.disabled = true;
+  ui.send.disabled = true; setEmotion('thinking');
   const runRange = c.source === 'selection' && lastSel.range ? lastSel.range.cloneRange() : null, canEdit = !!c.editable;
   const am = addMsg('ai', ''), th = makeThink(am.d, am.b);
   const t0 = Date.now(); let answering = false, sawThought = false, ok = false, stored = false;
@@ -697,9 +716,9 @@ async function run(instruction) {
     const opts = {
       signal: mine.signal,
       onThinking: t => { if (answering) return; sawThought = true; th.thought(t); },
-      onStatus: st => { if (!answering) th.status(st); },
+      onStatus: st => { if (!answering) { th.status(st); if (/^(Searching|Reading|Looking)/i.test(String(st))) setEmotion('searching'); } },
       onText: t => {
-        if (!answering && t) { answering = true; th.answered(sawThought, Math.max(1, Math.round((Date.now() - t0) / 1000))); }
+        if (!answering && t) { answering = true; setEmotion('speaking'); th.answered(sawThought, Math.max(1, Math.round((Date.now() - t0) / 1000))); }
         am.b.textContent = shown(t) || (/<<(map|mapedit)/.test(t) ? 'Building the mind map...' : /<<notes/.test(t) ? 'Writing the notes...' : /<<page(edit|add)/.test(t) ? 'Updating the page...' : /<<site/.test(t) ? 'Updating your site...' : /<<(cells|sheetedit)/.test(t) ? 'Updating the spreadsheet...' : /<<(slides|slideedit)/.test(t) ? 'Building the slides...' : /<<qrcode/.test(t) ? 'Setting up the code...' : /<<mcq/.test(t) ? 'Writing the quiz questions...' : /<<cards/.test(t) ? 'Writing the flashcards...' : /<<quiz/.test(t) ? 'Writing the quiz...' : ''); scrollLog();
       },
     };
@@ -715,6 +734,7 @@ async function run(instruction) {
     }
     const final = reply;
     ok = true;
+    { const g = gestureFor(shown(reply)); if (g) flashEmotion(g, GESTURE_MS[g]); else setEmotion('neutral'); }   // a yes nods, a no shakes
     if (!answering) th.answered(sawThought, Math.max(1, Math.round((Date.now() - t0) / 1000)));
     hist.push({ r: 'a', t: final }); saveHist(); stored = true;
     // If the model wrote an edit, put it into the document straight away (and offer Undo) instead of making the user copy it over.
@@ -808,7 +828,7 @@ async function run(instruction) {
   } catch (err) {
     if (!stored) { hist.pop(); saveHist(); } // the question never got an answer: don't keep it as a dangling turn
     if (err.name === 'AbortError') { am.d.remove(); return; }
-    am.d.classList.add('err'); th.box.hidden = true;
+    am.d.classList.add('err'); th.box.hidden = true; flashEmotion('dead', 4200);
     am.b.textContent = 'Couldn\'t reach epic AI: ' + err.message;
   } finally {
     if (busy === mine) busy = null;
@@ -1200,7 +1220,7 @@ async function runBook(instruction, full, label, OI, frameWin) {
     if (handles.length) doneBar(am, handles.map(h => h.undo), `Added ${done.length} chapters (${pages} pages, ${maps} mind maps, ${qs} quiz questions).`, frameWin, 'notebook');
   } catch (err) {
     if (!stored) { hist.pop(); saveHist(); }
-    am.d.classList.toggle('err', !(err && err.name === 'AbortError'));
+    am.d.classList.toggle('err', !(err && err.name === 'AbortError')); if (!(err && err.name === 'AbortError')) flashEmotion('dead', 4200);
     am.b.textContent = (err && err.name === 'AbortError' ? 'Stopped. ' : 'Couldn\'t finish: ' + ((err && err.message) || '') + ' ') + (done.length ? `${done.length} chapters were written and are kept: ${done.join(', ')}.` : 'Nothing was kept.');
     if (handles.length) doneBar(am, handles.map(h => h.undo), 'Written so far is kept in your notebook.', frameWin, 'notebook');
   } finally {
@@ -1230,7 +1250,7 @@ function openPanel() {
 }
 function closePanel() {
   if (busy) { busy.abort(); busy = null; }
-  panel.hidden = true;
+  panel.hidden = true; if (!['dead', 'sleepy'].includes(currentEmotion())) setEmotion('neutral');
   if (stopSelWatch) { stopSelWatch(); stopSelWatch = null; }
 }
 
