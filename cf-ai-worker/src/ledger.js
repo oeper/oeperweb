@@ -103,6 +103,9 @@ export class Ledger extends DurableObject {
     // shared conversations (public read-only links). SQL rather than key/value because a conversation with pictures is bigger than a key/value entry may be
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, owner TEXT NOT NULL, title TEXT, body TEXT NOT NULL, created INTEGER, updated INTEGER, views INTEGER DEFAULT 0)');
     ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS shares_owner ON shares(owner)');
+    // quick sign-in: a six-digit code made on a signed-in device (2 minutes, one use) and the wrong guesses made against it
+    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS quickcodes (code TEXT PRIMARY KEY, uid TEXT NOT NULL, email TEXT NOT NULL, exp INTEGER NOT NULL)');
+    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS quickfails (ip TEXT NOT NULL, t INTEGER NOT NULL)');
     // Scheduled tasks (a daily brief, "watch this page"), their results (the inbox the apps show), and epic AI developer API keys (only a hash is kept)
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, email TEXT NOT NULL, kind TEXT NOT NULL, title TEXT, instruction TEXT NOT NULL, every_h INTEGER NOT NULL, at_hour INTEGER, next_run INTEGER NOT NULL, last_run INTEGER, last_hash TEXT, runs INTEGER DEFAULT 0, created INTEGER, active INTEGER DEFAULT 1)');
     ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS tasks_due ON tasks(active, next_run)');
@@ -323,6 +326,34 @@ export class Ledger extends DurableObject {
     return { owner: row.owner, over: tokens >= dailyLimit };
   }
   devKeyAdd(hash, tokens) { this.ctx.storage.sql.exec('UPDATE devkeys SET tokens = tokens + ? WHERE hash = ?', Math.max(0, Math.floor(tokens) || 0), hash); }
+
+  /** One live code per person: a new one replaces the old. Returns { code, exp }. */
+  quickCreate(uid, email, now = Date.now()) {
+    const sql = this.ctx.storage.sql;
+    sql.exec('DELETE FROM quickcodes WHERE exp < ? OR uid = ?', now, uid);
+    let code = '';
+    for (let i = 0; i < 20; i++) {
+      const n = crypto.getRandomValues(new Uint32Array(1))[0] % 1000000;
+      code = String(n).padStart(6, '0');
+      if (!sql.exec('SELECT 1 FROM quickcodes WHERE code = ?', code).toArray().length) break;
+    }
+    const exp = now + 120000;
+    sql.exec('INSERT INTO quickcodes (code, uid, email, exp) VALUES (?, ?, ?, ?)', code, uid, email, exp);
+    return { code, exp };
+  }
+  /** Trades a code for the account it belongs to (once). Wrong guesses are counted per address and overall so a code can't be brute-forced. */
+  quickRedeem(code, ip, now = Date.now()) {
+    const sql = this.ctx.storage.sql;
+    sql.exec('DELETE FROM quickfails WHERE t < ?', now - 3600000);
+    sql.exec('DELETE FROM quickcodes WHERE exp < ?', now);
+    const count = (q, ...a) => sql.exec(q, ...a).toArray()[0].n;
+    if (count('SELECT COUNT(*) AS n FROM quickfails WHERE ip = ? AND t > ?', ip, now - 600000) >= 8) return { error: 'locked' };
+    if (count('SELECT COUNT(*) AS n FROM quickfails WHERE t > ?', now - 3600000) >= 300) return { error: 'locked' };
+    const row = /^\d{6}$/.test(code) ? sql.exec('SELECT uid, email FROM quickcodes WHERE code = ? AND exp > ?', code, now).toArray()[0] : null;
+    if (!row) { sql.exec('INSERT INTO quickfails (ip, t) VALUES (?, ?)', ip, now); return { error: 'bad' }; }
+    sql.exec('DELETE FROM quickcodes WHERE code = ?', code);
+    return { uid: row.uid, email: row.email };
+  }
 
   shareList(email) { return this.ctx.storage.sql.exec('SELECT id, title, created, updated, views FROM shares WHERE owner = ? ORDER BY updated DESC', email).toArray(); }
 

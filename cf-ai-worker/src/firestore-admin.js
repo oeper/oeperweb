@@ -34,6 +34,20 @@ async function accessToken(env) {
   return cached.token;
 }
 
+/** A Firebase custom sign-in token for an existing account (the app then calls signInWithCustomToken / accounts:signInWithCustomToken). Valid for 5 minutes. */
+export async function mintCustomToken(env, uid) {
+  if (!serviceAccountConfigured(env)) throw new Error('not set up');
+  let sa;
+  try { sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT); } catch { throw new Error('FIREBASE_SERVICE_ACCOUNT is not valid JSON'); }
+  const now = Math.floor(Date.now() / 1000);
+  const header = b64urlText(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const claims = b64urlText(JSON.stringify({ iss: sa.client_email, sub: sa.client_email, aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit', iat: now, exp: now + 300, uid }));
+  const der = Uint8Array.from(atob(sa.private_key.replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, '')), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(header + '.' + claims));
+  return header + '.' + claims + '.' + b64url(sig);
+}
+
 /** Publishes whether (and until when) someone has oeper+ on their public profile (users/{email}.plusUntil: 0 none, -1 for life, else a time in ms). */
 export async function setPlusUntil(env, email, plusUntil) {
   if (!serviceAccountConfigured(env)) throw new Error('not set up');

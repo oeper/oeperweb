@@ -29,6 +29,15 @@ export function chooseSignIn(api) {
         <input id="oeSiPw" type="password" autocomplete="current-password" placeholder="password" style="${css.input}">
         <button type="button" id="oeSiGo" style="${css.btn}${css.main}">sign in</button>
         <div style="display:flex;justify-content:space-between;"><button type="button" id="oeSiNew" style="${css.link}">create an account</button><button type="button" id="oeSiForgot" style="${css.link}">forgot password?</button></div>` : ''}
+        ${api.code ? `
+        <div style="display:flex;align-items:center;gap:10px;margin:12px 0;font-size:12px;color:var(--md-sys-color-on-surface-variant,#c4c7c5);"><span style="flex:1;height:1px;background:currentColor;opacity:.3"></span>or use a quick code<span style="flex:1;height:1px;background:currentColor;opacity:.3"></span></div>
+        <div style="font-size:13px;line-height:1.5;margin-bottom:8px;color:var(--md-sys-color-on-surface-variant,#c4c7c5);">on a device where you're already signed in, open settings &gt; quick sign-in and make a 6-digit code.</div>
+        <div style="display:flex;gap:8px;"><input id="oeSiCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="6-digit code" style="${css.input}margin-bottom:0;letter-spacing:.2em;"><button type="button" id="oeSiCodeGo" style="${css.btn}${css.main}width:auto;padding:0 18px;">go</button></div>` : ''}
+        ${api.phoneStart ? `
+        <div style="display:flex;align-items:center;gap:10px;margin:12px 0;font-size:12px;color:var(--md-sys-color-on-surface-variant,#c4c7c5);"><span style="flex:1;height:1px;background:currentColor;opacity:.3"></span>or use your phone number<span style="flex:1;height:1px;background:currentColor;opacity:.3"></span></div>
+        <div id="oeSiPh1" style="display:flex;gap:8px;"><input id="oeSiPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+60 12 345 6789" style="${css.input}margin-bottom:0;"><button type="button" id="oeSiPhoneGo" style="${css.btn}${css.main}width:auto;padding:0 18px;white-space:nowrap;">text me</button></div>
+        <div id="oeSiPh2" style="display:none;gap:8px;"><input id="oeSiPhCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="6-digit code from the text" style="${css.input}margin-bottom:0;letter-spacing:.2em;"><button type="button" id="oeSiPhCodeGo" style="${css.btn}${css.main}width:auto;padding:0 18px;">go</button></div>
+        <div id="oeSiCaptcha"></div>` : ''}
         <div id="oeSiMsg" role="status" style="font-size:13px;line-height:1.5;min-height:18px;margin-top:8px;color:var(--md-sys-color-on-surface-variant,#c4c7c5);"></div>
         <div style="text-align:right;margin-top:6px;"><button type="button" id="oeSiNo" style="${css.link}">cancel</button></div>
       </div>`;
@@ -73,6 +82,34 @@ export function chooseSignIn(api) {
         try { await api.reset(email()); msg('if that email has an account, a reset link is on its way.'); } catch (e) { msg(friendly(e), true); }
       };
     }
+    if (api.code) {
+      const go = () => { const c = $('oeSiCode').value.replace(/\D/g, ''); if (c.length !== 6) return msg('enter the 6-digit code', true); run(() => api.code(c)); };
+      $('oeSiCodeGo').onclick = go;
+      $('oeSiCode').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+    }
+    if (api.phoneStart) {
+      let pending = null;
+      const sendText = async () => {
+        const phone = $('oeSiPhone').value.replace(/[\s()-]/g, '');
+        if (!/^\+[1-9]\d{6,14}$/.test(phone)) return msg('start with + and your country code, like +60 12 345 6789', true);
+        if (busy) return; busy = true; msg('sending…');
+        try {
+          pending = await api.phoneStart(phone, $('oeSiCaptcha'));
+          $('oeSiPh1').style.display = 'none'; $('oeSiPh2').style.display = 'flex'; $('oeSiPhCode').focus();
+          msg('code sent. it can take a minute.');
+        } catch (e) { msg(friendly(e), true); }
+        busy = false;
+      };
+      const go = () => {
+        const c = $('oeSiPhCode').value.replace(/\D/g, '');
+        if (c.length !== 6) return msg('enter the 6-digit code', true);
+        run(() => pending.confirm(c));
+      };
+      $('oeSiPhoneGo').onclick = sendText;
+      $('oeSiPhone').addEventListener('keydown', e => { if (e.key === 'Enter') sendText(); });
+      $('oeSiPhCodeGo').onclick = go;
+      $('oeSiPhCode').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+    }
     (back.querySelector('button') || back).focus();
   });
 }
@@ -86,6 +123,11 @@ function friendly(e) {
   if (c === 'auth/invalid-email') return "that doesn't look like an email address";
   if (c === 'auth/too-many-requests') return 'too many tries. wait a few minutes and try again.';
   if (c === 'auth/operation-not-allowed') return "that sign-in method isn't switched on yet";
+  if (c === 'auth/invalid-phone-number') return 'that number does not look right. start with + and your country code.';
+  if (c === 'auth/invalid-verification-code') return 'that code is not right. check the text and try again.';
+  if (c === 'auth/code-expired') return 'that code expired. go back and ask for a new one.';
+  if (c === 'auth/quota-exceeded') return 'too many texts were sent today. try again later.';
+  if (c === 'auth/billing-not-enabled') return "signing in with a phone number isn't switched on yet";
   if (c === 'auth/popup-blocked') return 'your browser blocked the sign-in window. allow popups for this site and try again.';
   return (e && e.message) || 'sign in failed';
 }

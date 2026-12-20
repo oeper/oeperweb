@@ -11,7 +11,7 @@
 
 import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
-  getAuth, GoogleAuthProvider, GithubAuthProvider, OAuthProvider, signInWithPopup, signInWithRedirect, signInWithCredential, getRedirectResult, signOut, onAuthStateChanged,
+  getAuth, GoogleAuthProvider, GithubAuthProvider, OAuthProvider, signInWithPopup, signInWithRedirect, signInWithCredential, signInWithCustomToken, RecaptchaVerifier, signInWithPhoneNumber, getRedirectResult, signOut, onAuthStateChanged,
   createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
@@ -573,9 +573,8 @@ export function signIn() {
   }
   // when Firebase has more than Google switched on, ask which one (shared/signin-ui.js); otherwise straight to Google as before
   return signInMethods().then(m => {
-    if (!m.federated.length && !m.password) return googleSignIn();
-    return import('./signin-ui.js?v=1').then(ui => ui.chooseSignIn({
-      methods: m, google: googleSignIn, other: signInWithOther, password: passwordSignIn, reset: passwordReset,
+    return import('./signin-ui.js?v=2').then(ui => ui.chooseSignIn({
+      methods: m, google: googleSignIn, other: signInWithOther, password: passwordSignIn, reset: passwordReset, code: quickCodeSignIn, phoneStart: m.phone ? phoneSignInStart : null,
     }));
   });
 }
@@ -609,12 +608,17 @@ export function signInMethods() {
     const post = (method, body) => fetch(`https://identitytoolkit.googleapis.com/v1/accounts:${method}?key=${FIREBASE_CONFIG.apiKey}`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
     }).then(r => r.json()).catch(() => null);
-    const [fed, pw] = await Promise.all([
+    const [fed, pw, ph] = await Promise.all([
       Promise.all(OTHER.map(o => post('createAuthUri', { providerId: o.id, continueUri: location.origin + '/' }).then(d => d && d.authUri ? { key: o.key, label: o.label } : null))),
       // a made-up address: "disabled" means the password provider is off, any other answer means it is on
       post('signInWithPassword', { email: 'probe@example.invalid', password: 'probe-probe' }),
+      // no recaptcha token, so no text is ever sent: "not allowed" = the phone provider is off, any other answer = on
+      post('sendVerificationCode', { phoneNumber: '+10000000000' }),
     ]);
-    const v = { federated: fed.filter(Boolean), password: !!pw && !!pw.error && !/PASSWORD_LOGIN_DISABLED|OPERATION_NOT_ALLOWED/.test(pw.error.message || '') };
+    const v = {
+      federated: fed.filter(Boolean), password: !!pw && !!pw.error && !/PASSWORD_LOGIN_DISABLED|OPERATION_NOT_ALLOWED/.test(pw.error.message || ''),
+      phone: !!ph && !!ph.error && !/OPERATION_NOT_ALLOWED/.test(ph.error.message || ''),
+    };
     try { sessionStorage.setItem('oe-signin-methods', JSON.stringify({ t: Date.now(), v })); } catch {}
     return v;
   })();
@@ -655,6 +659,47 @@ export async function googleIdTokenForDesktop() {
   const cred = GoogleAuthProvider.credentialFromResult(res);
   if (!cred || !cred.idToken) throw new Error('google did not send a sign-in token');
   return cred.idToken;
+}
+// ---- quick sign-in with a six-digit code (2026-12-20) ----
+// A device that is already signed in asks the worker for a code (settings.html > quick sign-in); typing it on another device signs that one in
+// to the same account. The code lasts 2 minutes and works once; the worker limits wrong guesses.
+const QUICK_API = 'https://oeper-ai.oeper.workers.dev/api/quick/';
+/** Signed-in only. -> { code: '123456', expiresIn: seconds } */
+export async function createQuickCode() {
+  if (!auth.currentUser) throw new Error('sign in first');
+  const r = await fetch(QUICK_API + 'create', { method: 'POST', headers: { Authorization: 'Bearer ' + await auth.currentUser.getIdToken(), 'content-type': 'application/json' }, body: '{}' });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'could not make a code');
+  return j;
+}
+/** Signed out: trade the code for a sign-in. Resolves with the user. */
+export async function quickCodeSignIn(code) {
+  if (!hasConsent() && !(await askConsent())) throw Object.assign(new Error('you need to agree to the terms first'), { code: 'oe/consent-declined' });
+  const r = await fetch(QUICK_API + 'redeem', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: String(code || '').replace(/\D/g, '') }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.token) throw new Error(j.error || 'that code did not work');
+  return (await signInWithCustomToken(auth, j.token)).user;
+}
+/** Sign in with a phone number that is linked to an account (settings > quick sign-in). Step 1: texts a 6-digit code. -> { confirm(code) } */
+let phoneCaptcha = null;
+export async function phoneSignInStart(phone, captchaEl) {
+  if (!hasConsent() && !(await askConsent())) throw Object.assign(new Error('you need to agree to the terms first'), { code: 'oe/consent-declined' });
+  try { if (!phoneCaptcha) phoneCaptcha = new RecaptchaVerifier(auth, captchaEl, { size: 'invisible' }); }
+  catch (e) { phoneCaptcha = null; throw e; }
+  let conf;
+  try { conf = await signInWithPhoneNumber(auth, phone, phoneCaptcha); }
+  catch (e) { try { phoneCaptcha.clear(); } catch {} phoneCaptcha = null; throw e; }
+  return {
+    async confirm(code) {
+      const res = await conf.confirm(String(code).replace(/\D/g, ''));
+      // a number nobody linked makes a brand-new account without an address: remove it again, people here are keyed by address
+      if (!res.user.email) {
+        await res.user.delete().catch(() => signOut(auth));
+        throw new Error('that number is not linked to an oeper.dev account yet. sign in another way, then link it in settings > quick sign-in.');
+      }
+      return res.user;
+    },
+  };
 }
 export function signOutUser() {
   return signOut(auth);

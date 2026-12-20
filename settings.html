@@ -321,8 +321,22 @@
 
   <div class="settings-section" id="securitySection" style="display:none;">
     <h2>security</h2>
-    <p class="section-desc">sign-in is Google-only, so real session control (revoking a device, 2-step verification, connected apps) lives on Google's side. this is just a local log of browsers that have signed in recently, so you can spot one you don't recognize.</p>
+    <p class="section-desc">real session control (revoking a device, 2-step verification, connected apps) lives with the account you sign in with, for example Google. the list below is just a local log of browsers that have signed in recently, so you can spot one you don't recognize.</p>
     <div class="group">
+      <button type="button" class="row" id="quickCodeRow" style="width:100%; text-align:left; cursor:pointer; background:none; border:none; font:inherit; color:inherit;">
+        <div class="row-icon"><span class="material-symbols-rounded">pin</span></div>
+        <div class="row-text">
+          <div class="row-title">quick sign-in code</div>
+          <div class="row-sub" id="quickCodeSub">make a 6-digit code, then type it on another device to sign in there. it works once and lasts 2 minutes.</div>
+        </div>
+      </button>
+      <button type="button" class="row" id="phoneRow" style="width:100%; text-align:left; cursor:pointer; background:none; border:none; font:inherit; color:inherit;">
+        <div class="row-icon"><span class="material-symbols-rounded">phone_iphone</span></div>
+        <div class="row-text">
+          <div class="row-title" id="phoneTitle">link a phone number</div>
+          <div class="row-sub" id="phoneSub">sign in with a text message code on any device. the number stays with Firebase Auth; oeper.dev does not keep it.</div>
+        </div>
+      </button>
       <div class="row">
         <div class="row-icon"><span class="material-symbols-rounded">devices</span></div>
         <div class="row-text">
@@ -397,7 +411,7 @@ import {
   onAccountChange, handleOf, signIn, signOutUser,
   isOwnerEmail, listSessions, removeSession, getCurrentDeviceId,
   getCurrentUser, isHandleAvailable, setMyHandle, SERVER_ENDPOINT,
-} from './shared/account.js?v=44';
+} from './shared/account.js?v=45';
 import { mountTopNav } from './shared/topnav.js?v=58';
 import { mountThemePicker } from './shared/theme-picker.js?v=4';
 import { mountFooter } from './shared/footer.js?v=8';
@@ -650,10 +664,46 @@ function timeAgo(date) {
   return date.toLocaleDateString();
 }
 let securitySectionLoadedFor = null;
+let quickTimer = null;
+function wireQuickSignIn() {
+  const sub = document.getElementById('quickCodeSub');
+  const idleText = sub.textContent;
+  document.getElementById('quickCodeRow').addEventListener('click', async () => {
+    clearInterval(quickTimer);
+    sub.textContent = 'making a code…';
+    try {
+      const { createQuickCode } = await import('./shared/account.js?v=45');
+      const r = await createQuickCode();
+      const end = Date.now() + r.expiresIn * 1000;
+      const tick = () => {
+        const left = Math.round((end - Date.now()) / 1000);
+        if (left <= 0) { clearInterval(quickTimer); sub.textContent = idleText; return; }
+        sub.innerHTML = 'type <b style="font-size:22px; letter-spacing:.18em;">' + r.code.slice(0, 3) + ' ' + r.code.slice(3) + '</b> on your other device (sign in > quick code). it expires in ' + left + 's.';
+      };
+      tick(); quickTimer = setInterval(tick, 1000);
+    } catch (e) { sub.textContent = (e && e.message) || 'could not make a code'; }
+  });
+  document.getElementById('phoneRow').addEventListener('click', async () => {
+    const { verifyPhone, hasVerifiedPhone } = await import('./shared/phone-verify.js?v=2');
+    if (hasVerifiedPhone()) { oeAlert('A phone number is already linked to this account. You can sign in with it from the sign-in window.'); return; }
+    const ok = await verifyPhone('Link a phone number so you can sign in with a text message code.');
+    if (ok) refreshPhoneRow();
+  });
+  refreshPhoneRow();
+}
+async function refreshPhoneRow() {
+  try {
+    const { hasVerifiedPhone } = await import('./shared/phone-verify.js?v=2');
+    const linked = hasVerifiedPhone();
+    document.getElementById('phoneTitle').textContent = linked ? 'phone number linked' : 'link a phone number';
+    if (linked) document.getElementById('phoneSub').textContent = 'you can sign in with a text message code from the sign-in window.';
+  } catch {}
+}
 async function initSecuritySection(user) {
   const section = document.getElementById('securitySection');
   if (!user) { section.style.display = 'none'; return; }
   section.style.display = '';
+  if (!wireQuickSignIn.done) { wireQuickSignIn.done = true; wireQuickSignIn(); }
   if (securitySectionLoadedFor === user.email) return;
   securitySectionLoadedFor = user.email;
   await renderSessions(user);

@@ -2,7 +2,7 @@ import { userFromRequest, isOwner } from './auth.js';
 import { MODELS, DEFAULT_MODEL, pickModel, modelList } from './models.js';
 import { TASK_TOOLS, runTaskTool, runDueTasks } from './tasks.js';
 import { Ledger } from './ledger.js';
-import { setPlusUntil, serviceAccountConfigured } from './firestore-admin.js';
+import { setPlusUntil, serviceAccountConfigured, mintCustomToken } from './firestore-admin.js';
 import { makeImage, makeImageEdit, readDataUrl } from './images.js';
 import { readWebpage } from './webpage.js';
 import { cleanApp, cleanUrl, fetchManifest, applyManifests } from './epicenter.js';
@@ -1320,6 +1320,23 @@ async function handleShareList(request, env) {
   if (!user) return json({ error: 'Sign in first.' }, 401, request);
   return json({ shares: await ledgerOf(env).shareList(user.email) }, 200, request);
 }
+// Quick sign-in: a signed-in device asks for a six-digit code, another device trades it for a sign-in (2 minutes, once; see Ledger.quickRedeem for the guess limits)
+async function handleQuick(request, env, what) {
+  if (!serviceAccountConfigured(env)) return json({ error: 'Quick sign-in is not switched on yet.' }, 503, request);
+  if (what === 'create') {
+    const user = await userFromRequest(request, env);
+    if (!user || !user.uid || !user.email) return json({ error: 'Sign in first.' }, 401, request);
+    const r = await ledgerOf(env).quickCreate(user.uid, user.email);
+    return json({ code: r.code, expiresIn: Math.max(1, Math.round((r.exp - Date.now()) / 1000)) }, 200, request);
+  }
+  const body = await readBody(request);
+  const from = request.headers.get('cf-connecting-ip') || 'unknown';
+  const r = await ledgerOf(env).quickRedeem(String(body.code || '').replace(/\D/g, ''), from);
+  if (r.error === 'locked') return json({ error: 'Too many wrong codes. Wait ten minutes and try again.' }, 429, request);
+  if (r.error) return json({ error: 'That code is not right, or it has expired. Make a new one on the device you are signed in on.' }, 400, request);
+  try { return json({ token: await mintCustomToken(env, r.uid) }, 200, request); }
+  catch (e) { return json({ error: 'Could not sign you in. Try again.' }, 500, request); }
+}
 async function handleShareDelete(request, env, id) {
   const user = await userFromRequest(request, env);
   if (!user) return json({ error: 'Sign in first.' }, 401, request);
@@ -1849,6 +1866,8 @@ export default {
       if (url.pathname === '/api/google/status' && request.method === 'GET') return handleGoogle(request, env, 'status');
       if (url.pathname === '/api/google/connect' && request.method === 'POST') return handleGoogle(request, env, 'connect');
       if (url.pathname === '/api/google/disconnect' && request.method === 'POST') return handleGoogle(request, env, 'disconnect');
+      if (url.pathname === '/api/quick/create' && request.method === 'POST') return handleQuick(request, env, 'create');
+      if (url.pathname === '/api/quick/redeem' && request.method === 'POST') return handleQuick(request, env, 'redeem');
       if (url.pathname === '/api/share' && request.method === 'POST') return handleShareSave(request, env);
       if (url.pathname === '/api/shares' && request.method === 'GET') return handleShareList(request, env);
       const sm = /^\/api\/share\/([A-Za-z0-9_-]{6,24})$/.exec(url.pathname);
