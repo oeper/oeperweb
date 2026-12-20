@@ -2,7 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<link rel="manifest" href="/epicai-manifest.json">
+<link rel="apple-touch-icon" href="/epicai-pwa/apple-touch-icon.png">
+<meta name="theme-color" content="#111318" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f9f9ff" media="(prefers-color-scheme: light)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="epic AI">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>epic AI — oeper.dev</title>
 <meta name="description" content="Chat with epic AI, self-hosted on oeper.dev">
 <meta property="og:title" content="epic AI — oeper.dev">
@@ -626,6 +634,19 @@
   .chats-panel.open .new-chat-btn, .chats-panel.open .chats-search, .chats-panel.open .chat-row, .chats-panel.open .drawer-row { animation: riseIn .35s cubic-bezier(.2,.8,.2,1) both; }
   @media (min-width: 900px) { .chats-panel .chat-row, .chats-panel .drawer-row, .chats-panel .new-chat-btn, .chats-panel .chats-search { animation: none !important; } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; animation-delay: 0s !important; transition-duration: .001s !important; } }
+
+  /* Installed web app (home screen): keep clear of the notch, status bar and home bar, no pull-to-refresh bounce, no zoom when the keyboard opens. */
+  .page { min-height: 100dvh; padding-left: calc(24px + env(safe-area-inset-left, 0px)); padding-right: calc(24px + env(safe-area-inset-right, 0px)); }
+  .header { padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
+  @media (max-width: 899px) {
+    .chats-panel { padding-top: calc(20px + env(safe-area-inset-top, 0px)); padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); padding-left: calc(20px + env(safe-area-inset-left, 0px)); }
+  }
+  .drawer-row[hidden] { display: none; }
+  @media (pointer: coarse) { #chatInput { font-size: 16px; } }
+  @media (display-mode: standalone) { html, body { overscroll-behavior-y: none; } }
+  .offline-pill { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 8px); transform: translate(-50%, -140%); z-index: 400; max-width: calc(100vw - 24px); padding: 7px 16px; border-radius: 999px; font-size: 13px; line-height: 1.35; text-align: center;
+    background: var(--md-sys-color-inverse-surface, #333); color: var(--md-sys-color-inverse-on-surface, #fff); box-shadow: 0 4px 16px rgba(0,0,0,.3); transition: transform .3s cubic-bezier(.2,.8,.2,1); pointer-events: none; }
+  .offline-pill.show { transform: translate(-50%, 0); }
 </style>
 <script type="module" src="/shared/motion-global.js?v=1"></script>
 </head>
@@ -648,6 +669,7 @@
       <a class="drawer-row" href="/usage"><span class="material-symbols-rounded">bar_chart</span>Usage</a>
       <a class="drawer-row" href="/redeem"><span class="material-symbols-rounded">redeem</span>Codes</a>
       <a class="drawer-row" href="/settings"><span class="material-symbols-rounded">settings</span>Settings</a>
+      <button type="button" id="installBtn" class="drawer-row" hidden><span class="material-symbols-rounded">install_mobile</span>Install the app</button>
       <a class="drawer-row" href="https://oeper.dev/"><span class="material-symbols-rounded">arrow_back</span>Back to oeper.dev</a>
     </div>
   </div>
@@ -2919,6 +2941,28 @@ async function clearChatMessages(id) {
   inputEl.value = note.text;
   autoGrow();
   sendMessage();
+})();
+
+// Installable web app: saved copy for offline, an "Install the app" row (Android/desktop Chrome ask natively; iPhone shows the Add to Home Screen steps), and an offline notice.
+(function installableApp() {
+  if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/epicai-sw.js', { scope: '/' }).catch(() => {}));
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const btn = document.getElementById('installBtn');
+  let prompt = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; if (btn && !standalone) btn.hidden = false; });
+  window.addEventListener('appinstalled', () => { prompt = null; if (btn) btn.hidden = true; });
+  const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (btn && iphone && !standalone) btn.hidden = false;
+  if (btn) btn.onclick = async () => {
+    if (prompt) { prompt.prompt(); try { await prompt.userChoice; } catch {} prompt = null; btn.hidden = true; }
+    else if (iphone) alert('To install epic AI on your iPhone: tap the Share button in Safari, then "Add to Home Screen".');
+  };
+  const pill = document.createElement('div');
+  pill.className = 'offline-pill'; pill.setAttribute('role', 'status');
+  pill.textContent = "You're offline. You can read your chats; epic AI needs the internet to answer.";
+  document.body.appendChild(pill);
+  const sync = () => pill.classList.toggle('show', !navigator.onLine);
+  addEventListener('online', sync); addEventListener('offline', sync); sync();
 })();
 </script>
 </body>
