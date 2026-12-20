@@ -1365,7 +1365,7 @@ async function handleQuick(request, env, what) {
   if (r.error === 'locked') return json({ error: 'Too many wrong codes. Wait ten minutes and try again.' }, 429, request);
   if (r.error) return json({ error: 'That code is not right, or it has expired. Make a new one on the device you are signed in on.' }, 400, request);
   try { return json({ token: await mintCustomToken(env, r.uid) }, 200, request); }
-  catch (e) { return json({ error: 'Could not sign you in. Try again.' }, 500, request); }
+  catch (e) { console.log('quick mint failed:', (e && e.stack) || e); return json({ error: 'Could not sign you in. Try again.', detail: String((e && e.message) || e).slice(0, 200) }, 500, request); }
 }
 // Approve-on-your-phone sign-in (2026-12-20): see Ledger.approveStart. start/status are for the signed-out device, pending/decide for a signed-in one.
 function deviceLabel(request) {

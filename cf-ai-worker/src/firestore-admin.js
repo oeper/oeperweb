@@ -12,12 +12,22 @@ export const serviceAccountConfigured = env => !!(env && env.FIREBASE_SERVICE_AC
 const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const b64urlText = s => b64url(new TextEncoder().encode(s));
 
+/** The secret as pasted: normally the downloaded JSON, but a paste often turns the key's line breaks into real new lines (invalid JSON) - repair that. */
+function parseServiceAccount(env) {
+  const raw = String(env.FIREBASE_SERVICE_ACCOUNT || '').trim();
+  try { return JSON.parse(raw); } catch {}
+  try { return JSON.parse(raw.replace(/\r?\n/g, m => (insideString(raw, raw.indexOf(m)) ? '\\n' : m))); } catch {}
+  const email = raw.match(/"client_email"\s*:\s*"([^"]+)"/), key = raw.match(/-----BEGIN PRIVATE KEY-----[\s\S]*?-----END PRIVATE KEY-----/);
+  if (email && key) return { client_email: email[1], private_key: key[0] };
+  throw new Error('FIREBASE_SERVICE_ACCOUNT is not valid JSON (' + raw.length + ' characters, has a private key: ' + /PRIVATE KEY/.test(raw) + ')');
+}
+function insideString(text, at) { let q = false; for (let i = 0; i < at; i++) { if (text[i] === '\\') { i++; continue; } if (text[i] === '"') q = !q; } return q; }
+
 let cached = null; // { token, exp }
 async function accessToken(env) {
   const now = Math.floor(Date.now() / 1000);
   if (cached && cached.exp - 60 > now) return cached.token;
-  let sa;
-  try { sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT); } catch { throw new Error('FIREBASE_SERVICE_ACCOUNT is not valid JSON'); }
+  const sa = parseServiceAccount(env);
   if (!sa.client_email || !sa.private_key) throw new Error('FIREBASE_SERVICE_ACCOUNT has no client_email / private_key');
   const header = b64urlText(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
   const claims = b64urlText(JSON.stringify({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/datastore', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }));
@@ -37,8 +47,7 @@ async function accessToken(env) {
 /** A Firebase custom sign-in token for an existing account (the app then calls signInWithCustomToken / accounts:signInWithCustomToken). Valid for 5 minutes. */
 export async function mintCustomToken(env, uid) {
   if (!serviceAccountConfigured(env)) throw new Error('not set up');
-  let sa;
-  try { sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT); } catch { throw new Error('FIREBASE_SERVICE_ACCOUNT is not valid JSON'); }
+  const sa = parseServiceAccount(env);
   const now = Math.floor(Date.now() / 1000);
   const header = b64urlText(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
   const claims = b64urlText(JSON.stringify({ iss: sa.client_email, sub: sa.client_email, aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit', iat: now, exp: now + 300, uid }));
