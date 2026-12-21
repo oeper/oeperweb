@@ -33,15 +33,17 @@ const DEFS = {
   // yes / no gestures: the head moves for a couple of beats (once = starts from rest when the emotion starts), then the caller goes back to whatever it was doing
   nod: { L: line(42, 40, 42, 260), M: [40, 415, 140, 462, 240, 462, 340, 415], wob: { y: 10, ms: 600, once: true } },
   shake: { L: line(42, 40, 42, 260), M: line(120, 440, 260, 440), mw: 60, wob: { x: 12, ms: 400, once: true } },
+  // looking (at your screen): eyes wide open sweep across like reading, viewfinder corners frame the face and a scan line passes over it (scan = pose slot 44)
+  looking: { L: line(42, 16, 42, 275), ew: 88, M: line(165, 446, 215, 446), mw: 56, scan: true },
   curious: { L: [58.4, -9.8, 52.1, 80, 45.8, 169.8, 39.6, 259.6], R: [347.8, 80.6, 344.1, 133.8, 340.4, 187.1, 336.6, 240.3], M: line(172.1, 429.2, 184, 430.1), mw: 64 },
 };
 export const EMOTIONS = Object.keys(DEFS);
 
-// pose vector: L(0-7) R(8-15) M(16-23) ew(24) mw(25) eyeOpacity(26) rot(27) dy(28) extras(29-33) T(34-41) Topacity(42) magnifier(43)
+// pose vector: L(0-7) R(8-15) M(16-23) ew(24) mw(25) eyeOpacity(26) rot(27) dy(28) extras(29-33) T(34-41) Topacity(42) magnifier(43) screen scan(44)
 function poseOf(d) {
   const p = [...d.L, ...(d.R || mirror(d.L)), ...(d.M || NEUTRAL_MOUTH), d.ew || 80, d.mw || 80, d.hide ? 0 : 1, d.rot || 0, d.dy || 0];
   EXTRAS.forEach(n => p.push(d.x && d.x.includes(n) ? 1 : 0));
-  p.push(...(d.T || d.M || NEUTRAL_MOUTH), d.T ? 1 : 0, d.mag ? 1 : 0);
+  p.push(...(d.T || d.M || NEUTRAL_MOUTH), d.T ? 1 : 0, d.mag ? 1 : 0, d.scan ? 1 : 0);
   return p;
 }
 const POSES = Object.fromEntries(EMOTIONS.map(k => [k, poseOf(DEFS[k])]));
@@ -62,6 +64,7 @@ export const faceMarkup = cls => `<svg class="epic-face ${cls || ''}" viewBox="-
   + '<g class="ef-x ef-xeyes" fill="none" stroke="currentColor" stroke-width="34" stroke-linecap="round"><path d="M20.5 99L88.6 189.4M99.8 110.1L9.4 178.2M312.7 140.1L380.7 230.4M391.9 151.2L301.5 219.3"/></g>'
   + '<g class="ef-x ef-spark" fill="none" stroke="currentColor" stroke-width="14" stroke-linecap="round"><path d="M-12 40h40M8 20v40M372 20h40M392 0v40M368 300h36M386 282v36"/></g>'
   + '<g class="ef-mag"><g fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="530" cy="213" r="62" stroke-width="24"/><path d="M484 259L420 319" stroke-width="30"/></g></g>'
+  + '<g class="ef-scan"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M-52 40V-44H32M432 40V-44H348M-52 428V512H32M432 428V512H348" stroke-width="30"/><path class="ef-scanline" d="M-34 -14H414" stroke-width="20" opacity=".6"/></g></g>'
   + '<g class="ef-x ef-q"><text x="158" y="175" font-size="120" font-weight="800" font-family="system-ui,sans-serif" fill="currentColor">?</text></g>'
   + '</g></svg>';
 
@@ -76,7 +79,7 @@ let styled = false;
 function style() {
   if (styled || typeof document === 'undefined') return; styled = true;
   const s = document.createElement('style');
-  s.textContent = `.epic-face{display:block;overflow:visible}.epic-face .ef-x,.epic-face .ef-mag{opacity:0;transform-box:fill-box;transform-origin:center}.epic-face .ef-mag>g{animation:efMag 1.9s ease-in-out infinite;transform-box:fill-box;transform-origin:30% 30%}@keyframes efMag{0%,100%{transform:translate(0,-26px) rotate(-6deg)}50%{transform:translate(-8px,34px) rotate(7deg)}}
+  s.textContent = `.epic-face{display:block;overflow:visible}.epic-face .ef-x,.epic-face .ef-mag,.epic-face .ef-scan{opacity:0;transform-box:fill-box;transform-origin:center}.epic-face .ef-scanline{animation:efScan 2s ease-in-out infinite alternate}@keyframes efScan{from{transform:translateY(0)}to{transform:translateY(496px)}}.epic-face .ef-mag>g{animation:efMag 1.9s ease-in-out infinite;transform-box:fill-box;transform-origin:30% 30%}@keyframes efMag{0%,100%{transform:translate(0,-26px) rotate(-6deg)}50%{transform:translate(-8px,34px) rotate(7deg)}}
 .epic-face .ef-dots circle{transform-box:fill-box;transform-origin:center;animation:efDot 1.2s ease-in-out infinite}.epic-face .ef-dots circle:nth-child(2){animation-delay:.18s}.epic-face .ef-dots circle:nth-child(3){animation-delay:.36s}
 @keyframes efDot{0%,100%{transform:translateY(0);opacity:.45}40%{transform:translateY(-40px);opacity:1}}
 .epic-face .ef-zzz text{animation:efZ 2.4s ease-in-out infinite;transform-box:fill-box}.epic-face .ef-zzz text:nth-child(2){animation-delay:.5s}.epic-face .ef-zzz text:nth-child(3){animation-delay:1s}
@@ -88,7 +91,7 @@ function style() {
 }
 
 function refs(svg) {
-  if (!svg._ef) svg._ef = { l: svg.querySelector('.ef-l'), r: svg.querySelector('.ef-r'), m: svg.querySelector('.ef-m'), t: svg.querySelector('.ef-t'), body: svg.querySelector('.ef-body'), x: EXTRAS.map(n => svg.querySelector('.ef-' + n)), mag: svg.querySelector('.ef-mag') };
+  if (!svg._ef) svg._ef = { l: svg.querySelector('.ef-l'), r: svg.querySelector('.ef-r'), m: svg.querySelector('.ef-m'), t: svg.querySelector('.ef-t'), body: svg.querySelector('.ef-body'), x: EXTRAS.map(n => svg.querySelector('.ef-' + n)), mag: svg.querySelector('.ef-mag'), scan: svg.querySelector('.ef-scan') };
   return svg._ef;
 }
 
@@ -114,6 +117,13 @@ function render(now) {
     if (d.wob.once) { if (now - st.t0 < GESTURE_MS_ONCE) { const ph = (now - st.t0) / d.wob.ms * 2 * Math.PI; dx = (d.wob.x || 0) * Math.sin(ph); dy = (d.wob.y || 0) * (1 - Math.cos(ph)) / 2; } }   // nod = down and back up, shake = left and right; it stops by itself after 1.2 s, never goes on forever
     else { const a = Math.sin(now / d.wob.ms * 2 * Math.PI); dx = (d.wob.x || 0) * a; dy = (d.wob.y || 0) * Math.sin(now / d.wob.ms * 2 * Math.PI + (d.wob.x ? 1.3 : 0)); }
   }
+  // looking at the screen: the eyes also sweep across it by themselves (and the mouth drifts a touch with them)
+  const sc = still ? 0 : clamp01(p[44]);
+  if (sc > 0.001) {
+    const ex = sc * .95 * Math.sin(now / 1500 * 2 * Math.PI), ey = sc * (.25 + .35 * Math.sin(now / 2300 * 2 * Math.PI));
+    for (const o of [0, 8]) for (let i = 0; i < 8; i += 2) { p[o + i] += ex * 34; p[o + i + 1] += ey * 26; }
+    for (let i = 0; i < 8; i += 2) { p[16 + i] += ex * 10; p[16 + i + 1] += ey * 6; }
+  }
   for (const svg of st.faces) {
     if (!svg.isConnected) continue;
     const r = refs(svg);
@@ -123,6 +133,7 @@ function render(now) {
     r.body.setAttribute('transform', `translate(${f(dx)} ${f(dy + p[28])}) rotate(${f(p[27])} 190 230)`);
     r.x.forEach((g, i) => { if (g) g.style.opacity = clamp01(p[29 + i]); });
     if (r.mag) r.mag.style.opacity = clamp01(p[43]);
+    if (r.scan) r.scan.style.opacity = clamp01(p[44]);
   }
 }
 
@@ -135,7 +146,7 @@ function frame(now) {
     const t = clamp01((now - st.t0) / st.dur);
     for (let i = 0; i < st.cur.length; i++) {
       let pr;
-      if (i === 43) pr = st.to[i] > st.from[i] ? ease(clamp01((t - .45) / .55)) : ease(clamp01(t * 2));   // the glass appears last, goes first
+      if (i === 43 || i === 44) pr =st.to[i] > st.from[i] ? ease(clamp01((t - .45) / .55)) : ease(clamp01(t * 2));   // the glass appears last, goes first
       else if (i < 16 || i === 24 || i === 26) pr = st.ease(t);                           // eyes lead
       else if (i < 26 || i >= 34) pr = st.ease(clamp01((t - .12) / .88));            // the mouth (and its tongue / hook) follows a moment later
       else if (i < 29) pr = ease(t);                                                 // tilt and drop with the eyes
@@ -145,13 +156,14 @@ function frame(now) {
     if (t >= 1) { st.dur = 0; st.cur = [...st.to]; } else busy = true;
   }
   if (st.blinkT0 >= 0) busy = true;
+  if (st.def.scan && !reduced()) busy = true;
   if ((st.def.wob || st.def.loopM) && !reduced() && !(st.def.wob && st.def.wob.once && now - st.t0 >= GESTURE_MS_ONCE && !st.def.loopM)) busy = true;
   render(now);
   if (busy) st.raf = requestAnimationFrame(frame);
 }
 const wake = () => { if (!st.raf && typeof requestAnimationFrame === 'function') st.raf = requestAnimationFrame(frame); };
 
-const BUSY_FACE = ['thinking', 'searching'];   // waiting faces blink more often, so you can see it is alive
+const BUSY_FACE = ['thinking', 'searching', 'looking'];   // waiting faces blink more often, so you can see it is alive
 function scheduleBlink() {
   clearTimeout(st.timer);
   if (reduced()) return;
@@ -212,6 +224,7 @@ export function staticFaceSvg(name) {
   if (on('xeyes')) extra.push('<path id="x-eyes" d="M20.5 99L88.6 189.4M99.8 110.1L9.4 178.2M312.7 140.1L380.7 230.4M391.9 151.2L301.5 219.3" stroke-width="34"/>');
   if (on('spark')) extra.push('<path id="sparks" d="M-12 40h40M8 20v40M372 20h40M392 0v40M368 300h36M386 282v36" stroke-width="14"/>');
   if (d.mag) extra.push('<g id="magnifier"><circle cx="530" cy="213" r="62" stroke-width="24"/><path d="M484 259L420 319" stroke-width="30"/></g>');
+  if (d.scan) extra.push('<g id="screen-scan"><path d="M-52 40V-44H32M432 40V-44H348M-52 428V512H32M432 428V512H348" stroke-width="30"/><path d="M-34 241H414" stroke-width="20" opacity=".6"/></g>');
   if (on('q')) extra.push('<text id="question" x="158" y="175" font-size="120" font-weight="800" font-family="sans-serif" fill="#111" stroke="none">?</text>');
   const body = `<g fill="none" stroke="#111" stroke-linecap="round" stroke-linejoin="round">${d.hide ? '' : w(p.slice(0, 8), 'eye-left', p[24]) + w(p.slice(8, 16), 'eye-right', p[24])}${w(p.slice(16, 24), 'mouth', p[25])}${p[42] ? w(p.slice(34, 42), 'mouth', p[25]) : ''}${extra.join('')}</g>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 980 606" width="980" height="606"><g transform="translate(0 ${f(p[28])}) rotate(${f(p[27])} 190 230)">${body}</g></svg>\n`;

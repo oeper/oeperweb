@@ -15,7 +15,7 @@
 
 import { aiFeaturesEnabled, onAiFeaturesChange, askAI } from '/shared/ai-features.js?v=9';
 import { readFileForAI, isImage } from '/shared/ai-files.js?v=2';
-import { faceMarkup, mountFace, setEmotion, flashEmotion, currentEmotion, gestureFor, GESTURE_MS } from '/shared/epic-face.js?v=16';
+import { faceMarkup, mountFace, setEmotion, flashEmotion, currentEmotion, gestureFor, GESTURE_MS } from '/shared/epic-face.js?v=17';
 
 const MAX_CONTEXT_CHARS = 12000;
 const BUILD_CONTEXT_CHARS = 24000; // oneIdea outlines and oneSite pages are read whole, so they get more room

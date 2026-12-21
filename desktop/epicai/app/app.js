@@ -477,7 +477,7 @@ async function sendToModel(c, { retried = false } = {}) {
   const asksScreen = t => canLook && t.trim() && ('<<screen>>'.startsWith(t.trim()) || t.trim().startsWith('<<screen>>'));
   const paint = () => {
     paintTimer = null; lastPaint = Date.now();
-    if (asksScreen(content)) { statusEl.textContent = 'Looking at your screen…'; return; }
+    if (asksScreen(content)) { statusEl.textContent = 'Looking at your screen…'; setEmotion('looking'); return; }
     statusEl.textContent = '';
     renderAnswer(bubble, reasoning, content); follow();
   };
@@ -582,7 +582,7 @@ async function sendToModel(c, { retried = false } = {}) {
   if (!failed && canLook && !rounds && answer.trim().startsWith('<<screen>>')) {
     statusEl.textContent = ''; bubble.remove();
     const go = async () => {
-      card.remove(); col.appendChild(el('div', 'status', 'Looking at your screen…'));
+      card.remove(); col.appendChild(el('div', 'status', 'Looking at your screen…')); setEmotion('looking');
       const r = await D.captureScreen({ hideWindow: true });
       wrap.remove();
       if (!r.dataUrl) { screenProblem(r.error); return; }
