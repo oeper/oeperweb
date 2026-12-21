@@ -63,6 +63,7 @@ async function firestore(collectionId, n) {
     return f;
   });
 }
+const PLATFORM_WORDS = { android: ['android', 'phone'], windows: ['windows', 'pc'], macos: ['mac', 'macos'], linux: ['linux'], ios: ['ios', 'iphone'], wearos: ['wear os', 'watch', 'smartwatch'] };
 let dynCache = { at: 0, docs: [] };
 let dynPending = null;
 async function loadDynamic(L) {
@@ -90,7 +91,11 @@ async function loadDynamic(L) {
     const seen = new Set();
     const add = a => {
       if (!a || !a.id || seen.has(a.id)) return; seen.add(a.id);
-      out.push({ id: 'app:' + a.id, type: 'app', title: a.name || a.id, url: '/epicenter#app=' + encodeURIComponent(a.id), desc: String(a.summary || ''), body: String(a.description || ''), keywords: [a.category, a.package].filter(Boolean), icon: 'apps' });
+      // Besides the name and text, people look for an app by what it is for or where it runs: "android app", "download", "keyboard", "apk".
+      const assets = Array.isArray(a.assets) ? a.assets : [];
+      const plat = assets.map(s => PLATFORM_WORDS[s && s.platform] || (s && s.platform)).flat();
+      const kw = ['app', 'apps', 'download', 'install', 'epicenter', 'app store', a.category, a.package, a.author, a.developer, ...(Array.isArray(a.categories) ? a.categories : []), ...plat, ...assets.map(s => s && s.format)];
+      out.push({ id: 'app:' + a.id, type: 'app', title: a.name || a.id, url: '/epicenter#app=' + encodeURIComponent(a.id), desc: String(a.summary || ''), body: String(a.description || ''), keywords: kw.filter(Boolean).map(String), icon: 'apps' });
     };
     if (curated.status === 'fulfilled') (curated.value.apps || []).forEach(add);
     if (apps.status === 'fulfilled') (apps.value || []).forEach(add);
@@ -108,9 +113,11 @@ async function getIndex(L) {
   const [stat, dyn] = await Promise.all([loadStatic(), loadDynamic(L)]);
   const key = staticCache.at + ':' + dynCache.at;
   if (prepared.key === key) return prepared;
-  const items = [], vocab = new Set();
-  for (const d of [...stat, ...dyn]) {
+  const items = [], vocab = new Set(), seenDoc = new Set();
+  for (const d of [...dyn, ...stat]) {   // live entries first: an app listed in both places keeps its richer live copy
     if (!d || !d.title || !d.url) continue;
+    const dk = d.type + '|' + d.url;
+    if (seenDoc.has(dk)) continue; seenDoc.add(dk);
     const it = {
       d,
       t: norm(d.title), tw: words(d.title),

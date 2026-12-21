@@ -166,6 +166,17 @@ def downloads():
     return out
 
 
+def apps():
+    """Curated Epicenter apps, so they can be found even when the worker cannot reach the live catalog (it adds the community ones itself)."""
+    j = json.loads((ROOT / 'epicenter' / 'index.json').read_text(encoding='utf-8'))
+    out = []
+    for a in j.get('apps', []):
+        assets = a.get('assets') or []
+        kw = ['app', 'apps', 'download', 'install', 'epicenter', 'app store', a.get('package', ''), a.get('author', '')] + list(a.get('categories') or []) + [x.get('platform', '') for x in assets] + [x.get('format', '') for x in assets]
+        out.append(dict(id='app:' + a['id'], type='app', title=a.get('name', a['id']), url='/epicenter#app=' + a['id'], desc=a.get('summary', ''), body=a.get('description', ''), keywords=[k for k in kw if k], icon='apps'))
+    return out
+
+
 def docs():
     """One entry per section of the epic AI docs, linked to its anchor."""
     md = (ROOT / 'epicai-docs' / 'how-epic-ai-works.md').read_text(encoding='utf-8')
@@ -188,7 +199,7 @@ def docs():
 
 
 def main():
-    items = page_entries() + hidden_pages() + tools() + articles() + downloads() + docs()
+    items = page_entries() + hidden_pages() + tools() + articles() + downloads() + apps() + docs()
     # merge duplicates by url: keep the richest, union the keywords
     merged = {}
     for it in items:
