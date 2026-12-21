@@ -137,8 +137,10 @@ pub fn run() {
             let start: Vec<String> = std::env::args().skip(1).filter(|a| Path::new(a).is_file()).collect();
             app.state::<Opened>().pending.lock().unwrap().extend(start);
             #[allow(unused_mut)]
+            // the window is named after the app: "oneWord", "oneSheet" ... or "oeper one" for the whole suite
+            let title = app.config().product_name.clone().unwrap_or_else(|| "oeper one".into());
             let mut w = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("oeper one")
+                .title(title)
                 .initialization_script(include_str!("bridge.js"));
             #[cfg(desktop)]
             {

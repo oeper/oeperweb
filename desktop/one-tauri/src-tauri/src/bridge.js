@@ -44,7 +44,18 @@
       if (!paths || !paths.length) return;
       const files = [];
       for (const p of paths) { const buf = await invoke('read_opened', { path: p }); files.push(new File([buf], p.split(/[\\/]/).pop())); }
-      const go = n => { if (window.ONE_SHELL_API && window.ONE_SHELL_API.importFiles) window.ONE_SHELL_API.importFiles(files); else if (n < 60) setTimeout(() => go(n + 1), 250); };
+      // the whole suite: its own importer picks the right app. A single-editor app has no suite around it: hand the files to the editor's own
+      // "open" input (the same one File > Open uses), one at a time, as the suite's importer does.
+      const go = async n => {
+        if (window.ONE_SHELL_API && window.ONE_SHELL_API.importFiles) return window.ONE_SHELL_API.importFiles(files);
+        const input = document.getElementById('openInput') || document.getElementById('file-upload');
+        if (!input) { if (n < 60) setTimeout(() => go(n + 1), 250); return; }
+        for (const f of files) {
+          const dt = new DataTransfer(); dt.items.add(f); input.files = dt.files;
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+          await new Promise(r => setTimeout(r, 900));
+        }
+      };
       go(0);
     } catch (e) { console.warn('open files failed', e); }
   };

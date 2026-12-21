@@ -2,3 +2,5 @@ node_modules/
 web/index.html
 src-tauri/target/
 src-tauri/gen/
+src-tauri/tauri.app.conf.json
+src-tauri/icons/

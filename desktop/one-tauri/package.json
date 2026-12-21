@@ -2,15 +2,17 @@
   "name": "one-tauri",
   "private": true,
   "version": "1.0.0",
-  "description": "the one suite (oneWord, oneSheet, oneSlide, oneIdea, oneDraw, oneSite, oneLang, onePDF) as an app for Windows, macOS, Linux and Android on Tauri 2. The UI is one-src/dist/one.html, embedded.",
+  "description": "the one suite and each editor on its own (oneWord, oneSheet, oneSlide, oneIdea, oneSite, oneDraw, onePDF, oneLang) as apps for Windows, macOS, Linux and Android on Tauri 2. The UI is a page from one-src/dist, embedded.",
   "scripts": {
     "tauri": "tauri",
-    "web": "node tools/prepare-web.mjs",
-    "icons": "tauri icon ../../one/icons/icon-512.png",
-    "dev": "npm run web && tauri build --debug --no-bundle",
-    "build": "npm run web && tauri build"
+    "app": "node tools/prepare-app.mjs",
+    "web": "node tools/prepare-app.mjs suite",
+    "icons-src": "node tools/make-app-icons.mjs",
+    "dev": "node tools/prepare-app.mjs suite && tauri build --debug --no-bundle --config src-tauri/tauri.app.conf.json",
+    "build": "node tools/prepare-app.mjs suite && tauri build --config src-tauri/tauri.app.conf.json"
   },
   "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@tauri-apps/cli": "^2.9.0"
   }
 }

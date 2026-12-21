@@ -1,37 +1,55 @@
-name: one suite app
+name: one apps
 
-# Builds the one suite app (desktop/one-tauri, Tauri 2) for Windows, macOS, Linux and Android.
-# It only BUILDS and uploads workflow artifacts; nothing is published to a release or to oeper.dev.
-# Run it from the Actions tab (Run workflow).
+# Builds the one apps (desktop/one-tauri, Tauri 2): each editor on its own (oneWord, oneSheet, oneSlide, oneIdea, oneSite, oneDraw, onePDF, oneLang),
+# like Word / Excel / PowerPoint, and optionally the whole suite ("suite"), for Windows, macOS, Linux and Android.
+# Run it from the Actions tab (Run workflow). Builds are uploaded as workflow artifacts; with "publish" ticked they also go to the release
+# `one-apps-latest` (version-less names: oneWord-Windows.exe, oneWord-Mac.dmg, oneWord-Linux.AppImage, oneWord-Linux.deb, oneWord-Android.apk ...).
 on:
   workflow_dispatch:
+    inputs:
+      apps:
+        description: 'Which apps (space separated ids: word sheet slide idea site draw pdf lang suite), or all'
+        default: 'all'
+      publish:
+        description: 'Also put the builds on the one-apps-latest release'
+        type: boolean
+        default: false
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   APP_DIR: desktop/one-tauri
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      apps: ${{ steps.p.outputs.apps }}
+    steps:
+      - id: p
+        run: |
+          WANT="${{ inputs.apps }}"
+          if [ "$WANT" = "all" ] || [ -z "$WANT" ]; then WANT="word sheet slide idea site draw pdf lang"; fi
+          echo "apps=$(printf '%s\n' $WANT | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+
   desktop:
+    needs: plan
     strategy:
       fail-fast: false
       matrix:
+        app: ${{ fromJson(needs.plan.outputs.apps) }}
+        os: [windows-latest, macos-latest, ubuntu-22.04]
         include:
           - os: windows-latest
             args: --bundles nsis
-            artifact: one-windows
-            glob: desktop/one-tauri/src-tauri/target/release/bundle/nsis/*.exe
+            tag: Windows
           - os: macos-latest
             args: --target universal-apple-darwin --bundles app,dmg
-            artifact: one-mac
-            glob: desktop/one-tauri/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            tag: Mac
           - os: ubuntu-22.04
             args: --bundles deb,appimage
-            artifact: one-linux
-            glob: |
-              desktop/one-tauri/src-tauri/target/release/bundle/deb/*.deb
-              desktop/one-tauri/src-tauri/target/release/bundle/appimage/*.AppImage
+            tag: Linux
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -50,27 +68,47 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop/one-tauri/src-tauri
+          shared-key: one-${{ matrix.os }}
       - name: Linux libraries
         if: matrix.os == 'ubuntu-22.04'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf
-      - name: Build the suite page
+      - name: Build the editors' pages
         run: python bundle.py
         working-directory: one-src
+        env:
+          PYTHONIOENCODING: utf-8
       - run: npm install
         working-directory: ${{ env.APP_DIR }}
-      - run: npm run web
+      - name: Prepare ${{ matrix.app }} (page, name, file types, icons)
+        run: node tools/prepare-app.mjs ${{ matrix.app }}
         working-directory: ${{ env.APP_DIR }}
-      - run: npx tauri build ${{ matrix.args }}
+      - run: npx tauri build ${{ matrix.args }} --config src-tauri/tauri.app.conf.json
         working-directory: ${{ env.APP_DIR }}
+      - name: Collect
+        run: |
+          mkdir -p out
+          NAME=$(node -e "import('./desktop/one-tauri/tools/apps.mjs').then(m=>console.log(m.APPS['${{ matrix.app }}'].bin))")
+          B=desktop/one-tauri/src-tauri/target
+          case "${{ matrix.tag }}" in
+            Windows) cp $B/release/bundle/nsis/*.exe "out/$NAME-Windows.exe" ;;
+            Mac) cp $B/universal-apple-darwin/release/bundle/dmg/*.dmg "out/$NAME-Mac.dmg" ;;
+            Linux) cp $B/release/bundle/appimage/*.AppImage "out/$NAME-Linux.AppImage"; cp $B/release/bundle/deb/*.deb "out/$NAME-Linux.deb" ;;
+          esac
+          ls -la out
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: ${{ matrix.glob }}
+          name: one-${{ matrix.app }}-${{ matrix.tag }}
+          path: out/*
           if-no-files-found: error
 
   android:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJson(needs.plan.outputs.apps) }}
     runs-on: ubuntu-22.04
     defaults:
       run:
@@ -100,25 +138,54 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop/one-tauri/src-tauri
+          shared-key: one-android
       - name: Linux libraries (the desktop crates still compile their build scripts)
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf
-      - name: Build the suite page
+      - name: Build the editors' pages
         run: python bundle.py
         working-directory: one-src
+        env:
+          PYTHONIOENCODING: utf-8
       - run: npm install
         working-directory: ${{ env.APP_DIR }}
-      - run: npm run web
+      - name: Prepare ${{ matrix.app }} (page, name, icons)
+        run: node tools/prepare-app.mjs ${{ matrix.app }}
         working-directory: ${{ env.APP_DIR }}
       - name: Generate the Android project
-        run: npx tauri android init --ci
+        run: npx tauri android init --ci --config src-tauri/tauri.app.conf.json
         working-directory: ${{ env.APP_DIR }}
       # a debug-signed APK installs on any phone (a store/release APK needs the owner's own signing key)
-      - run: npx tauri android build --debug --apk
+      - run: npx tauri android build --debug --apk --config src-tauri/tauri.app.conf.json
         working-directory: ${{ env.APP_DIR }}
+      - name: Collect
+        run: |
+          mkdir -p out
+          NAME=$(node -e "import('./desktop/one-tauri/tools/apps.mjs').then(m=>console.log(m.APPS['${{ matrix.app }}'].bin))")
+          APK=$(ls desktop/one-tauri/src-tauri/gen/android/app/build/outputs/apk/*/debug/*.apk | head -1)
+          cp "$APK" "out/$NAME-Android.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: one-android
-          path: desktop/one-tauri/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          name: one-${{ matrix.app }}-Android
+          path: out/*
           if-no-files-found: error
+
+  publish:
+    if: ${{ inputs.publish }}
+    needs: [desktop, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: one-*
+          path: out
+          merge-multiple: true
+      - name: Put the builds on the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -la out
+          gh release view one-apps-latest >/dev/null 2>&1 || gh release create one-apps-latest --title "one apps" --notes "Latest builds of oneWord, oneSheet, oneSlide, oneIdea, oneSite, oneDraw, onePDF and oneLang for Windows, macOS, Linux and Android." --latest=false
+          gh release upload one-apps-latest out/* --clobber
