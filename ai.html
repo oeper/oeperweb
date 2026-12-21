@@ -2837,7 +2837,8 @@ async function sendToModel(chat) {
     controller = null;
     setSending(false);
     // the face's reaction: dead when the request failed or a limit was hit, otherwise back to normal (neutral is the happy face)
-    if (bubble.classList.contains('error')) flashEmotion('dead', 4200);
+    // running out of usage or being offline keeps the dead face up (until the next message or the connection comes back)
+    if (bubble.classList.contains('error')) { if (bubble._limit || !navigator.onLine) setEmotion('dead'); else flashEmotion('dead', 4200); }
     else { const g = !gestured && gestureFor(contentBuf); if (g) flashEmotion(g, GESTURE_MS[g]); else setEmotion('neutral'); }   // a short "Yes." / "No." answer gets its nod or shake at the end
     // the desktop app: tell the person when the answer is ready while they are in another window
     if (window.epicDesktop && contentBuf && !document.hasFocus() && !bubble.classList.contains('error')) {
@@ -2961,7 +2962,12 @@ async function clearChatMessages(id) {
   pill.className = 'offline-pill'; pill.setAttribute('role', 'status');
   pill.textContent = "You're offline. You can read your chats; epic AI needs the internet to answer.";
   document.body.appendChild(pill);
-  const sync = () => pill.classList.toggle('show', !navigator.onLine);
+  const sync = () => {
+    pill.classList.toggle('show', !navigator.onLine);
+    // offline = the dead face; it wakes up again when the connection returns (nothing else is showing then)
+    if (!navigator.onLine) { if (!controller && currentEmotion() !== 'dead') setEmotion('dead'); }
+    else if (currentEmotion() === 'dead' && !controller) setEmotion('neutral');
+  };
   addEventListener('online', sync); addEventListener('offline', sync); sync();
 })();
 </script>
