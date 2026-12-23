@@ -812,7 +812,7 @@ function renderList() {
     if ((c.title || '').toLowerCase().includes(q)) return '';
     for (const m of c.messages) {
       const t = String(m.content || ''), i = t.toLowerCase().indexOf(q); if (i < 0) continue;
-      const a = Math.max(0, i - 24); return '<span class="snip">' + (a > 0 ? '…' : '') + escHtml(t.slice(a, i + q.length + 46).replace(/\s+/g, ' ')) + '</span>';
+      const a = Math.max(0, i - 24); return '<span class="snip">' + (a > 0 ? '…' : '') + escHtml(t.slice(a, i + q.length + 46).replace(/\*\*|__|`|^#{1,6}\s+|!?\[([^\]]*)\]\([^)]*\)?/gm, '$1').replace(/\s+/g, ' ')) + '</span>';
     }
     return '';
   };

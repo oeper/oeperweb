@@ -1633,7 +1633,7 @@ function chatSnippet(c, q) {
   for (const m of c.messages || []) {
     if (typeof m.content !== 'string') continue;
     const i = m.content.toLowerCase().indexOf(q); if (i < 0) continue;
-    const a = Math.max(0, i - 24), t = m.content.slice(a, i + q.length + 46).replace(/\s+/g, ' ');
+    const a = Math.max(0, i - 24), t = m.content.slice(a, i + q.length + 46).replace(/\*\*|__|`|^#{1,6}\s+|!?\[([^\]]*)\]\([^)]*\)?/gm, '$1').replace(/\s+/g, ' ');
     return '<span class="chat-row-snip">' + (a > 0 ? '…' : '') + escHtml(t) + '</span>';
   }
   return '';
