@@ -8,6 +8,7 @@ import { readWebpage } from './webpage.js';
 import { cleanApp, cleanUrl, fetchManifest, applyManifests } from './epicenter.js';
 import { handleSearver } from './searver.js';
 import { handleSearch } from './search.js';
+import { handleHf } from './hf.js';
 import { handleJeebot } from './jeebot.js';
 import { handleResearch } from './research.js';
 import { handleWeather } from './weather.js';
@@ -1911,6 +1912,7 @@ export default {
       return handleModerate(request, env);
     }
 
+    if (url.pathname.startsWith('/api/hf/')) return handleHf(request, env, url, { userFromRequest, ownerUnlimited, ledgerOf, json });
     if (url.pathname === '/api/transcribe' && request.method === 'POST') return handleTranscribe(request, env);
     if (url.pathname === '/api/readpage' && request.method === 'POST') return handleReadPage(request, env);
     if (url.pathname === '/api/weather' && request.method === 'GET') {
