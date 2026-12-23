@@ -747,7 +747,8 @@
 import { db, SERVER_ENDPOINT, getCurrentUser, onAccountChange, ensureProfileLoaded, getProfile, handleOf, sendNotification, signIn } from './shared/account.js?v=46';
 import { showStorageNotice } from './shared/topnav.js?v=58';
 import { createDropdown } from './shared/dropdown.js?v=3';
-import { slashExpand, slashSuggest } from './shared/ai-slash.js?v=4';
+import { slashExpand, slashSuggest } from './shared/ai-slash.js?v=5';
+import { openCompare, usableModels } from './shared/ai-compare.js?v=1';
 import { runResearch } from './shared/ai-research.js?v=1';
 import { mountInbox } from './shared/ai-inbox.js?v=1';
 import { mountNotes } from './shared/ai-notes.js?v=1';
@@ -1039,6 +1040,14 @@ async function loadModelName() {
   renderModelSelect();
 }
 loadModelName();
+
+// /compare: the same question to every model this person can use, side by side
+async function runCompare(question) {
+  const me = getCurrentUser();
+  const models = await usableModels(AI_ENDPOINT, me ? () => me.getIdToken() : null);
+  if (models.length < 2) { oeAlert(me ? 'Comparing needs two models, and you can use one right now. oeper+ adds Claude Haiku.' : 'Sign in with an oeper+ account to compare models: guests only get Gemma.'); return; }
+  openCompare({ endpoint: AI_ENDPOINT, getToken: async () => me ? me.getIdToken() : null, question, models: models.slice(0, 3), parse: md => parseAiMarkdown(md) });
+}
 
 async function loadLiveModels() {
   try {
@@ -2568,7 +2577,7 @@ async function sendMessage() {
   let text = inputEl.value.trim();
   if ((!text && !pendingImageFile && !pendingDoc) || controller) return;
   let researchTopic = null;   // /research <topic>: deep research instead of a normal answer
-  { const sl = slashExpand(text); if (sl && sl.kind === 'local') { inputEl.value = ''; autoGrow(); oeAlert(sl.message); return; } if (sl && sl.kind === 'send') text = sl.text; if (sl && sl.kind === 'research') { researchTopic = sl.topic; text = '/research ' + sl.topic; } }
+  { const sl = slashExpand(text); if (sl && sl.kind === 'local') { inputEl.value = ''; autoGrow(); oeAlert(sl.message); return; } if (sl && sl.kind === 'send') text = sl.text; if (sl && sl.kind === 'research') { researchTopic = sl.topic; text = '/research ' + sl.topic; } if (sl && sl.kind === 'compare') { inputEl.value = ''; autoGrow(); runCompare(sl.question); return; } }
   const attachedDoc = pendingDoc;
   pendingDoc = null;
   docChip.style.display = 'none';

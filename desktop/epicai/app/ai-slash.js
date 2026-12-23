@@ -37,6 +37,7 @@ export function slashExpand(raw) {
   if (!m) return null;
   const name = m[1].toLowerCase(), rest = m[2].trim();
   if (name === 'research' || name === 'deepresearch') return rest ? { kind: 'research', topic: rest } : { kind: 'local', message: 'Deep research: type /research followed by what you want researched, for example /research how do heat pumps compare with gas boilers. It plans, reads many web pages and writes a cited report (oeper+).' };
+  if (name === 'compare') return rest ? { kind: 'compare', question: rest } : { kind: 'local', message: 'Compare models: type /compare followed by a question, for example /compare explain how a heat pump works. It asks each model you can use the same thing at once and shows the answers side by side (oeper+ adds more models).' };
   if (name === 'cmd' || name === 'commands') {
     const custom = customCommands();
     const am = rest.match(/^add\s+([a-zA-Z0-9_-]+)\s*(?:=|:)?\s*([\s\S]+)$/i);
@@ -64,6 +65,6 @@ export function slashSuggest(text) {
   const m = String(text || '').match(/^\/([a-zA-Z0-9_-]*)$/);
   if (!m) return [];
   const q = m[1].toLowerCase();
-  const all = [{ name: 'research', desc: 'deep research with sources (oeper+)' }, ...Object.entries(BUILTIN).map(([n, b]) => ({ name: n, desc: b.desc })), ...Object.keys(customCommands()).map(n => ({ name: n, desc: 'yours' })), { name: 'cmd', desc: 'list, add or remove your own' }];
+  const all = [{ name: 'research', desc: 'deep research with sources (oeper+)' }, { name: 'compare', desc: 'ask every model you can use, side by side' }, ...Object.entries(BUILTIN).map(([n, b]) => ({ name: n, desc: b.desc })), ...Object.keys(customCommands()).map(n => ({ name: n, desc: 'yours' })), { name: 'cmd', desc: 'list, add or remove your own' }];
   return all.filter(c => c.name.startsWith(q)).slice(0, 8);
 }
