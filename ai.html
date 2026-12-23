@@ -665,6 +665,7 @@
     <div class="chats-heading" id="chatsHeading">Recent</div>
     <div class="chats-list" id="chatsList"></div>
     <div class="drawer-foot">
+      <button type="button" id="notesBtn" class="drawer-row"><span class="material-symbols-rounded">sticky_note_2</span>Notes</button>
       <button type="button" id="inboxBtn" class="drawer-row"><span class="material-symbols-rounded">inbox</span>Inbox<span id="inboxBadge" style="display:none;margin-left:auto;background:var(--md-sys-color-primary,#a8c7fa);color:var(--md-sys-color-on-primary,#062e6f);border-radius:10px;padding:0 8px;font-size:.8em;font-weight:600"></span></button>
       <a class="drawer-row" href="/usage"><span class="material-symbols-rounded">bar_chart</span>Usage</a>
       <a class="drawer-row" href="/redeem"><span class="material-symbols-rounded">redeem</span>Codes</a>
@@ -749,9 +750,10 @@ import { createDropdown } from './shared/dropdown.js?v=3';
 import { slashExpand, slashSuggest } from './shared/ai-slash.js?v=4';
 import { runResearch } from './shared/ai-research.js?v=1';
 import { mountInbox } from './shared/ai-inbox.js?v=1';
+import { mountNotes } from './shared/ai-notes.js?v=1';
 import { applySection, profilePrompt, PROFILE_MAX, GET_TO_KNOW, factKey, factTimeline, factAge } from './shared/ai-memory.js?v=2';
 import { recallPrompt, recallFound } from './shared/ai-recall.js?v=2';
-import { makeRefs, refFromStatus, basedOnEl, syncBasedOn } from './shared/ai-based-on.js?v=5';
+import { makeRefs, refFromStatus, basedOnEl, syncBasedOn } from './shared/ai-based-on.js?v=6';
 import { oeAlert, oeConfirm, oePrompt } from './shared/dialog.js?v=4';
 import { observeList } from './shared/motion.js?v=3';
 import { beginUpload, updateUpload, finishUpload } from './shared/upload-queue.js?v=3';
@@ -1916,6 +1918,7 @@ function paintAcct() {
   else { acctBtn.innerHTML = '<span class="material-symbols-rounded">person</span>'; acctBtn.title = 'sign in'; }
 }
 onAccountChange(paintAcct); paintAcct();
+const notesUi = mountNotes({ button: document.getElementById('notesBtn'), call: workerCall, getUser: getCurrentUser });
 mountInbox({ button: document.getElementById('inboxBtn'), badge: document.getElementById('inboxBadge'), call: workerCall, getUser: getCurrentUser, onAccountChange, parse: parseAiMarkdown });
 // keeps the "Google is connected" flag fresh (it decides whether the Docs / Sheets tools are offered)
 onAccountChange(user => { if (user) googleStatus().catch(() => {}); });
@@ -2498,7 +2501,7 @@ async function compactChat(chat) {
 }
 // what the answer being written is based on besides the chat (shown as the "Based on" chips under it)
 let turnRefs = makeRefs();
-function basedOnHandlers() { return { openChat: id => { if (id === currentChatId) return; switchChat(id); }, chatExists: id => chats.some(c => c.id === id), openMemory: () => openMemoryPanel() }; }
+function basedOnHandlers() { return { openChat: id => { if (id === currentChatId) return; switchChat(id); }, chatExists: id => chats.some(c => c.id === id), openMemory: () => openMemoryPanel(), openNotes: () => notesUi.open() }; }
 
 async function toWireMessages(msgs, summary) {
   turnRefs = makeRefs();
@@ -2749,7 +2752,7 @@ async function sendToModel(chat) {
         if (rec && rec.data) lastPicture = 'data:' + (rec.mime || 'image/jpeg') + ';base64,' + rec.data;
       } catch {}
     }
-    const res = await chatFetch(AI_ENDPOINT, { ...(counted ? { app: 'epicai' } : {}), lastPicture, messages: wireMessages, model: modelDropdown.getValue() || undefined, mode: (() => { try { return localStorage.getItem('oe-ai-mode') || undefined; } catch { return undefined; } })(), oneTools: aiFeaturesEnabled() || undefined, botTools: aiFeaturesEnabled() || undefined, imageTools: (counted && me) ? true : undefined, googleTools: (counted && me && googleConnectedCached()) ? true : undefined }, controller.signal, authHeaders);
+    const res = await chatFetch(AI_ENDPOINT, { ...(counted ? { app: 'epicai' } : {}), lastPicture, messages: wireMessages, model: modelDropdown.getValue() || undefined, mode: (() => { try { return localStorage.getItem('oe-ai-mode') || undefined; } catch { return undefined; } })(), oneTools: aiFeaturesEnabled() || undefined, botTools: aiFeaturesEnabled() || undefined, imageTools: (counted && me) ? true : undefined, googleTools: (counted && me && googleConnectedCached()) ? true : undefined, kbTools: (counted && me && memoryLearn) ? true : undefined }, controller.signal, authHeaders);
     if (!res.ok || !res.body) {
       let msg = `Server error (${res.status})`;
       try { msg = (await res.json()).error || msg; } catch {}
@@ -2777,6 +2780,7 @@ async function sendToModel(chat) {
           if (json.model) { answeredBy = json.model; continue; }
           // while it searches or reads a page the face holds a magnifying glass
           if (json.status) { refFromStatus(turnRefs, json.status); syncBasedOn(bubble, turnRefs.list(), basedOnHandlers()); if (first && /^(Searching|Reading|Looking)/i.test(String(json.status))) setEmotion('searching'); continue; }
+          if (json.kb) { for (const k of json.kb) turnRefs.add('Notes', String(k.title || 'Note') + (k.wrote ? ' (saved)' : '')); syncBasedOn(bubble, turnRefs.list(), basedOnHandlers()); continue; }
           if (json.profile) { profileFromModel(json.profile.section, json.profile.text); continue; }
           if (json.remember) { rememberFact(json.remember); continue; }
           if (json.updateMemory) { updateMemoryFact(json.updateMemory.old, json.updateMemory.new); continue; }
