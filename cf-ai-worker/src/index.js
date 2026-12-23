@@ -1,7 +1,7 @@
 import { userFromRequest, isOwner } from './auth.js';
 import { MODELS, DEFAULT_MODEL, pickModel, modelList } from './models.js';
 import { TASK_TOOLS, runTaskTool, runDueTasks } from './tasks.js';
-import { KB_TOOLS, KB_TOOL_NAMES, KB_LIMITS, runKbTool, kbPrompt, cleanTitle, cleanBody, cleanTags } from './kb.js';
+import { KB_TOOLS, KB_TOOL_NAMES, KB_LIMITS, runKbTool, kbPrompt, cleanTitle, cleanBody, cleanTags, captureNote } from './kb.js';
 import { Ledger } from './ledger.js';
 import { setPlusUntil, serviceAccountConfigured, mintCustomToken } from './firestore-admin.js';
 import { makeImage, makeImageEdit, readDataUrl } from './images.js';
@@ -1172,6 +1172,7 @@ async function handleInbox(request, env, url) {
 }
 
 // The person's notes (knowledge base, see kb.js): GET /api/kb -> {notes, max}, PUT /api/kb {id?, title, body, tags?, source?} (no id: the title picks the note, a repeated title replaces it), DELETE /api/kb/<id>
+const captureHits = new Map();
 async function handleKb(request, env, url) {
   const user = await userFromRequest(request, env);
   if (!user) return json({ error: 'Sign in first.' }, 401, request);
@@ -1187,6 +1188,32 @@ async function handleKb(request, env, url) {
     const r = await led.kbWrite(user.email, { id: typeof body.id === 'string' ? body.id.slice(0, 40) : '', title, body: text, mode: 'replace', tags: cleanTags(body.tags), source: src }, max);
     if (!r.ok) return json({ error: `You already have ${r.max} notes, the most your plan allows. Delete one first.` }, 409, request);
     return json({ ok: true, id: r.id, title: r.title }, 200, request);
+  }
+  // Something shared into epic AI (share sheet, widget, meeting): summarised into one note. { text?, url?, title?, source? }
+  if (url.pathname === '/api/kb/capture' && request.method === 'POST') {
+    const owner = await ownerUnlimited(env, user);
+    if (!owner) {
+      const now = Date.now(), hits = (captureHits.get(user.email) || []).filter(t => now - t < 3600000);
+      if (hits.length >= 40) return json({ error: 'That is a lot of saving for one hour. Try again later.' }, 429, request);
+      hits.push(now); captureHits.set(user.email, hits);
+      const c = await led.check(user.email, 'kb', false);
+      if (!c.ok) return json({ error: 'You have used today\'s epic AI allowance, so it can not summarise this right now. It resets tomorrow.', limit: true }, 429, request);
+    }
+    let body = {}; try { body = await request.json(); } catch {}
+    const r = await captureNote({ text: body.text, url: body.url, title: body.title }, {
+      readPage: async u => { const p = JSON.parse(await readWebpage({ url: u })); return p.error ? null : p; },
+      run: async messages => {
+        const out = await env.AI.run(MODEL, { messages, max_tokens: 700, chat_template_kwargs: { enable_thinking: false } });
+        const msg = out && (out.choices ? out.choices[0].message : null);
+        return { text: String((msg && msg.content) || (out && out.response) || ''), tokensIn: out && out.usage ? out.usage.prompt_tokens : 0, tokensOut: out && out.usage ? out.usage.completion_tokens : 0 };
+      },
+    });
+    if (!r.ok) return json({ error: r.error }, 400, request);
+    if (!owner && (r.tokensIn || r.tokensOut)) { try { await led.record(user.email, request.headers.get('CF-Connecting-IP') || 'kb', r.tokensIn, r.tokensOut, MODELS.gemma.rates); } catch {} }
+    const src = ['share', 'widget', 'meeting', 'app'].includes(body.source) ? body.source : 'share';
+    const w = await led.kbWrite(user.email, { id: '', title: r.note.title, body: r.note.body, mode: 'append', tags: r.note.tags, source: src }, max);
+    if (!w.ok) return json({ error: `You already have ${w.max} notes, the most your plan allows. Delete one first.` }, 409, request);
+    return json({ ok: true, id: w.id, title: w.title }, 200, request);
   }
   const m = url.pathname.match(/^\/api\/kb\/([A-Za-z0-9]{4,40})$/);
   if (m && request.method === 'DELETE') return json({ ok: await led.kbDelete(user.email, m[1]) }, 200, request);
