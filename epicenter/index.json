@@ -367,6 +367,32 @@
           "arch": "universal"
         }
       ]
+    },
+    {
+      "id": "dev.oeper.heatup",
+      "package": "dev.oeper.heatup",
+      "name": "Heat Up",
+      "summary": "Warm up your phone on purpose, with a temperature cut-off.",
+      "description": "Heat Up turns your phone into a small hand warmer. It keeps the processor and graphics chip busy and turns the screen to full brightness, with the flashlight as an extra if you like. Pick Low, Medium or High and watch the battery temperature. It stops at 43 °C (or sooner if Android reports severe heat), after 10 minutes, or as soon as you leave the app. It uses a lot of battery. Don't run it while charging or under a pillow or blanket. Needs no permissions and no internet.",
+      "icon": "https://oeper.dev/heatup.png?v=1",
+      "screenshots": [
+        "https://oeper.dev/epicenter/shots/heatup-1.webp?v=1",
+        "https://oeper.dev/epicenter/shots/heatup-2.webp?v=1"
+      ],
+      "categories": [
+        "tools"
+      ],
+      "author": "oeper",
+      "assets": [
+        {
+          "platform": "android",
+          "format": "apk",
+          "url": "https://oeper.dev/download/heatup.apk",
+          "manifest": "https://github.com/oeper/releases/releases/download/heatup-latest/update.json",
+          "minSdk": 26,
+          "arch": "universal"
+        }
+      ]
     }
   ]
 }
