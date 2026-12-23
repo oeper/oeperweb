@@ -14,6 +14,7 @@ import { mountInbox } from './ai-inbox.js';
 import { utteranceFor, mountVoicePicker } from './ai-voice.js';
 import { faceMarkup, stillFaceMarkup, mountFace, setEmotion, flashEmotion, currentEmotion, gestureFor, GESTURE_MS } from './epic-face.js';
 import { makeRefs, refFromStatus, basedOnEl } from './ai-based-on.js';
+import { mountNotes } from './ai-notes.js';
 // the Claude-style parts (desktop only): side panes, projects, tools on this computer, plugins, pages
 import * as desk from './desk.js';
 import * as layout from './layout.js';
@@ -285,7 +286,7 @@ function assistantEl(m, i, last) {
   }
   if (last) btns.push(['refresh', 'Try again', () => regenerate(i)]);
   let basedRow = null;
-  if (m.refs && m.refs.length && !m.error) { const bo = basedOnEl(m.refs, { openChat: id => openChatById(id), chatExists: id => chats.some(x => x.id === id), openMemory: () => openAccount() }); if (bo) basedRow = bo; }
+  if (m.refs && m.refs.length && !m.error) { const bo = basedOnEl(m.refs, { openChat: id => openChatById(id), chatExists: id => chats.some(x => x.id === id), openMemory: () => openAccount(), openNotes: () => notesUi.open() }); if (bo) basedRow = bo; }
   const row = actions(...btns);
   if (basedRow) row.appendChild(basedRow);   // the Based on icons sit beside the buttons
   if (m.model && m.model.label) { const tag = el('span', 'model-tag'); tag.textContent = (m.model.fellBack ? 'answered by ' + m.model.label + ' (your pick was busy)' : m.model.label); row.appendChild(tag); }
@@ -505,10 +506,11 @@ async function sendToModel(c, { retried = false } = {}) {
       let handoff = null;
       content = ''; reasoning = ''; sawText = false;
       await api.streamChat({
-        messages: [...wire, ...turn], signal, model: settings.model, mode: settings.mode, clientTools: tools, lastPicture,
+        messages: [...wire, ...turn], signal, model: settings.model, mode: settings.mode, clientTools: tools, lastPicture, kbTools: !!(user && memLearn),
         onActivity: () => { lastActivity = Date.now(); },
         onEvent: j => {
           if (j.clientCalls) { handoff = j.clientCalls; return; }
+          if (j.kb) { for (const k of j.kb) turnRefs.add('Notes', String(k.title || 'Note') + (k.wrote ? ' (saved)' : '')); return; }
           if (j.status) { refFromStatus(turnRefs, j.status); if (!sawText) { statusEl.textContent = j.status; if (/^(Searching|Reading|Looking)/i.test(String(j.status))) setEmotion('searching'); } return; }
           if (j.model) { answeredBy = j.model; }
           else if (j.profile) { if (memLearn) { const next = applySection(memProfile, j.profile.section, j.profile.text); if (next !== memProfile) { memProfile = next; acct.saveProfile(next).catch(() => {}); if (memoryListener) memoryListener(); } } }
@@ -1108,6 +1110,7 @@ $('input').addEventListener('keydown', e => {
 $('input').addEventListener('blur', () => setTimeout(hideSlash, 120));
 
 // ── inbox: what scheduled tasks (daily brief, page watches) wrote ──
+const notesUi = mountNotes({ button: $('notesBtn'), call: api.call, getUser: () => user });
 mountInbox({ button: $('inboxBtn'), badge: $('inboxBadge'), call: api.call, getUser: () => user, onAccountChange: f => accountListeners.push(f), parse: md => parseAiMarkdown(md) });
 
 // ── from the native side: menu items and the quick-entry window ──

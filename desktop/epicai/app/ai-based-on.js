@@ -50,7 +50,7 @@ function style() {
   document.head.appendChild(st);
 }
 
-const ICONS = { 'Web': 'public', 'Web page': 'article', 'Memory': 'psychology', 'Earlier chats': 'forum', 'Link': 'link', 'Your screen': 'visibility' };
+const ICONS = { 'Web': 'public', 'Web page': 'article', 'Memory': 'psychology', 'Notes': 'sticky_note_2', 'Earlier chats': 'forum', 'Link': 'link', 'Your screen': 'visibility' };
 const iconFor = label => ICONS[label] || 'description';   // anything else is a page or file that was attached
 
 function detail(ref, h) {
@@ -61,6 +61,8 @@ function detail(ref, h) {
       return '<p>What it looked up to write this answer:</p>' + (notes.length ? li(notes) : '<p>It searched the web.</p>');
     case 'Memory':
       return '<p>It used what it has learned about you (your memory file): for example your name, interests or how you like answers. You can read, edit or switch that off in your memory settings.</p>';
+    case 'Notes':
+      return '<p>' + (notes.some(x => /\(saved\)$/.test(x)) ? 'It read or saved these notes of yours:' : 'It read these notes of yours:') + '</p>' + (notes.length ? li(notes) : '');
     case 'Earlier chats': {
       const chats = notes.map(n => ({ id: n.split('\u0001')[0], title: n.includes('\u0001') ? n.split('\u0001').slice(1).join('') : n }));
       return '<p>These chats of yours matched what you wrote' + (h.openChat ? '. Click one to open it:' : ':') + '</p>'
@@ -78,7 +80,7 @@ function openDetail(ref, h) {
   const card = document.createElement('div');
   card.className = 'bo-card';
   card.setAttribute('role', 'dialog');
-  card.innerHTML = `<h3>${esc(ref.l)}</h3>${detail(ref, h)}<div class="bo-row">${ref.l === 'Memory' && h.openMemory ? '<button data-mem>Open memory file</button>' : ''}<button data-ok>OK</button></div>`;
+  card.innerHTML = `<h3>${esc(ref.l)}</h3>${detail(ref, h)}<div class="bo-row">${ref.l === 'Memory' && h.openMemory ? '<button data-mem>Open memory file</button>' : ''}${ref.l === 'Notes' && h.openNotes ? '<button data-notes>Open notes</button>' : ''}<button data-ok>OK</button></div>`;
   back.appendChild(card);
   const close = () => { back.remove(); document.removeEventListener('keydown', onKey, true); };
   const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
@@ -86,6 +88,7 @@ function openDetail(ref, h) {
   back.addEventListener('click', e => { if (e.target === back) close(); });
   card.querySelector('[data-ok]').addEventListener('click', close);
   card.querySelector('[data-mem]')?.addEventListener('click', () => { close(); h.openMemory(); });
+  card.querySelector('[data-notes]')?.addEventListener('click', () => { close(); h.openNotes(); });
   const chats = (ref.n || []).map(n => n.split('\u0001')[0]);
   card.querySelectorAll('[data-chat]').forEach(b => b.addEventListener('click', () => { const id = chats[+b.dataset.chat]; close(); h.openChat(id); }));
   document.body.appendChild(back);
