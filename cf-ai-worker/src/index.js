@@ -1,6 +1,7 @@
 import { userFromRequest, isOwner } from './auth.js';
 import { MODELS, DEFAULT_MODEL, pickModel, modelList } from './models.js';
 import { TASK_TOOLS, runTaskTool, runDueTasks } from './tasks.js';
+import { KB_TOOLS, KB_TOOL_NAMES, KB_LIMITS, runKbTool, kbPrompt, cleanTitle, cleanBody, cleanTags } from './kb.js';
 import { Ledger } from './ledger.js';
 import { setPlusUntil, serviceAccountConfigured, mintCustomToken } from './firestore-admin.js';
 import { makeImage, makeImageEdit, readDataUrl } from './images.js';
@@ -163,6 +164,9 @@ function toolStatus(name, args) {
     case 'create_discord_bot': return args && args.name ? `Coding the Discord bot "${clip(args.name)}"` : 'Coding a Discord bot';
     case 'remember_fact': case 'update_memory': case 'forget_fact': case 'update_profile': return 'Updating memory';
     case 'set_follow': return 'Updating who you follow';
+    case 'kb_search': return args && args.query ? `Checking your notes for "${clip(args.query)}"` : 'Checking your notes';
+    case 'kb_write': return args && args.title ? `Updating your note "${clip(args.title)}"` : 'Updating your notes';
+    case 'kb_delete': return 'Removing a note';
     case 'schedule_task': return 'Setting up a scheduled task';
     case 'list_tasks': return 'Checking your scheduled tasks';
     case 'cancel_task': return 'Cancelling a task';
@@ -324,8 +328,8 @@ function modeRules(mode) {
   if (mode === 'study') return FRANKNESS_RULES + '\n\n' + STUDY_VOICE;
   return FRANKNESS_RULES;
 }
-function withPolicies(messages, search, region, mode) {
-  const add = TOPIC_RULES + '\n\n' + TYPO_RULES + '\n\n' + FOLLOWUP_RULES + '\n\n' + SELF_DOCS + '\n\n' + OPINION_RULES + '\n\n' + modeRules(mode) + (search ? '\n\n' + SEARCH_POLICY : '') + (region ? '\n\n' + regionRule(region) : '') + '\n\n' + CORE_PRINCIPLES;
+function withPolicies(messages, search, region, mode, kbText) {
+  const add = TOPIC_RULES + '\n\n' + TYPO_RULES + '\n\n' + FOLLOWUP_RULES + '\n\n' + SELF_DOCS + '\n\n' + OPINION_RULES + '\n\n' + modeRules(mode) + (search ? '\n\n' + SEARCH_POLICY : '') + (kbText ? '\n\n' + kbText : '') + (region ? '\n\n' + regionRule(region) : '') + '\n\n' + CORE_PRINCIPLES;
   const out = messages.map(m => m), i = out.findIndex(m => m && m.role === 'system' && typeof m.content === 'string');
   if (i >= 0) out[i] = { ...out[i], content: out[i].content + '\n\n' + add };
   else out.unshift({ role: 'system', content: add });
@@ -509,6 +513,13 @@ function streamToolLoop(env, initialMessages, tools, quiet, meter, thinkForce, w
               } else {
                 toolResult = JSON.stringify({ ok: false, error: r.error || 'The picture could not be made.', note: 'Tell the user this in your own words, kindly and briefly. Do not try again.' });
               }
+              workingMessages.push({ role: 'tool', tool_call_id: call.id, name: call.function.name, content: toolResult });
+              continue;
+            }
+            if (KB_TOOL_NAMES.has(call.function.name)) {
+              const used = [];
+              toolResult = await runKbTool(call.function.name, args, env.LEDGER.get(env.LEDGER.idFromName('main')), who, who && who.plan === 'plus' ? KB_LIMITS.plus : KB_LIMITS.free, used);
+              if (used.length) send({ kb: used });   // the apps show these as "Based on: Notes" (clients that don't know the event ignore it)
               workingMessages.push({ role: 'tool', tool_call_id: call.id, name: call.function.name, content: toolResult });
               continue;
             }
@@ -1039,10 +1050,14 @@ async function handleChat(request, env) {
   // pictures stay on Gemma unless the picked model is a paid one marked `vision` that this person's allowance covers
   let chosen = body.quiet !== true ? pickModel(body.model, canPlus, canPaid) : pickModel(null, false);
   if (hasPicture && !chosen.vision) chosen = pickModel(null, false);
-  const serverTools = [...TOOLS, ...(body.oneTools === true ? ONE_TOOLS : []), ...(body.botTools === true ? BOT_TOOLS : []), ...(body.imageTools === true && who && body.quiet !== true ? IMAGE_TOOLS : []), ...(body.googleTools === true && who && body.quiet !== true && googleConfigured(env) ? GOOGLE_TOOLS : []), ...(who && env.LEDGER && body.quiet !== true && body.taskTools !== false ? TASK_TOOLS : [])];
+  // the person's notes (knowledge base): only when the client says the person lets epic AI learn about them (kbTools:true), signed in, not a quiet internal call
+  const kbOn = !!(who && env.LEDGER && body.quiet !== true && body.kbTools === true);
+  let kbText = '';
+  if (kbOn) { try { const notes = await ledgerOf(env).kbList(who.email); kbText = kbPrompt(notes.slice(0, 40), notes.length); } catch (err) { console.log('notes unavailable:', err && err.message); } }
+  const serverTools = [...TOOLS,...(body.oneTools === true ? ONE_TOOLS : []), ...(body.botTools === true ? BOT_TOOLS : []), ...(body.imageTools === true && who && body.quiet !== true ? IMAGE_TOOLS : []), ...(body.googleTools === true && who && body.quiet !== true && googleConfigured(env) ? GOOGLE_TOOLS : []), ...(who && env.LEDGER && body.quiet !== true && body.taskTools !== false ? TASK_TOOLS : []), ...(kbOn ? KB_TOOLS : [])];
   const clientTools = agent ? cleanClientTools(body.clientTools, new Set(serverTools.map(t => t.name))) : [];
   const clientNames = clientTools.length ? new Set(clientTools.map(t => t.name)) : null;
-  const stream = streamToolLoop(env, body.quiet !== true ? withPolicies(messages, !!env.BRAVE_API_KEY, region, body.mode) : messages, [...serverTools, ...clientTools], body.quiet === true, meter, body.think === true ? true : body.think === false ? false : undefined, who, region, chosen, clientNames, typeof body.lastPicture === 'string' ? body.lastPicture : null, budget);
+  const stream = streamToolLoop(env, body.quiet !== true ? withPolicies(messages, !!env.BRAVE_API_KEY, region, body.mode, kbText) : messages, [...serverTools, ...clientTools], body.quiet === true, meter, body.think === true ? true : body.think === false ? false : undefined, who, region, chosen, clientNames, typeof body.lastPicture === 'string' ? body.lastPicture : null, budget);
 
   return new Response(stream, {
     status: 200,
@@ -1153,6 +1168,28 @@ async function handleInbox(request, env, url) {
   if (url.pathname === '/api/inbox/delete' && request.method === 'POST') { await led.inboxDelete(user.email, body.id === 'all' ? 'all' : body.id); return json({ ok: true }, 200, request); }
   const m = url.pathname.match(/^\/api\/tasks\/([A-Za-z0-9-]{4,40})$/);
   if (m && request.method === 'DELETE') return json({ ok: await led.taskDelete(user.email, m[1]) }, 200, request);
+  return json({ error: 'Not found' }, 404, request);
+}
+
+// The person's notes (knowledge base, see kb.js): GET /api/kb -> {notes, max}, PUT /api/kb {id?, title, body, tags?, source?} (no id: the title picks the note, a repeated title replaces it), DELETE /api/kb/<id>
+async function handleKb(request, env, url) {
+  const user = await userFromRequest(request, env);
+  if (!user) return json({ error: 'Sign in first.' }, 401, request);
+  const led = ledgerOf(env);
+  const plan = (await ownerUnlimited(env, user)) ? 'plus' : (await led.me(user.email, 'kb')).plan;
+  const max = plan === 'plus' ? KB_LIMITS.plus : KB_LIMITS.free;
+  if (url.pathname === '/api/kb' && request.method === 'GET') return json({ notes: await led.kbList(user.email), max }, 200, request);
+  if (url.pathname === '/api/kb' && (request.method === 'PUT' || request.method === 'POST')) {
+    let body = {}; try { body = await request.json(); } catch {}
+    const title = cleanTitle(body.title), text = cleanBody(body.body);
+    if (!title || !text) return json({ error: 'A note needs a title and some text.' }, 400, request);
+    const src = ['app', 'share', 'widget', 'meeting', 'chat', 'web'].includes(body.source) ? body.source : 'app';
+    const r = await led.kbWrite(user.email, { id: typeof body.id === 'string' ? body.id.slice(0, 40) : '', title, body: text, mode: 'replace', tags: cleanTags(body.tags), source: src }, max);
+    if (!r.ok) return json({ error: `You already have ${r.max} notes, the most your plan allows. Delete one first.` }, 409, request);
+    return json({ ok: true, id: r.id, title: r.title }, 200, request);
+  }
+  const m = url.pathname.match(/^\/api\/kb\/([A-Za-z0-9]{4,40})$/);
+  if (m && request.method === 'DELETE') return json({ ok: await led.kbDelete(user.email, m[1]) }, 200, request);
   return json({ error: 'Not found' }, 404, request);
 }
 
@@ -1830,6 +1867,7 @@ export default {
       if (url.pathname === '/api/v1/chat' && request.method === 'POST') return handleDevChat(request, env);
       if (url.pathname === '/api/dev/keys' || url.pathname === '/api/dev/keys/revoke') return handleDevKeys(request, env, url);
       if (url.pathname === '/api/inbox' || url.pathname.startsWith('/api/inbox/') || url.pathname.startsWith('/api/tasks')) return handleInbox(request, env, url);
+      if (url.pathname === '/api/kb' || url.pathname.startsWith('/api/kb/')) return handleKb(request, env, url);
       if (url.pathname === '/api/usage' && request.method === 'GET') return handleUsage(request, env);
       if (url.pathname === '/api/redeem' && request.method === 'POST') return handleRedeem(request, env);
       if (url.pathname === '/api/image' && request.method === 'POST') return handleImage(request, env);

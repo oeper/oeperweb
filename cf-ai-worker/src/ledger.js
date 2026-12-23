@@ -114,6 +114,9 @@ export class Ledger extends DurableObject {
     ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS tasks_due ON tasks(active, next_run)');
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS inbox (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, ts INTEGER NOT NULL, task_id TEXT, title TEXT, body TEXT NOT NULL, read INTEGER DEFAULT 0)');
     ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS inbox_email ON inbox(email, id)');
+    // epic AI's knowledge base: notes kept for one person (see kb.js)
+    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS kb (id TEXT PRIMARY KEY, email TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, tags TEXT, source TEXT, created INTEGER, updated INTEGER, uses INTEGER DEFAULT 0)');
+    ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS kb_email ON kb(email, updated)');
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS devkeys (hash TEXT PRIMARY KEY, owner TEXT NOT NULL, label TEXT, created INTEGER, used INTEGER, day TEXT, tokens INTEGER DEFAULT 0)');
     // Epicenter (the app store): one row per app id. data = the approved entry (what everyone sees), pending = a submitted change waiting for an owner
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS epicenter (id TEXT PRIMARY KEY, owner TEXT NOT NULL, data TEXT, pending TEXT, status TEXT NOT NULL, note TEXT, created INTEGER, updated INTEGER)');
@@ -311,6 +314,38 @@ export class Ledger extends DurableObject {
     else for (const id of (Array.isArray(ids) ? ids : []).slice(0, 100)) sql.exec('UPDATE inbox SET read = 1 WHERE email = ? AND id = ?', email, Number(id) || 0);
   }
   inboxDelete(email, id) { this.ctx.storage.sql.exec(id === 'all' ? 'DELETE FROM inbox WHERE email = ?' : 'DELETE FROM inbox WHERE email = ? AND id = ?', ...(id === 'all' ? [email] : [email, Number(id) || 0])); }
+  // ── knowledge base ──
+  #kbRow(r) { let tags = []; try { tags = JSON.parse(r.tags || '[]'); } catch {} return { id: r.id, title: r.title, body: r.body, tags, source: r.source || '', created: r.created, updated: r.updated, uses: r.uses || 0 }; }
+  kbList(email) { return this.ctx.storage.sql.exec('SELECT id, title, body, tags, source, created, updated, uses FROM kb WHERE email = ? ORDER BY updated DESC', email).toArray().map(r => this.#kbRow(r)); }
+  kbCount(email) { return this.ctx.storage.sql.exec('SELECT COUNT(*) AS n FROM kb WHERE email = ?', email).toArray()[0].n; }
+  kbTouch(email, ids) { for (const id of (ids || []).slice(0, 10)) this.ctx.storage.sql.exec('UPDATE kb SET uses = uses + 1 WHERE email = ? AND id = ?', email, String(id)); }
+  /** Adds or updates a note. {id?, title, body, mode:'append'|'replace', tags, source}. With no id the title picks the note (case-insensitive), so repeating a title merges. */
+  kbWrite(email, n, max) {
+    const sql = this.ctx.storage.sql, now = Date.now();
+    const tags = JSON.stringify(n.tags || []);
+    let row = null;
+    if (n.id) row = sql.exec('SELECT id, title, body, tags FROM kb WHERE email = ? AND id = ?', email, String(n.id)).toArray()[0] || null;
+    if (!row) row = sql.exec('SELECT id, title, body, tags FROM kb WHERE email = ? AND lower(title) = lower(?)', email, n.title).toArray()[0] || null;
+    if (!row) {
+      if (this.kbCount(email) >= max) return { ok: false, max };
+      const id = crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+      sql.exec('INSERT INTO kb (id, email, title, body, tags, source, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', id, email, n.title, n.body, tags, n.source || '', now, now);
+      return { ok: true, id, title: n.title, chars: n.body.length, created: true };
+    }
+    let body = n.body, trimmed = false;
+    if (n.mode === 'append') {
+      const had = String(row.body || '');
+      if (had.includes(n.body)) body = had;                       // saying the same thing twice must not grow the note
+      else body = had ? had + '\n' + n.body : n.body;
+      if (body.length > 4000) { body = body.slice(body.length - 4000); const nl = body.indexOf('\n'); if (nl > 0 && nl < 400) body = body.slice(nl + 1); trimmed = true; }
+    }
+    let merged = n.tags || [];
+    if (n.mode === 'append') { try { merged = [...new Set([...JSON.parse(row.tags || '[]'), ...merged])].slice(0, 6); } catch {} }
+    sql.exec('UPDATE kb SET title = ?, body = ?, tags = ?, updated = ? WHERE email = ? AND id = ?', n.id ? n.title : row.title, body, JSON.stringify(merged), now, email, row.id);
+    return { ok: true, id: row.id, title: n.id ? n.title : row.title, chars: body.length, created: false, trimmed };
+  }
+  kbDelete(email, id) { return this.ctx.storage.sql.exec('DELETE FROM kb WHERE email = ? AND id = ?', email, String(id)).rowsWritten > 0; }
+  kbDeleteByTitle(email, title) { return this.ctx.storage.sql.exec('DELETE FROM kb WHERE email = ? AND lower(title) = lower(?)', email, title).rowsWritten > 0; }
   devKeyCreate(owner, label, hash, max) {
     const sql = this.ctx.storage.sql;
     if (sql.exec('SELECT COUNT(*) AS n FROM devkeys WHERE owner = ?', owner).toArray()[0].n >= max) return { ok: false, reason: 'limit' };
