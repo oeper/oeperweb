@@ -15,6 +15,7 @@ import { utteranceFor, mountVoicePicker } from './ai-voice.js';
 import { faceMarkup, stillFaceMarkup, mountFace, setEmotion, flashEmotion, currentEmotion, gestureFor, GESTURE_MS } from './epic-face.js';
 import { makeRefs, refFromStatus, basedOnEl } from './ai-based-on.js';
 import { mountNotes } from './ai-notes.js';
+import { openCompare, usableModels } from './ai-compare.js';
 // the Claude-style parts (desktop only): side panes, projects, tools on this computer, plugins, pages
 import * as desk from './desk.js';
 import * as layout from './layout.js';
@@ -393,6 +394,14 @@ async function send(opts = {}) {
   // slash commands (/summarize, /quiz, your own ...): expand into a prompt, or answer right here for /cmd
   const sl = pluginCmd ? null : slashExpand(text);
   if (sl && sl.kind === 'local') { input.value = ''; autoGrow(); hideSlash(); const d = dialog(`<h2>Commands</h2><div class="slash-help"></div><div class="actions"><button class="btn" data-close>OK</button></div>`); d.root.querySelector('.slash-help').textContent = sl.message; return; }
+  if (sl && sl.kind === 'compare') {
+    input.value = ''; autoGrow(); hideSlash();
+    usableModels(api.AI, acct.idToken).then(models => {
+      if (models.length < 2) { const d = dialog(`<h2>Compare models</h2><p class="slash-help"></p><div class="actions"><button class="btn" data-close>OK</button></div>`); d.root.querySelector('.slash-help').textContent = user ? 'Comparing needs two models, and you can use one right now. oeper+ adds Claude Haiku.' : 'Sign in with an oeper+ account to compare models: guests only get Gemma.'; return; }
+      openCompare({ endpoint: api.AI, getToken: acct.idToken, question: sl.question, models: models.slice(0, 3), parse: md => parseAiMarkdown(md) });
+    });
+    return;
+  }
   let researchTopic = null;   // /research <topic>: deep research (oeper+) instead of a normal answer
   if (sl && sl.kind === 'research') { researchTopic = sl.topic; text = '/research ' + sl.topic; } else if (sl) text = sl.text;
   hideSlash();
