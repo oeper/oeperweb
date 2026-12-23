@@ -160,11 +160,12 @@ function shapeNear(size) {
   return best;
 }
 
-async function runEdit(env, prompt, shape, src) {
+async function runEdit(env, prompt, shape, src, seed) {
   const form = new FormData();
   form.append('prompt', prompt);
   form.append('width', String(shape.w));
   form.append('height', String(shape.h));
+  if (seed) form.append('seed', String(seed));
   form.append('input_image_0', new Blob([src.bytes], { type: src.mime }), 'input.' + (src.mime === 'image/png' ? 'png' : src.mime === 'image/webp' ? 'webp' : 'jpg'));
   const packed = new Response(form);
   const out = await withTimeout(env.AI.run(STANDARD, { multipart: { body: packed.body, contentType: packed.headers.get('content-type') } }), 100000, 'the picture model');
@@ -172,6 +173,14 @@ async function runEdit(env, prompt, shape, src) {
   if (typeof b64 !== 'string' || b64.length < 100) throw new Error('the picture model returned nothing');
   return { data: b64, mime: mimeOf(b64) };
 }
+
+// Wordings of an edit, in the order they are tried. The first is the instruction as given (measured best for removals and swaps); the later ones
+// say plainly that this is an edit of the supplied photo and that everything else must stay.
+const EDIT_TRIES = [
+  p => p,
+  p => `Edit the supplied photo: ${p}. Keep everything else in the photo exactly the same.`,
+  p => `Take the supplied photo and make only this one change: ${p}. Do not change anything else.`,
+];
 
 /**
  * Edits [src] ({mime, bytes, url} from readDataUrl) as the prompt says. guard(text) and imageGuard(dataUrl) are the safety checks (each returns {flagged}).
@@ -193,13 +202,19 @@ export async function makeImageEdit(env, ledger, who, args, src, guard, imageGua
   const shape = shapeNear(imageSize(src.bytes, src.mime));
   const r = await ledger.imageReserve(who.email, false, !!who.owner, STANDARD_NEURONS);
   if (!r.ok) return { ...r, error: imageLimitMessage(r) };
-  let made;
-  try { made = await runEdit(env, prompt, shape, src); }
-  catch (err) {
-    console.log('picture edit failed:', err && err.message);
+  // The model fails now and then on an edit that works a moment later (its own output check says 3030, or a hiccup), so a failed edit is tried again
+  // with a new seed and a plainer "change only this" wording before giving up. Only the first success counts as the day's picture.
+  const started = Date.now();
+  let made, lastErr;
+  for (let i = 0; i < EDIT_TRIES.length && !made; i++) {
+    if (i > 0 && Date.now() - started > 120000) break;
+    try { made =await runEdit(env, EDIT_TRIES[i](prompt), shape, src, i ? 1 + Math.floor(Math.random() * 2147483000) : 0); }
+    catch (err) { lastErr = err; console.log('picture edit failed (try ' + (i + 1) + '):', err && err.message); }
+  }
+  if (!made) {
     await ledger.imageRelease(who.email, r);
-    const blocked = /3030|moderat|rejected/i.test(String(err && err.message));
-    return { ok: false, reason: 'failed', error: blocked ? "The picture model refused that edit. Try describing it differently." : 'The picture could not be edited right now. Nothing was counted, try again in a moment.' };
+    const blocked = /3030|moderat|rejected/i.test(String(lastErr && lastErr.message));
+    return { ok: false, reason: 'failed', error: blocked ? "The picture model refused that edit, even after trying again. Try describing the change differently, for example name the object by its colour or position." : 'The picture could not be edited right now. Nothing was counted, try again in a moment.' };
   }
   return { ok: true, mime: made.mime, data: made.data, w: shape.w, h: shape.h, best: false, wantedBest: false, plan: r.plan, used: r.used, limit: r.limit, bestUsed: r.bestUsed, bestLimit: r.bestLimit, prompt, edited: true };
 }
