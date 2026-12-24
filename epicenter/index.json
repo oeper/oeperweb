@@ -380,9 +380,9 @@
       "description": "No Internet So What (nisw) is a pocket games night that works with no internet at all. One phone hosts a room, friends join over Bluetooth or a hotspot (Android picks the link for you), and you play together. Games: Krill Race (a rarity-scored answer race), Word Duel (a shared Wordle), Draw & Guess, Chess, Battleships, Checkers, Connect Four, Crazy Cards, Tic-Tac-Toe, Reversi, Mancala, Dots & Boxes, Memory Match and Rock Paper Scissors. Bots fill empty seats and let you play solo. Everyone needs the app on an Android phone, and Bluetooth and Wi-Fi switched on (they work in airplane mode). The first time you host or join, Android asks for nearby-devices permission. Try a quick room together on the ground before you fly.",
       "icon": "https://oeper.dev/nisw.png?v=1",
       "screenshots": [
-        "https://oeper.dev/epicenter/shots/nisw-1.webp?v=3",
-        "https://oeper.dev/epicenter/shots/nisw-2.webp?v=3",
-        "https://oeper.dev/epicenter/shots/nisw-3.webp?v=3"
+        "https://oeper.dev/epicenter/shots/nisw-1.webp?v=4",
+        "https://oeper.dev/epicenter/shots/nisw-2.webp?v=4",
+        "https://oeper.dev/epicenter/shots/nisw-3.webp?v=4"
       ],
       "categories": [
         "games"
