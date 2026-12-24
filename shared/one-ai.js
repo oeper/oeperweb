@@ -57,6 +57,9 @@ const ACTIONS = [
   // oneQR
   { label: 'Suggest a look', instr: 'Give this code a nicer look that still scans well: colours with strong contrast and fitting dot and corner shapes.', only: 'qr' },
   { label: 'Add a caption', instr: 'Add a short caption under the code that tells people what scanning it does.', only: 'qr' },
+  { label: 'Check the totals', instr: 'Check this document for mistakes: quantities, prices, tax, discount and dates. Do not change anything.', only: 'invoice' },
+  { label: 'Word the notes', instr: 'Write short, polite payment notes for this document and set them as the notes.', only: 'invoice' },
+  { label: 'Tidy the items', instr: 'Make the item descriptions clear and consistent without changing quantities or prices.', only: 'invoice' },
   { label: 'Will it scan?', instr: 'Check this code and tell me whether it will scan reliably, especially when printed, and how big to print it. Do not change anything.', only: 'qr' },
 ];
 
@@ -88,7 +91,7 @@ const SITE_SYSTEM = 'The user is in oneSite, a website builder. A site is a list
   'The object may hold any of these keys, and you include ONLY the keys you change: "page" (the COMPLETE new list of sections for the open page, in order; keep the "id" of every section you keep and leave "id" out for new ones; a section you leave out is deleted), "addPages" (a list of {"name","sections"} for new pages), "theme" ({"palette","font","radius","accent"}), "settings" ({"description","favicon"}), "header" and "footer" ({"v","data"}), "title" (the site name). ' +
   'A section is {"id","type","v","bg","pad","data"} and data holds the fields listed below. A picture shown as "(picture kept)" must be copied back exactly. Never invent picture links: use a placeholder such as "ph:g1" or an https link the user gave you. ' +
   'Write real, specific copy for what the user described, never lorem ipsum, in plain text without markdown or HTML (a line break is \\n). Never use <<edit>>, <<append>>, <<map>> or <<notes>> here. When the user only asks a question or for advice, answer without a block. After a block, write one short sentence saying what you changed. ';
-const systemFor = c => c.kind === 'band' ? BAND_SYSTEM : c.kind === 'qr' ? (c.system || SYSTEM) : SYSTEM + (c.kind === 'site' ? ' ' + SITE_SYSTEM + (c.schema || '') : (c.kind === 'sheet' || c.kind === 'slide') ? ' ' + (c.system || '') : c.build ? ' ' + IDEA_SYSTEM : '');
+const systemFor = c => c.kind === 'band' ? BAND_SYSTEM : c.kind === 'qr' || c.kind === 'invoice' ? (c.system || SYSTEM) : SYSTEM + (c.kind === 'site' ? ' ' + SITE_SYSTEM + (c.schema || '') : (c.kind === 'sheet' || c.kind === 'slide') ? ' ' + (c.system || '') : c.build ? ' ' + IDEA_SYSTEM : '');
 
 let fab = null;
 let panel = null;
@@ -138,7 +141,7 @@ function readContext(forSend) {
         c.idea = o.kind; c.editable = null;
         if (o.text) { c.text = o.text.slice(0, BUILD_CONTEXT_CHARS); c.truncated = o.text.length > BUILD_CONTEXT_CHARS; c.source = 'document'; } else c.source = 'none';
         if (c.kind === 'site') c.schema = w.OSAI.schema();
-        if (c.kind === 'sheet' || c.kind === 'slide' || c.kind === 'qr') c.system = w.OXAI.system();
+        if (c.kind === 'sheet' || c.kind === 'slide' || c.kind === 'qr' || c.kind === 'invoice') c.system = w.OXAI.system();
       }
     } catch {}
   }
@@ -460,7 +463,7 @@ function build() {
   panel.addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); panel.classList.add('drop'); } });
   panel.addEventListener('dragleave', e => { if (!panel.contains(e.relatedTarget)) panel.classList.remove('drop'); });
   panel.addEventListener('drop', e => { panel.classList.remove('drop'); const f = e.dataTransfer && e.dataTransfer.files[0]; if (!f) return; e.preventDefault(); attachFile(f); });
-  ui.send.onclick = () => { const q = ui.prompt.value.trim(); if (q && !ui.send.disabled) { ui.prompt.value = ''; if (['band', 'qr'].includes(readContext().kind)) run(q); else if (wantsPicture(q)) runPicture(q); else if (wantsDeepNotes(q)) runDeep(q); else run(q); } };
+  ui.send.onclick = () => { const q = ui.prompt.value.trim(); if (q && !ui.send.disabled) { ui.prompt.value = ''; if (['band', 'qr', 'invoice'].includes(readContext().kind)) run(q); else if (wantsPicture(q)) runPicture(q); else if (wantsDeepNotes(q)) runDeep(q); else run(q); } };
   ui.prompt.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ui.send.click(); } });
   ui.replace.onclick = () => applyToDocument('replace', lastAnswer);
   ui.insert.onclick = () => applyToDocument('insert', lastAnswer);
@@ -473,6 +476,7 @@ function refresh() {
   const c = readContext();
   ui.app.textContent = c.app;
   ui.ctx.textContent = c.kind === 'band' ? 'Ask about theory, mixing or the studio, or ask it to find a song. It won\'t write music for you.'
+    : c.kind === 'invoice' ? 'Reading this invoice. Ask it to add items, word the notes or check the totals.'
     : c.kind === 'qr' ? 'Reading this code. Ask for a Wi-Fi, contact or event code, or a new look.'
     : c.source === 'selection' ? `Working on your selection (${c.text.length.toLocaleString()} characters).`
     : c.source === 'document' && c.build ? (c.kind === 'site' ? 'Reading this page of your site.' : c.kind === 'sheet' ? 'Reading this workbook. Ask for formulas, formatting, charts or analysis.' : c.kind === 'slide' ? 'Reading this deck. Ask for new slides, edits, notes or a whole presentation from a topic.' : `Reading this ${c.idea === 'map' ? 'mind map' : 'page'}. Select some text to focus on part of it.`)
@@ -486,13 +490,14 @@ function refresh() {
     const only = ACTIONS[b.dataset.i].only;
     if (c.kind === 'band' || only === 'band') { b.hidden = !(c.kind === 'band' && only === 'band'); b.disabled = false; return; }
     if (c.kind === 'qr' || only === 'qr') { b.hidden = !(c.kind === 'qr' && only === 'qr'); b.disabled = false; return; }
+    if (c.kind === 'invoice' || only === 'invoice') { b.hidden = !(c.kind === 'invoice' && only === 'invoice'); b.disabled = false; return; }
     if (ACTIONS[b.dataset.i].pic) { b.hidden = !pictureHost(); b.disabled = false; return; }
     b.hidden = only === 'idea' ? c.kind !== 'idea' : only === 'page' ? !(c.kind === 'idea' && c.idea === 'page') : only === 'site' ? c.kind !== 'site' : only === 'sheet' ? c.kind !== 'sheet' : only === 'slide' ? c.kind !== 'slide' : only === 'map' ? c.idea !== 'map' : (c.build && c.source !== 'selection');
     b.disabled = c.source === 'none' && !attach;
   });
   ui.replace.disabled = !(canEdit && c.source === 'selection');
   ui.insert.disabled = !canEdit;
-  ui.replace.style.display = ui.insert.style.display = c.kind === 'band' || c.kind === 'qr' ? 'none' : '';
+  ui.replace.style.display = ui.insert.style.display = c.kind === 'band' || c.kind === 'qr' || c.kind === 'invoice' ? 'none' : '';
   ui.acts.style.display = lastAnswer && !busy ? '' : 'none';
 }
 
@@ -506,7 +511,7 @@ async function attachFile(file) {
 
 const TAG_RE = /<<\/?(?:edit|append)>>/g;
 // map / notes blocks are built into the app, so they are not shown as chat text
-const MAKE_RE = /<<(map|mapedit|notes|pageedit|pageadd|site|cards|quiz|highlight|cells|sheetedit|slides|slideedit|mcq|qrcode)(?:\s[^>]*)?>>[\s\S]*?(?:<<\/\1>>|$)/g;
+const MAKE_RE = /<<(map|mapedit|notes|pageedit|pageadd|site|cards|quiz|highlight|cells|sheetedit|slides|slideedit|mcq|qrcode|invoice)(?:\s[^>]*)?>>[\s\S]*?(?:<<\/\1>>|$)/g;
 const PH_SRC = '\\[[^\\]\\n]{2,80}\\s(?:was|were)\\s(?:made|updated|created|added|changed|edited|highlighted|built)\\]';
 const PH_RE = new RegExp(PH_SRC, 'gi'), PH_T = new RegExp(PH_SRC, 'i');
 const shown = t => String(t || '').replace(FIND_RE, '').replace(MAKE_RE, '').replace(TAG_RE, '').replace(PH_RE, '').replace(/\n{3,}/g, '\n\n').trim();
@@ -519,7 +524,7 @@ const ACTION_RE = /\b(make|made|update|expand|add|create|write|build|put|turn|ed
 const CLAIM_RE = /\b(I have|I've|I just|I now)\s+(now\s+|also\s+)?(expanded|updated|added|created|made|written|built|rewritten|extended|included|put)\b|\bYou can now (view|see|find|open|read)\b/i;
 const fakeBuild = (reply, instr) => !parseEdit(reply) && !parseMakes(reply).length && ACTION_RE.test(String(instr || '')) && (PH_T.test(reply) || CLAIM_RE.test(shown(reply)) || !shown(reply));
 function parseMakes(reply) {
-  const out = [], re = /<<(map|mapedit|notes|pageedit|pageadd|site|cards|quiz|highlight|cells|sheetedit|slides|slideedit|mcq|qrcode)((?:\s[^>]*)?)>>([\s\S]*?)(<<\/\1>>|$)/g;
+  const out = [], re = /<<(map|mapedit|notes|pageedit|pageadd|site|cards|quiz|highlight|cells|sheetedit|slides|slideedit|mcq|qrcode|invoice)((?:\s[^>]*)?)>>([\s\S]*?)(<<\/\1>>|$)/g;
   let m;
   while ((m = re.exec(reply || ''))) {
     const text = m[3].replace(/^\n+|\n+$/g, ''); if (!text.trim()) continue;
@@ -687,7 +692,7 @@ async function run(instruction) {
   if (busy) busy.abort();
   const c = readContext(true);
   const wantsCtx = c.source !== 'none';
-  const appLabel = c.build ? c.app + (c.source === 'selection' ? ' selection' : c.idea === 'map' ? ' mind map (outline)' : c.kind === 'site' ? ' site page (JSON)' : c.kind === 'sheet' ? ' workbook (grid)' : c.kind === 'slide' ? ' presentation (outline)' : c.kind === 'qr' ? ' code (JSON)' : ' page (outline)') : c.app;
+  const appLabel = c.build ? c.app + (c.source === 'selection' ? ' selection' : c.idea === 'map' ? ' mind map (outline)' : c.kind === 'site' ? ' site page (JSON)' : c.kind === 'sheet' ? ' workbook (grid)' : c.kind === 'slide' ? ' presentation (outline)' : c.kind === 'qr' ? ' code (JSON)' : c.kind === 'invoice' ? ' (JSON)' : ' page (outline)') : c.app;
   instruction = instruction.slice(0, 3800);
   let userMsg = wantsCtx ? `${instruction}\n\n<<one:${appLabel.replace(/[<>\n]/g, ' ')}>>\n${c.text}\n<</one>>` : instruction;
   if (attach) userMsg += `\n\n<<one:${attach.title.replace(/[<>\n]/g, ' ')}>>\n${attach.text.slice(0, Math.max(0, 38000 - userMsg.length))}\n<</one>>`;
@@ -696,7 +701,7 @@ async function run(instruction) {
   // The server refuses any single earlier message over 4000 characters, and an answer holding a whole notes page + map is longer than that.
   // So earlier turns go back shortened: built blocks and edits become a one-line note, and everything is capped.
   const forModel = m => m.r === 'u' ? m.t.slice(0, 3800)
-    : m.t.replace(MAKE_RE, (_, k) => k === 'mcq' ? '[a multiple choice quiz was made]' : k === 'qrcode' ? '[the QR code was changed]' : k === 'cells' || k === 'sheetedit' ? '[the spreadsheet was changed]' : k === 'slides' || k === 'slideedit' ? '[the presentation was changed]' : k === 'site' ? '[the site was changed]' : k === 'cards' ? '[flashcards were made]' : k === 'quiz' ? '[a quiz was made]' : k === 'highlight' ? '[key terms were highlighted]' : k === 'notes' ? '[a notes page was made]' : k === 'pageedit' ? '[the page was updated]' : k === 'pageadd' ? '[sections were added to the page]' : k === 'mapedit' ? '[the mind map was updated]' : '[a mind map was made]')
+    : m.t.replace(MAKE_RE, (_, k) => k === 'mcq' ? '[a multiple choice quiz was made]' : k === 'qrcode' ? '[the QR code was changed]' : k === 'invoice' ? '[the invoice was changed]' : k === 'cells' || k === 'sheetedit' ? '[the spreadsheet was changed]' : k === 'slides' || k === 'slideedit' ? '[the presentation was changed]' : k === 'site' ? '[the site was changed]' : k === 'cards' ? '[flashcards were made]' : k === 'quiz' ? '[a quiz was made]' : k === 'highlight' ? '[key terms were highlighted]' : k === 'notes' ? '[a notes page was made]' : k === 'pageedit' ? '[the page was updated]' : k === 'pageadd' ? '[sections were added to the page]' : k === 'mapedit' ? '[the mind map was updated]' : '[a mind map was made]')
       .replace(FIND_RE, (_, q) => `[searched for a song: ${q.trim()}]`)
       .replace(/<<picture>>[\s\S]*?<<\/picture>>/g, '[a picture was made]')
       .replace(/<<(edit|append)>>[\s\S]*?(?:<<\/\1>>|$)/g, (_, k) => k === 'edit' ? '[the text was edited]' : '[text was added]').slice(0, 3800);

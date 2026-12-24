@@ -14,8 +14,16 @@ const LOCAL = {
   slide: { lib:'op-lib', doc:'op-doc-', meta:d => ({ title:d.title, updated:d.updated, slides:(d.slides || []).length, theme:d.theme }) },
   site: { lib:'ob-lib', doc:'ob-doc-', meta:d => ({ title:d.title, updated:d.updated, pages:(d.pages || []).length, palette:d.theme && d.theme.palette }) },
   draw: { lib:'od-lib', doc:'od-doc-', meta:d => ({ title:d.title, updated:d.updated, pages:(d.pages || []).length }) },
+  invoice: { lib:'ov-lib', doc:'ov-doc-', meta:d => ({ title:d.title, updated:d.updated, created:d.created, type:d.type, status:d.status, number:d.number, client:d.client && d.client.name, date:d.date, due:d.due, cur:d.cur, total:invoiceTotal(d) }) },
   idea: { lib:'oi-lib', doc:'oi-doc-', meta:d => ({ title:d.title, updated:d.updated, sections:(d.sections || []).length, pages:(d.sections || []).reduce((a, s) => a + (s.pages || []).length, 0), color:d.color }) },
 };
+// same sums as oneinvoice/js/model.js, so a file that arrives from another device lists with its total
+function invoiceTotal(d){
+  const n = s => { const v = parseFloat(String(s ?? '').replace(/,(?=\d{3}\b)/g, '').replace(',', '.')); return isFinite(v) ? v : 0; };
+  const sub = (d.items || []).reduce((a, i) => a + Math.round(n(i.q) * Math.round(n(i.p) * 100)), 0);
+  const disc = d.discType === 'flat' ? Math.min(Math.round(n(d.discount) * 100), sub) : Math.round(sub * Math.min(n(d.discount), 100) / 100);
+  return sub - disc + Math.round((sub - disc) * Math.min(n(d.taxRate), 100) / 100);
+}
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const settings = () => store.get(SETTINGS, { enabled:false });
 let user = null, status = { state:'off', at:0, error:'' }, running = null, again = false;

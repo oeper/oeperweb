@@ -1,0 +1,63 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>oneInvoice</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400..700&family=Roboto+Flex:opsz,wght@8..144,300..800&display=swap">
+<link rel="stylesheet" href="shared/m3.css?v=5">
+<link rel="stylesheet" href="invoice.css?v=1">
+
+<div class="app" id="app">
+  <header class="titlebar">
+    <div class="logo" aria-hidden="true"><span class="ms">receipt_long</span></div>
+    <span class="appname">oneInvoice</span>
+    <div class="qat">
+      <button class="tb-btn" data-act="save" title="Save (Ctrl+S)"><span class="ms" aria-hidden="true">save</span></button>
+      <button class="tb-btn" data-act="undo" title="Undo (Ctrl+Z)"><span class="ms" aria-hidden="true">undo</span></button>
+      <button class="tb-btn" data-act="redo" title="Redo (Ctrl+Y)"><span class="ms" aria-hidden="true">redo</span></button>
+    </div>
+    <div class="docname">
+      <input id="docTitle" aria-label="Document number" value="INV-0001" autocomplete="off">
+      <span class="savestate" id="saveState">Saved</span>
+    </div>
+    <label class="tsearch"><span class="ms" aria-hidden="true">search</span><input id="topSearch" placeholder="Search (Alt+Q)" aria-label="Search commands" autocomplete="off"></label>
+    <button class="tb-btn" data-act="apps" title="Apps and Home"><span class="ms" aria-hidden="true">apps</span></button>
+    <button class="tb-btn" data-act="seed" title="App color"><span class="ms" aria-hidden="true">palette</span></button>
+    <button class="tb-btn" data-act="shortcuts" title="Keyboard shortcuts (F1)"><span class="ms" aria-hidden="true">keyboard</span></button>
+    <div class="avatar" title="You">Y</div>
+  </header>
+
+  <nav class="tabs" id="tabs" role="tablist"></nav>
+  <div class="ribbon-wrap"><div class="ribbon" id="ribbon"></div></div>
+
+  <div class="work" id="work">
+    <section class="editor" id="editor" aria-label="Details"></section>
+    <section class="desk" id="desk" aria-label="Preview">
+      <div class="paperbox" id="paperbox"><div class="paper" id="paper"></div></div>
+    </section>
+    <div class="seg" id="seg" role="tablist">
+      <i class="seg-ind"></i>
+      <button role="tab" data-view="edit" class="on">Details</button>
+      <button role="tab" data-view="preview">Preview</button>
+    </div>
+  </div>
+
+  <footer class="status">
+    <span class="sb" id="stStatus">Draft</span>
+    <span class="sb" id="stItems"></span>
+    <span class="grow"></span>
+    <span class="sb" id="stTotal"></span>
+    <div class="zoomctl hide-sm">
+      <button class="icon-btn" data-act="zoomOut" title="Zoom out"><span class="ms" aria-hidden="true">remove</span></button>
+      <button class="sb zoompct" id="zoomPct" data-act="zoomFit" title="Fit to width">Fit</button>
+      <button class="icon-btn" data-act="zoomIn" title="Zoom in"><span class="ms" aria-hidden="true">add</span></button>
+    </div>
+  </footer>
+</div>
+<input type="file" id="openInput" accept=".oneinvoice,.json,application/json" hidden multiple>
+<input type="file" id="imgInput" accept="image/*" hidden>
+
+<script src="shared/core.js?v=5"></script>
+<script src="js/model.js?v=1"></script>
+<script src="js/app.js?v=1"></script>
+<script src="js/ai.js?v=1"></script>

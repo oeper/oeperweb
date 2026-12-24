@@ -36,7 +36,7 @@
         "text/plain": [".txt"],
         "text/csv": [".csv", ".tsv"],
         "audio/midi": [".mid", ".midi"],
-        "application/json": [".oneword", ".onesheet", ".oneslide", ".oneidea", ".onesite", ".onedraw", ".oneqr"]
+        "application/json": [".oneword", ".onesheet", ".oneslide", ".oneidea", ".onesite", ".onedraw", ".oneqr", ".oneinvoice"]
       }
     }
   ]
