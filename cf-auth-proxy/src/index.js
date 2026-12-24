@@ -14,6 +14,7 @@ const FILES = {
   'epic-ai-android-safe.apk': ['https://github.com/oeper/releases/releases/download/epicai-safe-latest/EpicAI-safe.apk', 'EpicAI-safe.apk', 'application/vnd.android.package-archive'],
   'epicenter-android.apk': ['https://github.com/oeper/releases/releases/download/epicenter-latest/Epicenter.apk', 'Epicenter.apk', 'application/vnd.android.package-archive'],
   'epic-ai-wear.apk': ['https://github.com/oeper/releases/releases/download/epicai-wear-latest/EpicAI-Wear.apk', 'EpicAI-Wear.apk', 'application/vnd.android.package-archive'],
+  'one.apk': ['https://github.com/oeper/releases/releases/download/one-latest/One.apk', 'One.apk', 'application/vnd.android.package-archive'],
   'quickinvoice.apk': ['https://github.com/oeper/releases/releases/download/quickinvoice-latest/QuickInvoice.apk', 'QuickInvoice.apk', 'application/vnd.android.package-archive'],
   'hapgen.apk': ['https://github.com/oeper/releases/releases/download/hapgen-latest/Hapgen.apk', 'Hapgen.apk', 'application/vnd.android.package-archive'],
   'torkh.apk': ['https://github.com/oeper/releases/releases/download/torkh-latest/Torkh.apk', 'Torkh.apk', 'application/vnd.android.package-archive'],

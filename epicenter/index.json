@@ -140,6 +140,35 @@
       ]
     },
     {
+      "id": "dev.oeper.one",
+      "package": "dev.oeper.one",
+      "name": "one",
+      "summary": "Documents, spreadsheets, slides, PDFs, invoices and more in one app, kept on your phone.",
+      "description": "one is the whole office in a single native app: oneWord (documents), oneSheet (spreadsheets with formulas), oneSlide (presentations with a full screen show), oneIdea (notebooks), oneDraw (whiteboards), onePDF (read, draw on, reorder and join PDFs), oneLang (translation), oneQR (make and read QR codes) and oneInvoice (invoices and quotations). It opens Word, Excel, PowerPoint, CSV, PDF and picture files, and files made at oeper.dev/one. Your files are saved on your phone and there is no account. Text is sent to epic AI only when you ask it something or translate. It does not have oneBand, oneSite or cloud sync; those are on the web. It checks Epicenter for updates when it opens.",
+      "icon": "https://oeper.dev/one.png",
+      "screenshots": [
+        "https://oeper.dev/epicenter/shots/one-1.webp?v=1",
+        "https://oeper.dev/epicenter/shots/one-2.webp?v=1",
+        "https://oeper.dev/epicenter/shots/one-3.webp?v=1",
+        "https://oeper.dev/epicenter/shots/one-4.webp?v=1"
+      ],
+      "categories": [
+        "productivity",
+        "tools"
+      ],
+      "author": "oeper",
+      "assets": [
+        {
+          "platform": "android",
+          "format": "apk",
+          "url": "https://oeper.dev/download/one.apk",
+          "manifest": "https://github.com/oeper/releases/releases/download/one-latest/update.json",
+          "minSdk": 26,
+          "arch": "universal"
+        }
+      ]
+    },
+    {
       "id": "dev.oeper.quickinvoice",
       "package": "dev.oeper.quickinvoice",
       "name": "oneInvoice",
