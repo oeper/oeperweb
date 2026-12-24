@@ -142,14 +142,15 @@
     {
       "id": "dev.oeper.quickinvoice",
       "package": "dev.oeper.quickinvoice",
-      "name": "Quick Invoice",
-      "summary": "Make invoices and quotations on your phone and send them as PDFs.",
-      "description": "Quick Invoice makes invoices and quotations on your phone. Keep your clients and business profiles, add your logo and signature, set your currency, tax and discounts, turn a quotation into an invoice, then share it as a PDF or print it. Export a backup to keep your data safe. It checks Epicenter for updates when it opens.",
-      "icon": "https://oeper.dev/quickinvoice.png?v=2",
+      "name": "oneInvoice",
+      "summary": "Invoices and quotations on your phone, or import the ones you already have.",
+      "description": "oneInvoice (it was called Quick Invoice) makes invoices and quotations on your phone. Keep clients and business profiles, add your logo and signature, set currency, tax and discounts, pick one of three layouts, turn a quotation into an invoice, then share it as a PDF or print it. Import from a document reads a PDF, photo, Word, Excel, CSV or text invoice, either on your phone (nothing is sent anywhere) or with epic AI (the document is sent to it). Your documents are saved on your phone; export a backup, which also opens at oeper.dev/one. It checks Epicenter for updates when it opens.",
+      "icon": "https://oeper.dev/quickinvoice.png?v=3",
       "screenshots": [
-        "https://oeper.dev/epicenter/shots/quickinvoice-1.webp?v=3",
-        "https://oeper.dev/epicenter/shots/quickinvoice-2.webp?v=3",
-        "https://oeper.dev/epicenter/shots/quickinvoice-3.webp?v=3"
+        "https://oeper.dev/epicenter/shots/quickinvoice-1.webp?v=4",
+        "https://oeper.dev/epicenter/shots/quickinvoice-2.webp?v=4",
+        "https://oeper.dev/epicenter/shots/quickinvoice-3.webp?v=4",
+        "https://oeper.dev/epicenter/shots/quickinvoice-4.webp?v=4"
       ],
       "categories": [
         "productivity",
