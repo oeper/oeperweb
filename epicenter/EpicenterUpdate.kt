@@ -98,14 +98,12 @@ object EpicenterUpdate {
         thread(name = "epicenter-install") {
             val file = File(app.cacheDir, "epicenter-update.apk")
             try {
-                download(update.url, file) { say(State.Downloading(it)) }
-                say(State.Verifying)
                 val want = update.sha256
-                if (want != null) {
-                    val md = MessageDigest.getInstance("SHA-256")
-                    file.inputStream().use { i -> val b = ByteArray(65536); while (true) { val n = i.read(b); if (n < 0) break; md.update(b, 0, n) } }
-                    if (!md.digest().joinToString("") { "%02x".format(it) }.equals(want, ignoreCase = true)) throw IllegalStateException("The download does not match its checksum.")
-                }
+                // still here from last time (Android's dialog was closed)? Then it is not fetched again.
+                val kept = want != null && file.isFile && hashOf(file).equals(want, ignoreCase = true)
+                if (!kept) download(update.url, file) { say(State.Downloading(it)) }
+                say(State.Verifying)
+                if (want != null && !hashOf(file).equals(want, ignoreCase = true)) throw IllegalStateException("The download does not match its checksum.")
                 val info = app.packageManager.getPackageArchiveInfo(file.path, 0) ?: throw IllegalStateException("The download is not an app.")
                 if (info.packageName != app.packageName) throw IllegalStateException("The download is a different app.")
                 say(State.Installing)
@@ -116,6 +114,14 @@ object EpicenterUpdate {
             }
         }
     }
+
+    private fun hashOf(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { i -> val b = ByteArray(65536); while (true) { val n = i.read(b); if (n < 0) break; md.update(b, 0, n) } }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private var listening: BroadcastReceiver? = null
 
     /** Opens the update in the Epicenter app when it is installed, otherwise on its page at oeper.dev/epicenter. */
     fun open(context: Context, update: Update) {
@@ -150,7 +156,10 @@ object EpicenterUpdate {
             setAppPackageName(app.packageName)
             if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
+        // an earlier try whose dialog was closed is still pending: stop listening to it and drop it
+        listening?.let { runCatching { app.unregisterReceiver(it) } }
         val id = installer.createSession(params)
+        installer.mySessions.filter { it.sessionId != id && it.appPackageName == app.packageName }.forEach { runCatching { installer.abandonSession(it.sessionId) } }
         installer.openSession(id).use { session ->
             file.inputStream().use { i -> session.openWrite("update.apk", 0, file.length()).use { o -> i.copyTo(o); session.fsync(o) } }
             val action = app.packageName + ".EPICENTER_INSTALL"
@@ -162,10 +171,11 @@ object EpicenterUpdate {
                             if (confirm != null) c.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         }
                         PackageInstaller.STATUS_SUCCESS -> { file.delete(); c.applicationContext.unregisterReceiver(this) }
-                        else -> { file.delete(); c.applicationContext.unregisterReceiver(this); onFail(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Android could not install the update.") }
+                        else -> { c.applicationContext.unregisterReceiver(this); onFail(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Android could not install the update.") }
                     }
                 }
             }
+            listening = receiver
             if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, IntentFilter(action), Context.RECEIVER_NOT_EXPORTED)
             else app.registerReceiver(receiver, IntentFilter(action))
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
