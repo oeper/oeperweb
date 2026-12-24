@@ -354,8 +354,8 @@
       "description": "torkh does one thing: it switches your torch on and off when you press a set of hardware buttons. By default that is volume up and volume down together, and it works from any screen, even with the display off. Tap Change shortcut, hold the buttons you want and let go to pick your own combination. torkh needs its accessibility service switched on so Android lets it see button presses; it only reads button presses and never looks at your screen. If the switch is greyed out, open torkh's App info, use the three-dot menu and choose Allow restricted settings. Needs a phone with a camera flash.",
       "icon": "https://oeper.dev/torkh.png?v=1",
       "screenshots": [
-        "https://oeper.dev/epicenter/shots/torkh-1.webp?v=3",
-        "https://oeper.dev/epicenter/shots/torkh-2.webp?v=3"
+        "https://oeper.dev/epicenter/shots/torkh-1.webp?v=4",
+        "https://oeper.dev/epicenter/shots/torkh-2.webp?v=4"
       ],
       "categories": [
         "tools"
@@ -407,8 +407,8 @@
       "description": "Heat Up turns your phone into a small hand warmer. It keeps the processor and graphics chip busy and turns the screen to full brightness, with the flashlight as an extra if you like. Pick Low, Medium or High and watch the battery temperature. It stops at 43 °C (or sooner if Android reports severe heat), after 10 minutes, or as soon as you leave the app. It uses a lot of battery. Don't run it while charging or under a pillow or blanket. Needs no permissions and no internet.",
       "icon": "https://oeper.dev/heatup.png?v=1",
       "screenshots": [
-        "https://oeper.dev/epicenter/shots/heatup-1.webp?v=3",
-        "https://oeper.dev/epicenter/shots/heatup-2.webp?v=3"
+        "https://oeper.dev/epicenter/shots/heatup-1.webp?v=4",
+        "https://oeper.dev/epicenter/shots/heatup-2.webp?v=4"
       ],
       "categories": [
         "tools"
