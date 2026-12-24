@@ -172,3 +172,21 @@ button.schip.on{border-radius:12px}
 .fchip{border:1px solid var(--outline-variant);border-radius:999px;padding:6px 16px;font-size:13px;font-weight:500;color:var(--on-surface-variant);transition:background-color .25s var(--ease),border-radius .35s var(--spring),color .25s}
 .fchip:hover{background:var(--hover)}
 .fchip.on{background:var(--secondary-container);color:var(--on-secondary-container);border-color:transparent;border-radius:12px}
+
+/* import from a document */
+.read-box{display:flex;flex-direction:column;gap:10px;min-width:min(380px,100%)}
+.read-file{display:flex;align-items:center;gap:8px;margin:0;overflow-wrap:anywhere}
+.read-opt{display:flex;align-items:center;gap:14px;text-align:left;padding:14px 16px;border-radius:18px;background:var(--surface-low);animation:rise .45s var(--ease-dec) both;transition:transform .35s var(--spring),border-radius .35s var(--spring),background-color .2s}
+.read-opt+.read-opt{animation-delay:60ms}
+.read-opt:hover{background:var(--surface-high);border-radius:24px}
+.read-opt:active{transform:scale(.97)}
+.read-opt>.ms,.read-face{font-size:26px;color:var(--primary);flex:none;display:grid;place-items:center;width:28px}
+.read-opt b,.read-opt small{display:block}
+.read-opt small{color:var(--on-surface-variant)}
+.read-bar{height:4px;border-radius:4px;overflow:hidden;background:var(--surface-high);opacity:0;transition:opacity .2s}
+.read-bar i{display:block;width:40%;height:100%;border-radius:4px;background:var(--primary);animation:readbar 1.1s var(--ease) infinite}
+.read-box.busy .read-opt{opacity:.45;pointer-events:none}
+.read-box.busy .read-bar{opacity:1}
+.read-status{margin:0;min-height:1.3em;font-size:13px;color:var(--on-surface-variant)}
+@keyframes readbar{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
+@media (prefers-reduced-motion:reduce){.read-bar i{animation-duration:2.6s}}

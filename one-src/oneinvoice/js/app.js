@@ -246,6 +246,7 @@ function newDoc(type = 'invoice', patch){
   if (!patch) setTimeout(() => { const n = $('#cName'); if (n && !matchMedia('(max-width:900px)').matches) n.focus(); }, 300);
 }
 const TEMPLATES = [
+  ['upload_file', 'From a document', 'Read a PDF, photo or file', () => window.OVREAD.pick()],
   ['receipt_long', 'Invoice', 'Bill for work or goods', () => newDoc('invoice')],
   ['request_quote', 'Quotation', 'Send a price before the work', () => newDoc('quote')],
   ['construction', 'Service invoice', 'Labour by the hour plus materials', () => newDoc('invoice', { items:[{ d:'Labour (hours)', q:'4', p:'' }, { d:'Materials', q:'1', p:'' }, { d:'Call-out fee', q:'1', p:'' }] })],
@@ -315,7 +316,7 @@ function importText(text, name){
 }
 $('#openInput').addEventListener('change', async e => { const fs = [...e.target.files]; e.target.value = ''; for (const f of fs) importText(await f.text(), f.name); });
 $('#work').addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
-$('#work').addEventListener('drop', async e => { const f = e.dataTransfer.files[0]; if (!f) return; e.preventDefault(); if (/^image\//.test(f.type)) { const u = await shrink(f, 1400, false); if (u) { doc.head = (Array.isArray(doc.head) ? doc.head : V.bizOf(doc).letterhead).concat(u); changed({ now:true }); drawLetterhead(); } } else importText(await f.text(), f.name); });
+$('#work').addEventListener('drop', async e => { const f = e.dataTransfer.files[0]; if (!f) return; e.preventDefault(); if (/^image\//.test(f.type)) { const u = await shrink(f, 1400, false); if (u) { doc.head = (Array.isArray(doc.head) ? doc.head : V.bizOf(doc).letterhead).concat(u); changed({ now:true }); drawLetterhead(); } } else /\.(oneinvoice|json)$/i.test(f.name) ? importText(await f.text(), f.name) : window.OVREAD.choose(f); });
 
 /* ---------- File: home ---------- */
 let homeFilter = 'all';
@@ -426,7 +427,8 @@ ONE.backstage([
   { id:'business', label:'Business', icon:'storefront', render:businessPage },
   '-',
   { id:'open', label:'Open', icon:'folder_open', render:b => b.append(el('h1', { text:'Open' }),
-    el('div', { class:'bs-row' }, chipBtn('upload_file', 'Open a .oneinvoice file or a backup…', () => $('#openInput').click(), 'filled')),
+    el('div', { class:'bs-row' }, chipBtn('upload_file', 'Open a .oneinvoice file or a backup…', () => $('#openInput').click(), 'filled'), chipBtn('document_scanner', 'Import from a document…', () => window.OVREAD.pick())),
+    el('p', { class:'bs-note', text:'A PDF, a photo, Word, Excel, CSV or text becomes a draft you can check, read on this device or by epic AI. You can also drop the file onto the page.' }),
     el('p', { class:'bs-note', text:'Backups from the Quick Invoice and oneInvoice Android apps open here too: profiles, clients and every document come in.' })) },
   { id:'info', label:'Info', icon:'info', render:b => { const t = V.calc(doc); b.append(el('h1', { text:'Info' }), el('div', { class:'info', html:`<span>Number</span><span>${esc(doc.number)}</span><span>Status</span><span>${esc(V.effStatus(doc))}</span><span>Client</span><span>${esc(doc.client.name || '—')}</span><span>Items</span><span>${doc.items.length}</span><span>Total</span><span>${esc(V.money(t.total, doc.cur))}</span><span>Profile</span><span>${esc(V.profName(V.bizOf(doc).id ? V.bizOf(doc) : V.profile()))}</span><span>Created</span><span>${esc(new Date(doc.created).toLocaleString())}</span>` }),
     el('h3', { text:'Version history' }), el('div', { class:'bs-row' }, chipBtn('history', 'Show earlier versions', () => versionHistory()))); } },
@@ -454,7 +456,7 @@ const accentRow = () => { const g = el('div', { class:'accents' }); ACCENTS.forE
 const states = { 'style:classic':() => doc.look.style === 'classic', 'style:modern':() => doc.look.style === 'modern', 'style:minimal':() => doc.look.style === 'minimal', viewSplit:() => !appEl.dataset.view, viewEdit:() => appEl.dataset.view === 'edit', viewPreview:() => appEl.dataset.view === 'preview' };
 ONE.ribbon.build([
   { id:'home', label:'Home', groups:[
-    { label:'New', items:[['L', 'receipt_long', 'Invoice', 'newInvoice', { kbd:'Ctrl+Alt+N' }], ['L', 'request_quote', 'Quotation', 'newQuote'], ['L', 'content_copy', 'Duplicate', 'duplicate']] },
+    { label:'New', items:[['L', 'receipt_long', 'Invoice', 'newInvoice', { kbd:'Ctrl+Alt+N' }], ['L', 'request_quote', 'Quotation', 'newQuote'], ['L', 'content_copy', 'Duplicate', 'duplicate'], ['L', 'document_scanner', 'Import', 'importDoc']] },
     { label:'Edit', items:[['C', [['I', 'undo', 'Undo', 'undo'], ['I', 'redo', 'Redo', 'redo']]], ['L', 'add_circle', 'Add item', 'addItem', { kbd:'Ctrl+Enter' }]] },
     { label:'Status', items:[['LD', 'flag', 'Status', 'statusMenu'], ['L', 'task_alt', 'Mark paid', 'markPaid'], ['L', 'swap_horiz', 'To invoice', 'toInvoice']] },
     { label:'Send', items:[['L', 'picture_as_pdf', 'PDF / Print', 'print', { kbd:'Ctrl+P' }], ['L', 'share', 'Share', 'share']] },
@@ -490,7 +492,7 @@ const ACT = {
   apps:b => ONE.appSwitcher(b), seed:b => ONE.seedMenu(b),
   backstage:() => { if (saveTimer) save(); ONE.backstage.show('home'); },
   collapseRibbon:() => ONE.ribbon.setMode(ONE.ribbon.mode === 'hidden' ? ONE.ribbon.lastOpen : 'hidden'),
-  newInvoice:() => newDoc('invoice'), newQuote:() => newDoc('quote'), duplicate, toInvoice, share, print:printDoc,
+  newInvoice:() => newDoc('invoice'), newQuote:() => newDoc('quote'), importDoc:() => window.OVREAD.pick(), duplicate, toInvoice, share, print:printDoc,
   addItem:() => { setView(matchMedia('(max-width:900px)').matches ? 'edit' : ''); addItem(); },
   addDelivery:() => addItem({ d:'Delivery', q:'1', p:'' }), addCredit:() => addItem({ d:'Discount', q:'-1', p:'' }),
   statusMenu:b => ONE.menuAt(b, V.STATUS[doc.type].map(s => ({ label:s, checked:doc.status === s, on:() => setStatus(s) }))),
@@ -538,4 +540,6 @@ else { show(V.newDoc('invoice'), true); if (!Object.keys(V.lib.docs).length) ONE
 ONE.onOpenRequest = openSaved;
 ONE.onNewRequest = k => newDoc(k === 'quote' ? 'quote' : 'invoice');
 /* epic AI's side */
-window.OVApp = { doc:() => doc, apply:patch => { const before = JSON.stringify(doc); const next = V.normalize(Object.assign(JSON.parse(before), patch)); if (!next) return null; next.id = doc.id; doc = next; buildForm(); changed({ now:true }); return () => { doc = JSON.parse(before); buildForm(); changed({ now:true }); }; } };
+/* a document made by the reader becomes the open one, saved */
+const openNew = d => { show(d, true); changed({ now:true }); save(); };
+window.OVApp = { doc:() => doc, open:openNew, apply:patch => { const before = JSON.stringify(doc); const next = V.normalize(Object.assign(JSON.parse(before), patch)); if (!next) return null; next.id = doc.id; doc = next; buildForm(); changed({ now:true }); return () => { doc = JSON.parse(before); buildForm(); changed({ now:true }); }; } };
