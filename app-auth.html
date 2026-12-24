@@ -47,6 +47,15 @@ const $ = id => document.getElementById(id);
 let authKnown = false;
 let handedOver = false;
 const desktop = params.get('mode') === 'desktop';   // the epic AI desktop app (Windows / macOS) instead of the Android app
+// which Android app is asking. A fixed list: the sign-in only ever goes back to one of these addresses.
+const APPS = { epicai: { name: 'epic ai', link: 'epicai://auth', brings: 'your chats and memory follow you' }, one: { name: 'one', link: 'oneoffice://auth', brings: 'your documents follow you' } };
+const app = APPS[desktop ? 'epicai' : params.get('app')] || APPS.epicai;
+if (app !== APPS.epicai) {
+  document.title = 'sign in to ' + app.name + ' — oeper.dev';
+  $('card').querySelector('h1').textContent = 'sign in to ' + app.name;
+  $('msg').textContent = 'use your oeper.dev account so ' + app.brings + ' between the website and the app.';
+  $('card').querySelector('.small').textContent = 'this gives the ' + app.name + ' app access to your oeper.dev account on this phone. you can sign out of it in the app any time.';
+}
 
 if (!/^[0-9a-f]{16,64}$/.test(state)) {
   $('card').innerHTML = '<h1>open this from the epic ai app</h1><p>this page only works when it is opened by the epic ai app\'s sign in button.</p>';
@@ -77,9 +86,9 @@ if (!/^[0-9a-f]{16,64}$/.test(state)) {
   function handOver(user) {
     if (handedOver) return;
     handedOver = true;
-    const url = 'epicai://auth?state=' + encodeURIComponent(state) + '&rt=' + encodeURIComponent(user.refreshToken || '');
-    $('msg').textContent = 'signed in. opening epic ai…';
-    go.textContent = 'open epic ai';
+    const url = app.link + '?state=' + encodeURIComponent(state) + '&rt=' + encodeURIComponent(user.refreshToken || '');
+    $('msg').textContent = 'signed in. opening ' + app.name + '…';
+    go.textContent = 'open ' + app.name;
     go.disabled = false;
     go.onclick = () => { location.href = url; };
     location.href = url;
