@@ -250,4 +250,48 @@ export function createWordDoc(title, html) {
   localStorage.setItem('ow-lib', JSON.stringify(lib));
   return id;
 }
-export const oneDocUrl = id => '/one#open=word:' + encodeURIComponent(id);
+export const oneDocUrl = (id, app = 'word') => '/one#open=' + app + ':' + encodeURIComponent(id);
+
+/* a draft invoice or quotation in oneInvoice, in the same shape the app writes (one-src/oneinvoice/js/model.js) */
+export function createInvoice(data) {
+  const read = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
+  const str = (v, n) => String(v ?? '').trim().slice(0, n);
+  const num = v => { const n = parseFloat(String(v ?? '').replace(/[^\d.-]/g, '')); return isFinite(n) ? n : 0; };
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const day = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') ? s : '';
+  let biz = read('ov-biz', null);
+  if (!biz || !biz.profiles || !biz.profiles.length) { const id = 'p' + uid(); biz = { active: id, profiles: [{ id, currency: '$', taxRate: '0', invPrefix: 'INV-', quoPrefix: 'QUO-', invNext: 1, quoNext: 1, style: 'classic', accent: '#4f46e5' }] }; }
+  const p = biz.profiles.find(x => x.id === biz.active) || biz.profiles[0];
+  const lib = read('ov-lib', null) || { current: null, docs: {} };
+  lib.docs = lib.docs || {};
+  const type = data.type === 'quote' ? 'quote' : 'invoice', quote = type === 'quote';
+  const pre = (quote ? p.quoPrefix : p.invPrefix) || (quote ? 'QUO-' : 'INV-'), key = quote ? 'quoNext' : 'invNext';
+  let number = str(data.number, 40);
+  if (!number) {
+    const taken = new Set(Object.values(lib.docs).filter(m => m.type === type).map(m => m.number));
+    let n = +p[key] || 1;
+    do { number = pre + String(n++).padStart(4, '0'); } while (taken.has(number));
+  }
+  if (number.startsWith(pre)) { const n = parseInt(number.slice(pre.length), 10); if (n >= (+p[key] || 1)) p[key] = n + 1; }
+  const date = day(data.date) || iso(new Date());
+  const later = new Date(date + 'T12:00');
+  later.setDate(later.getDate() + (parseInt(quote ? p.quoteDays : p.dueDays, 10) || (quote ? 30 : 14)));
+  const c = data.client || {};
+  const items = (Array.isArray(data.items) ? data.items : []).slice(0, 300).map(i => ({ d: str(i && i.d, 1000), q: str(i && i.q, 20).replace(/,/g, '') || '1', p: str(i && i.p, 20).replace(/[^\d.-]/g, '') }));
+  if (!items.length) items.push({ d: '', q: '1', p: '' });
+  const now = Date.now(), id = uid();
+  const d = { id, type, number, profile: p.id, date, due: day(data.due) || iso(later),
+    client: { name: str(c.name, 200), address: str(c.address, 600), email: str(c.email, 200), phone: str(c.phone, 60) },
+    items, discount: num(data.discount) ? str(data.discount, 20) : '', discType: data.discType === 'flat' ? 'flat' : '%', taxRate: String(Math.max(0, Math.min(100, num(data.taxRate)))),
+    notes: str(data.notes, 4000), status: 'Draft', cur: str(data.currency, 8) || p.currency || '$', look: { style: p.style || 'classic', accent: p.accent || '#4f46e5' },
+    biz: { ...p, invNext: undefined, quoNext: undefined }, created: now, updated: now };
+  d.title = number + (d.client.name ? ' · ' + d.client.name : '');
+  const sub = items.reduce((a, i) => a + Math.round(num(i.q) * Math.round(num(i.p) * 100)), 0);
+  const off = d.discType === 'flat' ? Math.min(Math.round(num(d.discount) * 100), sub) : Math.round(sub * Math.min(num(d.discount), 100) / 100);
+  const total = sub - off + Math.round((sub - off) * num(d.taxRate) / 100);
+  localStorage.setItem('ov-doc-' + id, JSON.stringify(d));
+  lib.docs[id] = { title: d.title, updated: now, created: now, type, status: 'Draft', number, client: d.client.name, date, due: d.due, cur: d.cur, total };
+  localStorage.setItem('ov-lib', JSON.stringify(lib));
+  localStorage.setItem('ov-biz', JSON.stringify(biz));
+  return { id, title: d.title, app: 'invoice' };
+}

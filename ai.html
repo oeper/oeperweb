@@ -768,7 +768,7 @@ import { googleConnectedCached, googleStatus } from './shared/google-link.js?v=1
 import { call as workerCall } from './shared/codes-api.js?v=2';
 import { readFileForAI, FILE_ACCEPT, isImage } from './shared/ai-files.js?v=1';
 import { chatFetch, providerLabel } from './shared/ai-provider.js?v=4';
-import { askAI, aiFeaturesEnabled, onAiFeaturesChange, listOneDocs, readOneDocText, sanitizeForOne, createWordDoc, oneDocUrl } from './shared/ai-features.js?v=7';
+import { askAI, aiFeaturesEnabled, onAiFeaturesChange, listOneDocs, readOneDocText, sanitizeForOne, createWordDoc, createInvoice, oneDocUrl } from './shared/ai-features.js?v=10';
 import { doc, getDoc, onSnapshot, setDoc, deleteDoc, deleteField, serverTimestamp, arrayUnion, arrayRemove, collection, query, where, getDocs } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 showStorageNotice();
 { const n = document.getElementById('oeStorageNotice'); if (n) { n.style.bottom = 'auto'; n.style.top = 'calc(64px + env(safe-area-inset-top, 0px))'; } }
@@ -1410,7 +1410,7 @@ function addMessageEl(role, content, imageUrl, index, docLinks, botLinks, images
     <div class="msg-col">
       ${imageUrl ? `<img class="msg-attach-img" src="${escHtml(imageUrl)}" alt="">` : localPic ? '<img class="msg-attach-img" data-local-pic alt="" style="display:none">' : ''}
       <div class="msg-bubble"></div>
-      ${docLinks && docLinks.length ? `<div class="doc-links">${docLinks.map(d => `<a class="doc-link-chip" href="${escHtml(oneDocUrl(d.id))}" target="_blank" rel="noopener"><span class="material-symbols-rounded">description</span>Open “${escHtml(d.title)}” in oneWord</a>`).join('')}</div>` : ''}
+      ${docLinks && docLinks.length ? `<div class="doc-links">${docLinks.map(d => `<a class="doc-link-chip" href="${escHtml(oneDocUrl(d.id, d.app))}" target="_blank" rel="noopener"><span class="material-symbols-rounded">${d.app === 'invoice' ? 'receipt_long' : 'description'}</span>Open “${escHtml(d.title)}” in ${d.app === 'invoice' ? 'oneInvoice' : 'oneWord'}</a>`).join('')}</div>` : ''}
       ${botLinks && botLinks.length ? `<div class="doc-links">${botLinks.map(botChipHtml).join('')}</div>` : ''}
       ${images && images.length ? images.map((p, i) => usesInlinePic(content, i) ? '' : `<div class="pic-slot" data-pic="${escHtml(p.id)}"></div>`).join('') : ''}
       ${actionsHtml}
@@ -2809,6 +2809,10 @@ async function sendToModel(chat) {
             madeFigs.push(fig);   // taken out again if the answer places the picture inside the text (epic-pic:N)
             bubble.classList.remove('thinking'); first = false;
             bubble.insertAdjacentElement('afterend', fig); scheduleScroll();
+            continue;
+          }
+          if (json.createInvoice) {
+            if (aiFeaturesEnabled()) { try { createdDocs.push(createInvoice(json.createInvoice)); } catch (err) { console.error('create_invoice failed', err); } }
             continue;
           }
           if (json.createDoc) {
