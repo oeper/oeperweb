@@ -1,5 +1,6 @@
 import { userFromRequest, isOwner } from './auth.js';
 import { MODELS, DEFAULT_MODEL, pickModel, modelList } from './models.js';
+import { handleForms } from './forms.js';
 import { TASK_TOOLS, runTaskTool, runDueTasks } from './tasks.js';
 import { KB_TOOLS, KB_TOOL_NAMES, KB_LIMITS, runKbTool, kbPrompt, cleanTitle, cleanBody, cleanTags, captureNote } from './kb.js';
 import { Ledger } from './ledger.js';
@@ -1937,6 +1938,7 @@ export default {
       if (url.pathname === '/api/approve/status' && request.method === 'POST') return handleApprove(request, env, 'status');
       if (url.pathname === '/api/approve/pending' && request.method === 'GET') return handleApprove(request, env, 'pending');
       if (url.pathname === '/api/approve/decide' && request.method === 'POST') return handleApprove(request, env, 'decide');
+      if (url.pathname === '/api/forms' || url.pathname.startsWith('/api/forms/')) return handleForms(request, env, url, { userFromRequest, ledger: ledgerOf, isOwner, json });
       if (url.pathname === '/api/share' && request.method === 'POST') return handleShareSave(request, env);
       if (url.pathname === '/api/shares' && request.method === 'GET') return handleShareList(request, env);
       const sm = /^\/api\/share\/([A-Za-z0-9_-]{6,24})$/.exec(url.pathname);

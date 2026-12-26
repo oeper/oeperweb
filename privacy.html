@@ -93,7 +93,7 @@
     <h1><span class="material-symbols-rounded" aria-hidden="true">shield</span>privacy policy</h1>
   </header>
   <nav class="legal-nav" aria-label="legal pages"><a href="/privacy" aria-current="page">privacy policy</a><a href="/terms">terms of service</a><a href="/refunds">refund policy</a><a href="/cookies">cookie policy</a></nav>
-  <p class="updated">last updated october 14, 2026</p>
+  <p class="updated">last updated december 27, 2026</p>
   <main class="doc">
 
     <h2>who we are</h2>
@@ -117,6 +117,7 @@
       <tr><td><strong>signed-in devices</strong>: a random device id, a label such as your browser and operating system, and the last time that device was active</td><td>to show you a list of where you are signed in, in settings.</td></tr>
       <tr><td><strong>your IP address</strong>, seen by our servers when you connect</td><td>for rate limiting and abuse prevention. For uploads without an account, the IP address is stored along with an upload count so we can enforce the anonymous upload limit.</td></tr>
       <tr><td><strong>your approximate country and time zone</strong>, worked out from your connection when you chat with epic AI (not your exact location)</td><td>sent to the AI model along with your message so that answers fit where you live (prices in your currency, local services, units). It is not stored, and a message you write about where you are takes priority.</td></tr>
+      <tr><td><strong>forms (oneForm)</strong>: the forms you publish, and what people send through them: their answers, the time, and, only if the form asks for it, their email address</td><td>so the person who made the form can collect and read the answers. The form's maker is the only one who reads the responses (we can also access them if needed to run or moderate the service). A form that takes one response from each person stores a scrambled (hashed) version of the signed-in email to stop repeats. The maker can delete single responses, all of them, or the whole form. If you fill in a form, ask its maker about how they use your answers</td></tr>
       <tr><td><strong>reports</strong> you send about content</td><td>to review and act on them. A report, with the reported content and your account, is sent to a private channel only the owners can read.</td></tr>
       <tr><td><strong>preferences saved in your browser</strong></td><td>for example theme, font, sort order and read markers. These stay on your device. See the <a href="/cookies">cookie policy</a>.</td></tr>
     </table></div>
@@ -180,7 +181,7 @@
 </div>
 
 <script type="module" data-cfasync="false">
-import { mountTopNav } from './shared/topnav.js?v=59';
+import { mountTopNav } from './shared/topnav.js?v=60';
 import { revealStatic } from './shared/motion.js?v=3';
 import { mountFooter } from './shared/footer.js?v=8';
 mountTopNav();

@@ -1,0 +1,50 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>oneForm</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400..700&family=Roboto+Flex:opsz,wght@8..144,300..800&display=swap">
+<link rel="stylesheet" href="shared/m3.css?v=5">
+<link rel="stylesheet" href="form.css?v=1">
+
+<div class="app" id="app">
+  <header class="titlebar">
+    <div class="logo" aria-hidden="true"><span class="ms">ballot</span></div>
+    <span class="appname">oneForm</span>
+    <div class="docname">
+      <input id="docTitle" aria-label="Form name" value="Untitled form" autocomplete="off">
+      <span class="savestate" id="saveState">Saved</span>
+    </div>
+    <button class="tb-btn" data-act="preview" title="Preview"><span class="ms" aria-hidden="true">visibility</span></button>
+    <button class="btn filled send" data-act="send" title="Publish and get the link"><span class="ms" aria-hidden="true">send</span><span id="sendLabel">Publish</span></button>
+    <button class="tb-btn" data-act="apps" title="Apps and Home"><span class="ms" aria-hidden="true">apps</span></button>
+    <button class="tb-btn" data-act="seed" title="App color"><span class="ms" aria-hidden="true">palette</span></button>
+  </header>
+
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Form views">
+    <button class="tab file" data-act="file">File</button>
+    <button class="tab active" role="tab" data-view="questions" aria-selected="true">Questions</button>
+    <button class="tab" role="tab" data-view="responses" aria-selected="false">Responses<span class="count" id="count" hidden></span></button>
+    <button class="tab" role="tab" data-view="settings" aria-selected="false">Settings</button>
+  </nav>
+
+  <div class="work" id="work"><div class="sheet" id="view"></div></div>
+  <div class="tools" id="tools" role="toolbar" aria-label="Add to the form">
+    <button class="icon-btn" data-act="add" title="Add a question (Ctrl+Shift+Enter)" aria-label="Add a question"><span class="ms" aria-hidden="true">add_circle</span></button>
+    <button class="icon-btn" data-act="addTitle" title="Add a title and description" aria-label="Add a title and description"><span class="ms" aria-hidden="true">title</span></button>
+    <button class="icon-btn" data-act="addPage" title="Add a section" aria-label="Add a section"><span class="ms" aria-hidden="true">splitscreen</span></button>
+  </div>
+</div>
+
+<div class="preview" id="preview" hidden>
+  <div class="pv-bar"><b>Preview</b><span>Nothing here is sent.</span><button class="btn tonal" data-act="closePreview"><span class="ms" aria-hidden="true">close</span>Close</button></div>
+  <div class="pv-scroll"><div id="pvForm"></div></div>
+</div>
+
+<input type="file" id="openInput" accept=".oneform,.json,application/json" hidden>
+
+<script src="shared/core.js?v=5"></script>
+<script src="../../shared/form-fill.js"></script>
+<script src="js/model.js?v=1"></script>
+<script src="js/app.js?v=1"></script>
+<script src="js/ai.js?v=1"></script>

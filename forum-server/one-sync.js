@@ -31,6 +31,7 @@ const APPS = {
   idea: { folder: 'oneIdea', ext: 'oneidea', type: 'application/json' },
   draw: { folder: 'oneDraw', ext: 'onedraw', type: 'application/json' },
   invoice: { folder: 'oneInvoice', ext: 'oneinvoice', type: 'application/json' },
+  form: { folder: 'oneForm', ext: 'oneform', type: 'application/json' },
   pdf: { folder: 'onePDF', ext: 'pdf', type: 'application/pdf' },
   site: { folder: 'oneSite', ext: 'onesite', type: 'application/json' },
   // a published oneSite website: public at /site/<file>, see below

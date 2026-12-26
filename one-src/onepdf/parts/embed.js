@@ -55,7 +55,7 @@
   })();
   if (!embedded) { if (btn) btn.hidden = true; return; }
   const ONEMARK = '<svg class="onemark" viewBox="0 0 60 200" aria-hidden="true"><path d="M20 0H40A20 20 0 0 1 60 20V180A20 20 0 0 1 20 180V41A20 20 0 0 1 0 21V20A20 20 0 0 1 20 0Z" fill="currentColor"/></svg>';
-  const APPS = [['home', 'Home', '#3f5aa8', null, null], ['word', 'oneWord', '#185abd', null, 'description'], ['sheet', 'oneSheet', '#107c41', null, 'table_chart'], ['slide', 'oneSlide', '#c43e1c', null, 'slideshow'], ['idea', 'oneIdea', '#7719aa', null, 'library_books'], ['site', 'oneSite', '#00838f', null, 'web'], ['draw', 'oneDraw', '#e8710a', null, 'draw'], ['band', 'oneBand', '#c2185b', null, 'graphic_eq'], ['pdf', 'onePDF', '#c5221f', null, 'picture_as_pdf'], ['lang', 'oneLang', '#1a73e8', null, 'translate'], ['qr', 'oneQR', '#5e35b1', null, 'qr_code_2'], ['invoice', 'oneInvoice', '#1b6b50', null, 'receipt_long']];
+  const APPS = [['home', 'Home', '#3f5aa8', null, null], ['word', 'oneWord', '#185abd', null, 'description'], ['sheet', 'oneSheet', '#107c41', null, 'table_chart'], ['slide', 'oneSlide', '#c43e1c', null, 'slideshow'], ['idea', 'oneIdea', '#7719aa', null, 'library_books'], ['site', 'oneSite', '#00838f', null, 'web'], ['draw', 'oneDraw', '#e8710a', null, 'draw'], ['band', 'oneBand', '#c2185b', null, 'graphic_eq'], ['pdf', 'onePDF', '#c5221f', null, 'picture_as_pdf'], ['lang', 'oneLang', '#1a73e8', null, 'translate'], ['qr', 'oneQR', '#5e35b1', null, 'qr_code_2'], ['invoice', 'oneInvoice', '#1b6b50', null, 'receipt_long'], ['form', 'oneForm', '#673ab7', null, 'ballot']];
   let pop = null;
   const close = () => { if (pop) { pop.remove(); pop = null; } };
   btn.addEventListener('click', () => {

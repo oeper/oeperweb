@@ -14,6 +14,7 @@ const LOCAL = {
   slide: { lib:'op-lib', doc:'op-doc-', meta:d => ({ title:d.title, updated:d.updated, slides:(d.slides || []).length, theme:d.theme }) },
   site: { lib:'ob-lib', doc:'ob-doc-', meta:d => ({ title:d.title, updated:d.updated, pages:(d.pages || []).length, palette:d.theme && d.theme.palette }) },
   draw: { lib:'od-lib', doc:'od-doc-', meta:d => ({ title:d.title, updated:d.updated, pages:(d.pages || []).length }) },
+  form: { lib:'of-lib', doc:'of-doc-', meta:d => ({ title:d.title, updated:d.updated, created:d.created, live:!!d.pub, questions:((d.form && d.form.items) || []).filter(i => i.type !== 'title' && i.type !== 'page').length }) },
   invoice: { lib:'ov-lib', doc:'ov-doc-', meta:d => ({ title:d.title, updated:d.updated, created:d.created, type:d.type, status:d.status, number:d.number, client:d.client && d.client.name, date:d.date, due:d.due, cur:d.cur, total:invoiceTotal(d) }) },
   idea: { lib:'oi-lib', doc:'oi-doc-', meta:d => ({ title:d.title, updated:d.updated, sections:(d.sections || []).length, pages:(d.sections || []).reduce((a, s) => a + (s.pages || []).length, 0), color:d.color }) },
 };

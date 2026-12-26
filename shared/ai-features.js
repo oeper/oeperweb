@@ -35,7 +35,7 @@ export function onAiFeaturesChange(cb) {
 // its own delta field (ignored here); any inline <think> block is stripped.
 // An answer that stops part-way (the connection dropped, the model ran out of room) is continued automatically: the end of what arrived is sent back
 // with "carry on", up to twice, and the pieces are joined. The server refuses any earlier message over 4000 characters, so only the tail goes back.
-const BLOCK_KINDS = ['map', 'mapedit', 'notes', 'pageedit', 'pageadd', 'cards', 'quiz', 'highlight', 'mcq', 'site', 'cells', 'sheetedit', 'slides', 'slideedit', 'edit', 'append'];
+const BLOCK_KINDS = ['map', 'mapedit', 'notes', 'pageedit', 'pageadd', 'cards', 'quiz', 'highlight', 'mcq', 'site', 'cells', 'sheetedit', 'slides', 'slideedit', 'form', 'edit', 'append'];
 const hasOpenBlock = t => BLOCK_KINDS.some(k => { const o = t.lastIndexOf('<<' + k), c = t.lastIndexOf('<</' + k); return o > -1 && /^<<[a-z]+[\s>]/.test(t.slice(o, o + 20)) && c < o; });
 export async function askAI(messages, opts) {
   let r = await askOnce(messages, opts);

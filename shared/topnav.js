@@ -38,6 +38,7 @@ export const HIDDEN_PAGES = [
   { keywords: ['tools', 'utilities', 'utility'], name: 'tools', url: '/tools', icon: 'build' },
   { keywords: ['one', 'office', 'office suite', 'oneword', 'onesheet', 'oneslide', 'oneidea', 'onepdf', 'word', 'docs', 'documents', 'spreadsheet', 'spreadsheets', 'sheets', 'excel', 'slides', 'presentation', 'powerpoint', 'pdf editor', 'edit pdf', 'annotate pdf'], name: 'one', url: '/one', icon: 'apps' },
   { keywords: ['qr', 'qr code', 'qr codes', 'qr maker', 'qr generator', 'qrcode', 'oneqr', 'qr scanner'], name: 'oneQR', url: '/one/#qr', icon: 'qr_code_2' },
+  { keywords: ['form', 'forms', 'oneform', 'google forms', 'survey', 'surveys', 'quiz maker', 'questionnaire', 'poll', 'rsvp', 'sign up sheet'], name: 'oneForm', url: '/one/#form', icon: 'ballot' },
   { keywords: ['epic ai docs', 'how epic ai works', 'epic ai documentation', 'epic ai help', 'epic ai limits', 'epic ai privacy', 'epic ai memory', 'epic ai tools'], name: 'how epic AI works', url: '/epic-ai-docs', icon: 'menu_book' },
   { keywords: ['epicenter', 'app store', 'apps', 'store', 'download apps', 'f-droid', 'apk', 'install apps'], name: 'epicenter', url: '/epicenter', icon: 'storefront' },
   { keywords: ['discord bot', 'discord bots', 'bot hosting', 'host a bot', 'discord bot hosting', 'dbhosting', 'bot maker', 'bots'], name: 'discord bot hosting', url: '/dbhosting', icon: 'smart_toy' },
@@ -382,6 +383,21 @@ function injectStyles() {
        instead of a separate row, and opens the same bottom-sheet drawer
        mechanism as Create. */
     .oe-profile-menu-wrap { display: none; }
+
+    /* between phone and full width the labelled links did not fit (the page scrolled sideways), so they shrink to their icons */
+    @media (min-width: 601px) and (max-width: 1150px) {
+      .oe-navbar { gap: 8px; }
+      .oe-nav-right { gap: 8px; flex-shrink: 0; }
+      .oe-nav-links { gap: 2px; }
+      .oe-nav-item { font-size: 0; gap: 0; padding: 10px 12px; }
+    }
+    @media (min-width: 601px) and (max-width: 820px) {
+      .oe-navbar { padding: 0 12px; }
+      .oe-nav-right { gap: 4px; }
+      .oe-nav-links { gap: 0; }
+      .oe-nav-item { padding: 10px 8px; }
+      .oe-navbar .oe-acct-signin { font-size: 0; gap: 0; padding-left: 10px; padding-right: 10px; }
+    }
 
     @media (max-width: 600px) {
       .oe-navbar { padding: 0 12px; gap: 8px; }

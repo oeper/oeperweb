@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Form — oeper.dev</title>
+<meta name="description" content="A form someone made with oneForm.">
+<meta property="og:title" content="A form on oeper.dev">
+<meta property="og:description" content="Someone is asking you to fill in a form made with oneForm.">
+<meta property="og:image" content="https://oeper.dev/icon.png">
+<meta property="og:type" content="website">
+<meta name="robots" content="noindex">
+<link rel="icon" href="https://oeper.dev/icon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="https://oeper.dev/icon.ico?v=3" type="image/x-icon">
+<script src="./shared/theme-boot.js?v=23" data-cfasync="false"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,300;8..144,400;8..144,500;8..144,600&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./shared/fonts.css?v=1">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  :focus-visible { outline: 2px solid var(--md-sys-color-primary, #a8c7fa); outline-offset: 2px; }
+  :root {
+    --md-sys-color-background: #111318;
+    --md-sys-color-surface: #1a1c22;
+    --md-sys-color-primary: #a8c7fa;
+    --md-sys-color-on-primary: #062e6f;
+    --md-sys-color-on-surface: #e2e2e6;
+    --md-sys-color-on-surface-variant: #c4c7c5;
+    --md-sys-color-outline: #43474e;
+    --md-sys-color-error: #ffb4ab;
+    --accent: #673ab7;
+  }
+  body {
+    min-height: 100vh; background-color: var(--md-sys-color-background);
+    background-image: var(--oe-bg-image, linear-gradient(color-mix(in srgb, var(--accent) 16%, transparent), transparent 420px));
+    background-repeat: no-repeat;
+    font-family: var(--oe-font-override, 'Google Sans', 'Roboto Flex', sans-serif);
+    color: var(--md-sys-color-on-surface); -webkit-font-smoothing: antialiased; transition: background-color .3s;
+  }
+  .page { max-width: 700px; margin: 0 auto; padding: 56px 8px 120px; }
+  #content {
+    --of-card: var(--md-sys-color-surface); --of-text: var(--md-sys-color-on-surface);
+    --of-muted: var(--md-sys-color-on-surface-variant); --of-line: var(--md-sys-color-outline); --of-danger: var(--md-sys-color-error);
+  }
+  .state { text-align: center; color: var(--md-sys-color-on-surface-variant); padding: 70px 14px; line-height: 1.6; animation: rise .35s cubic-bezier(.2,0,0,1) both; }
+  .state .material-symbols-rounded.big { font-size: 46px; color: var(--md-sys-color-primary); display: block; margin-bottom: 10px; }
+  .state h1 { font-size: 24px; font-weight: 500; color: var(--md-sys-color-on-surface); margin-bottom: 8px; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; margin-top: 18px; padding: 11px 22px; border-radius: 100px; border: none; cursor: pointer; font: 600 14px var(--oe-font-override, 'Google Sans', sans-serif); background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+  .foot { max-width: 636px; margin: 8px auto 0; padding: 0 12px; font-size: 12.5px; line-height: 1.6; color: var(--md-sys-color-on-surface-variant); display: flex; gap: 14px; flex-wrap: wrap; justify-content: space-between; }
+  .foot a, .foot button { color: inherit; background: none; border: 0; font: inherit; text-decoration: underline; cursor: pointer; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+  @media (max-width: 600px) { .page { padding-top: 24px; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+<script type="module" src="/shared/motion-global.js?v=1"></script>
+</head>
+<body>
+
+<div class="page">
+  <div id="content"><div class="state"><span class="material-symbols-rounded big">hourglass_top</span>opening the form…</div></div>
+  <div class="foot" id="foot" hidden><span>Never send passwords through a form. This form was made by someone using oneForm, not by oeper.dev.</span><span><button type="button" id="report">Report</button> · <a href="/one/#form">Make your own</a></span></div>
+</div>
+
+<script src="./shared/form-fill.js?v=1" data-cfasync="false"></script>
+<script type="module" data-cfasync="false">
+import { mountTopNav } from './shared/topnav.js?v=60';
+import { mountFooter } from './shared/footer.js?v=8';
+import { who, call, CODES_BASE, DEV_AS } from './shared/codes-api.js?v=2';
+import { onAccountChange, signIn } from './shared/account.js?v=46';
+import { oeConfirm, oeAlert } from './shared/dialog.js?v=4';
+
+mountTopNav();
+mountFooter();
+
+const $content = document.getElementById('content');
+const id = (new URLSearchParams(location.search).get('f') || '').trim();
+const state = (icon, title, text, button) => {
+  $content.innerHTML = '';
+  const box = document.createElement('div');
+  box.className = 'state';
+  box.innerHTML = '<span class="material-symbols-rounded big"></span><h1></h1><p></p>';
+  box.querySelector('span').textContent = icon;
+  box.querySelector('h1').textContent = title;
+  box.querySelector('p').textContent = text;
+  if (button) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn'; b.textContent = button.label; b.onclick = button.on;
+    box.append(b);
+  }
+  $content.append(box);
+};
+
+async function send(answers) {
+  const u = who();
+  const headers = { 'Content-Type': 'application/json' };
+  if (u) headers.Authorization = DEV_AS ? 'Test ' + DEV_AS : 'Bearer ' + await u.getIdToken();
+  const res = await fetch(CODES_BASE + '/api/forms/' + id + '/respond', { method: 'POST', headers, body: JSON.stringify({ answers }) });
+  const data = await res.json().catch(() => ({}));
+  return res.ok ? data : { error: data.error || 'That did not send. Try again.', item: data.item };
+}
+
+async function load() {
+  if (!/^[A-Za-z0-9_-]{8,24}$/.test(id)) return state('link_off', 'No form here', 'This link is not a form.');
+  let data;
+  try { data = await call('GET', '/api/forms/' + id); }
+  catch (e) { return state(e.status === 404 ? 'link_off' : 'cloud_off', e.status === 404 ? 'No form here' : 'Could not open the form', e.message); }
+  const form = data.form;
+  const accent = (form || data).accent;
+  if (/^#[0-9a-f]{6}$/i.test(accent || '')) document.documentElement.style.setProperty('--accent', accent);
+  document.title = (form || data).title + ' — oeper.dev';
+  document.getElementById('foot').hidden = false;
+  if (!data.open) return state('do_not_disturb_on', data.title, 'This form is no longer accepting responses.');
+  const needs = form.settings.collectEmail || form.settings.oneResponse;
+  if (needs && !who()) return state('account_circle', form.title, 'Sign in to fill in this form.' + (form.settings.collectEmail ? ' Your email address is sent with your answers.' : ' It takes one answer from each person.'), { label: 'Sign in', on: () => signIn() });
+  const note = form.settings.collectEmail ? 'Your email address (' + who().email + ') is sent with your answers.' : '';
+  window.OneFill.mount($content, form, { submit: send, note });
+}
+
+document.getElementById('report').onclick = async () => {
+  if (!await oeConfirm('Report this form to the oeper.dev team?')) return;
+  try { await call('POST', '/api/feedback', { kind: 'legal', message: 'Reported form ' + id + ' (' + document.title + ')', page: location.href, app: 'site' }); oeAlert('Thanks, we will take a look.'); }
+  catch (e) { oeAlert(e.message); }
+};
+
+// wait to hear whether someone is signed in, then load once; load again only if that changes
+let was;
+if (DEV_AS) load();
+else {
+  onAccountChange(u => { const email = u ? u.email : ''; if (email !== was) { was = email; load(); } });
+  setTimeout(() => { if (was === undefined) { was = ''; load(); } }, 4000);
+}
+</script>
+</body>
+</html>

@@ -103,6 +103,10 @@ export class Ledger extends DurableObject {
     // shared conversations (public read-only links). SQL rather than key/value because a conversation with pictures is bigger than a key/value entry may be
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, owner TEXT NOT NULL, title TEXT, body TEXT NOT NULL, created INTEGER, updated INTEGER, views INTEGER DEFAULT 0)');
     ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS shares_owner ON shares(owner)');
+    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS forms (id TEXT PRIMARY KEY, owner TEXT NOT NULL, title TEXT, def TEXT NOT NULL, open INTEGER DEFAULT 1, created INTEGER, updated INTEGER, count INTEGER DEFAULT 0, bytes INTEGER DEFAULT 0)');
+    ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS forms_owner ON forms(owner)');
+    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS formres (id TEXT PRIMARY KEY, form TEXT NOT NULL, who TEXT, email TEXT, body TEXT NOT NULL, score INTEGER, max INTEGER, at INTEGER)');
+    ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS formres_form ON formres(form, at)');
     // quick sign-in: a six-digit code made on a signed-in device (2 minutes, one use) and the wrong guesses made against it
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS quickcodes (code TEXT PRIMARY KEY, uid TEXT NOT NULL, email TEXT NOT NULL, exp INTEGER NOT NULL)');
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS quickfails (ip TEXT NOT NULL, t INTEGER NOT NULL)');
@@ -288,6 +292,61 @@ export class Ledger extends DurableObject {
     sql.exec('DELETE FROM shares WHERE id = ?', id);
     return true;
   }
+  // ── oneForm: published forms and their responses (forms.js) ──
+  #newId(n = 9) { return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  #ownForm(email, id) { const r = this.ctx.storage.sql.exec('SELECT owner FROM forms WHERE id = ?', id).toArray()[0]; return !!r && r.owner === email; }
+  formSave(email, id, title, def, open, most) {
+    const sql = this.ctx.storage.sql, now = Date.now();
+    if (id && this.#ownForm(email, id)) {
+      sql.exec('UPDATE forms SET title = ?, def = ?, open = ?, updated = ? WHERE id = ?', title, def, open ? 1 : 0, now, id);
+    } else {
+      if (sql.exec('SELECT COUNT(*) AS n FROM forms WHERE owner = ?', email).toArray()[0].n >= most) return { ok: false };
+      id = this.#newId();
+      sql.exec('INSERT INTO forms (id, owner, title, def, open, created, updated, count, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0)', id, email, title, def, open ? 1 : 0, now, now);
+    }
+    return { ok: true, id, open: !!open, count: sql.exec('SELECT count FROM forms WHERE id = ?', id).toArray()[0].count };
+  }
+  formGet(id) { return this.ctx.storage.sql.exec('SELECT owner, def, open FROM forms WHERE id = ?', id).toArray()[0] || null; }
+  formList(email) { return this.ctx.storage.sql.exec('SELECT id, title, open, count, created, updated FROM forms WHERE owner = ? ORDER BY updated DESC', email).toArray(); }
+  formOpen(email, id, open) {
+    if (!this.#ownForm(email, id)) return false;
+    this.ctx.storage.sql.exec('UPDATE forms SET open = ? WHERE id = ?', open ? 1 : 0, id);
+    return true;
+  }
+  formRemove(email, id, any) {
+    const sql = this.ctx.storage.sql, row = this.formGet(id);
+    if (!row || (row.owner !== email && !any)) return false;
+    sql.exec('DELETE FROM formres WHERE form = ?', id);
+    sql.exec('DELETE FROM forms WHERE id = ?', id);
+    return true;
+  }
+  /** Adds one response. who = a fingerprint of the person, only when each may answer once. */
+  formAnswer(id, r, once, most, mostBytes) {
+    const sql = this.ctx.storage.sql;
+    const f = sql.exec('SELECT open, count, bytes FROM forms WHERE id = ?', id).toArray()[0];
+    if (!f) return { ok: false, reason: 'gone' };
+    if (!f.open) return { ok: false, reason: 'closed' };
+    if (once && sql.exec('SELECT 1 AS x FROM formres WHERE form = ? AND who = ? LIMIT 1', id, r.who).toArray().length) return { ok: false, reason: 'twice' };
+    if (f.count >= most || f.bytes + r.body.length > mostBytes) return { ok: false, reason: 'full' };
+    sql.exec('INSERT INTO formres (id, form, who, email, body, score, max, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', this.#newId(12), id, r.who, r.email, r.body, r.score, r.max, Date.now());
+    sql.exec('UPDATE forms SET count = count + 1, bytes = bytes + ? WHERE id = ?', r.body.length, id);
+    return { ok: true };
+  }
+  formResponses(email, id, offset) {
+    if (!this.#ownForm(email, id)) return null;
+    const sql = this.ctx.storage.sql;
+    const f = sql.exec('SELECT def, open, count FROM forms WHERE id = ?', id).toArray()[0];
+    return { def: f.def, open: !!f.open, count: f.count, rows: sql.exec('SELECT id, email, body, score, max, at FROM formres WHERE form = ? ORDER BY at, id LIMIT 1000 OFFSET ?', id, offset).toArray() };
+  }
+  /** One response (rid), or all of them. */
+  formResponsesDelete(email, id, rid) {
+    if (!this.#ownForm(email, id)) return false;
+    const sql = this.ctx.storage.sql;
+    if (rid) sql.exec('DELETE FROM formres WHERE form = ? AND id = ?', id, rid); else sql.exec('DELETE FROM formres WHERE form = ?', id);
+    sql.exec('UPDATE forms SET count = (SELECT COUNT(*) FROM formres WHERE form = ?), bytes = (SELECT COALESCE(SUM(LENGTH(body)), 0) FROM formres WHERE form = ?) WHERE id = ?', id, id, id);
+    return true;
+  }
+
   // ── scheduled tasks + inbox + developer keys ──
   taskCreate(email, t, max) {
     const sql = this.ctx.storage.sql;
