@@ -1,7 +1,7 @@
 // epic AI's Google Docs / Sheets connection (see cf-ai-worker/src/google.js). The worker holds the Google token; the browser only asks
 // "connected?", opens Google's sign-in page in a new tab, and can disconnect. The answer is cached so ai.html knows whether to offer the tools.
 import { getCurrentUser } from './account.js?v=46';
-import { AI_ENDPOINT } from './ai-features.js?v=6';
+import { AI_ENDPOINT } from './ai-features.js?v=11';
 
 const KEY = 'oe-google-connected';
 export const googleConnectedCached = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } };

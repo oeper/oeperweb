@@ -13,7 +13,7 @@
 // behavior change needs its `?v=N` bumped where one-src/bundle.py adds the script
 // tag (and in the published one/index.html).
 
-import { aiFeaturesEnabled, onAiFeaturesChange, askAI, AI_ENDPOINT } from '/shared/ai-features.js?v=10';
+import { aiFeaturesEnabled, onAiFeaturesChange, askAI, AI_ENDPOINT } from '/shared/ai-features.js?v=11';
 import { providerLabel } from '/shared/ai-provider.js?v=4';
 import { readFileForAI, isImage } from '/shared/ai-files.js?v=2';
 import { faceMarkup, mountFace, setEmotion, flashEmotion, currentEmotion, gestureFor, GESTURE_MS } from '/shared/epic-face.js?v=17';

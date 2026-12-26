@@ -764,11 +764,11 @@ import { hydrateDiagrams, DIAGRAM_PROMPT } from './shared/ai-diagrams.js?v=3';
 import { utteranceFor } from './shared/ai-voice.js?v=1';
 import { ACTIVITY_PROMPT, FILE_PROMPT, foldActivities } from './shared/ai-activity.js?v=8';
 import { faceMarkup, stillFaceMarkup, mountFace, setEmotion, flashEmotion, currentEmotion, gestureFor, GESTURE_MS } from './shared/epic-face.js?v=17';
-import { googleConnectedCached, googleStatus } from './shared/google-link.js?v=1';
+import { googleConnectedCached, googleStatus } from './shared/google-link.js?v=2';
 import { call as workerCall } from './shared/codes-api.js?v=2';
 import { readFileForAI, FILE_ACCEPT, isImage } from './shared/ai-files.js?v=1';
 import { chatFetch, providerLabel } from './shared/ai-provider.js?v=4';
-import { askAI, aiFeaturesEnabled, onAiFeaturesChange, listOneDocs, readOneDocText, sanitizeForOne, createWordDoc, createInvoice, oneDocUrl } from './shared/ai-features.js?v=10';
+import { askAI, aiFeaturesEnabled, onAiFeaturesChange, listOneDocs, readOneDocText, sanitizeForOne, createWordDoc, createInvoice, oneDocUrl } from './shared/ai-features.js?v=11';
 import { doc, getDoc, onSnapshot, setDoc, deleteDoc, deleteField, serverTimestamp, arrayUnion, arrayRemove, collection, query, where, getDocs } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 showStorageNotice();
 { const n = document.getElementById('oeStorageNotice'); if (n) { n.style.bottom = 'auto'; n.style.top = 'calc(64px + env(safe-area-inset-top, 0px))'; } }
