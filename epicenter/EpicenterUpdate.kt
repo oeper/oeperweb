@@ -14,6 +14,8 @@
 // Optional, only for open() (finds the Epicenter app):
 //   <queries><intent><action android:name="android.intent.action.VIEW"/><data android:scheme="epicenter"/></intent></queries>
 // The update must be signed with the same key as the installed app, or Android refuses it.
+// Google Play does not allow apps to update themselves: in your Play build remove REQUEST_INSTALL_PACKAGES from the manifest
+// (tools:node="remove") and check() finds nothing; hide your "check for updates" button with supported().
 package dev.oeper.epicenter.sdk
 
 import android.app.PendingIntent
@@ -51,6 +53,12 @@ object EpicenterUpdate {
         data class Failed(val reason: String) : State
     }
 
+    /** False in a build without the install permission (a Google Play build): updates are the store's job there. */
+    fun supported(context: Context): Boolean = try {
+        context.packageManager.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_PERMISSIONS)
+            .requestedPermissions?.contains("android.permission.REQUEST_INSTALL_PACKAGES") == true
+    } catch (_: Exception) { false }
+
     /**
      * Asks Epicenter for the newest release of [appId] (your package name). [done] runs on the main thread with the update when it is
      * newer than the installed app, or null (up to date, offline, or not listed). Call it from a launch screen; it never throws.
@@ -58,6 +66,7 @@ object EpicenterUpdate {
     fun check(context: Context, appId: String, done: (Update?) -> Unit) {
         val app = context.applicationContext
         val main = Handler(Looper.getMainLooper())
+        if (!supported(app)) { main.post { done(null) }; return }
         thread(name = "epicenter-update") {
             val result = try { fetch(app, appId) } catch (_: Exception) { null }
             main.post { done(result) }
