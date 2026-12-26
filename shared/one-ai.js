@@ -321,6 +321,8 @@ function injectStyles() {
   .oai-fab .epic-face{width:22px;height:22px}.oai-head .epic-face{width:30px;height:30px}.oai-home .epic-face{width:20px;height:20px}
   .oai-panel{position:fixed;top:0;right:0;bottom:0;width:min(400px,100vw);z-index:41;display:flex;flex-direction:column;background:var(--surface-lowest,#fff);color:var(--on-surface,#1b1b1f);box-shadow:-8px 0 30px rgba(0,0,0,.25);font:14px "Google Sans",sans-serif;animation:oaiIn .22s cubic-bezier(.2,0,0,1)}
   @keyframes oaiIn{from{transform:translateX(30px);opacity:0}}
+  .oai-panel.out{animation:oaiOut .18s cubic-bezier(.3,0,1,1) forwards;pointer-events:none}
+  @keyframes oaiOut{to{transform:translateX(30px);opacity:0}}
   .oai-head{display:flex;align-items:center;gap:10px;padding:16px 12px 12px 18px}
   .oai-head b{font-size:17px;font-weight:600}.oai-head small{color:var(--on-surface-variant);font-size:12px;margin-left:2px}
   .oai-head .grow{flex:1}
@@ -468,7 +470,7 @@ function build() {
   ui.replace.onclick = () => applyToDocument('replace', lastAnswer);
   ui.insert.onclick = () => applyToDocument('insert', lastAnswer);
   ui.copy.onclick = async () => { try { await navigator.clipboard.writeText(lastAnswer); toast('Copied.'); } catch { toast('Couldn\'t copy.'); } };
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) closePanel(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) closePanel(); });
 }
 
 function refresh() {
@@ -1238,6 +1240,8 @@ async function runBook(instruction, full, label, OI, frameWin) {
 function openPanel() {
   if (!panel) return;
   renderHistory();
+  clearTimeout(leaving);
+  panel.classList.remove('out');
   panel.hidden = false;
   refresh();
   ui.prompt.focus();
@@ -1253,9 +1257,16 @@ function openPanel() {
     stopSelWatch = () => { try { d.removeEventListener('selectionchange', onSel); } catch {} frameDoc = null; };
   }
 }
+// open, and not already on its way out
+const isOpen = () => !!panel && !panel.hidden && !panel.classList.contains('out');
+let leaving = 0;
 function closePanel() {
   if (busy) { busy.abort(); busy = null; }
-  panel.hidden = true; if (!['dead', 'sleepy'].includes(currentEmotion())) setEmotion('neutral');
+  // slide out the way it came in, then take it off the page
+  panel.classList.add('out');
+  clearTimeout(leaving);
+  leaving = setTimeout(() => { panel.hidden = true; panel.classList.remove('out'); }, 180);
+  if (!['dead', 'sleepy'].includes(currentEmotion())) setEmotion('neutral');
   if (stopSelWatch) { stopSelWatch(); stopSelWatch = null; }
 }
 
@@ -1264,7 +1275,7 @@ function syncFab() {
   if (!fab) return;
   const open = !!activeFrame();
   fab.hidden = !open;
-  if (!open && panel && !panel.hidden) closePanel();
+  if (!open && isOpen()) closePanel();
 }
 function enable() {
   window.oneAIGrade = gradeAnswer;
@@ -1276,12 +1287,12 @@ function enable() {
 }
 function disable() {
   try { delete window.oneAIGrade; } catch {}
-  if (panel && !panel.hidden) closePanel();
+  if (isOpen()) closePanel();
   if (fab) fab.hidden = true;
 }
 
 // The app switcher inside every app (and a button on the home screen) opens the panel, so it is one tap away on a phone.
-function toggleFromMenu() { if (!panel) return; if (panel.hidden) openPanel(); else closePanel(); }
+function toggleFromMenu() { if (!panel) return; if (isOpen()) closePanel(); else openPanel(); }
 window.addEventListener('message', e => { const m = e.data; if (e.origin === location.origin && m && m.one && m.type === 'ai' && aiFeaturesEnabled()) { if (!panel) enable(); toggleFromMenu(); } });
 function syncHomeBtn(on) {
   let b = document.getElementById('oaiHomeBtn');

@@ -550,10 +550,10 @@ document.addEventListener('keydown', e => {
 /* ---------- suite: embedding, app switcher, file saving ---------- */
 ONE.embedded = (() => { try { return window.parent !== window && !!window.parent.document && !!window.parent.ONE_SHELL; } catch { return false; } })();
 ONE.APPS = [
-  { id:'word', name:'oneWord', letter:'W', color:'#185abd', what:'Documents' },
-  { id:'sheet', name:'oneSheet', letter:'S', color:'#107c41', what:'Spreadsheets' },
-  { id:'slide', name:'oneSlide', letter:'P', color:'#c43e1c', what:'Presentations' },
-  { id:'idea', name:'oneIdea', letter:'I', color:'#7719aa', what:'Notebooks' },
+  { id:'word', name:'oneWord', icon:'description', color:'#185abd', what:'Documents' },
+  { id:'sheet', name:'oneSheet', icon:'table_chart', color:'#107c41', what:'Spreadsheets' },
+  { id:'slide', name:'oneSlide', icon:'slideshow', color:'#c43e1c', what:'Presentations' },
+  { id:'idea', name:'oneIdea', icon:'library_books', color:'#7719aa', what:'Notebooks' },
   { id:'site', name:'oneSite', icon:'web', color:'#00838f', what:'Websites' },
   { id:'draw', name:'oneDraw', icon:'draw', color:'#e8710a', what:'Whiteboards' },
   { id:'band', name:'oneBand', icon:'graphic_eq', color:'#c2185b', what:'Songs' },
