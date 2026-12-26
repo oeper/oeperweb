@@ -323,7 +323,8 @@ addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); dr
 // The oeper.dev theme (or this build's own switch for it) changed: restyle the home screen and every open app.
 window.ONE_SITE_LOOK_CHANGED = () => { try { ONE.applySiteLook(); } catch {} document.querySelectorAll('#frames iframe').forEach(f => { try { f.contentWindow.ONE.applySiteLook(); } catch {} }); };
 addEventListener('oe-settings-synced', window.ONE_SITE_LOOK_CHANGED);
-window.ONE_SHELL_API = { importFiles, refresh:() => { if (!$('#home').hidden) loadFiles(); }, frameLoaded:id => !!frames[id] && !!ready[id], openApp };
+window.ONE_SHELL_API = { importFiles, refresh:() => { if (!$('#home').hidden) loadFiles(); }, frameLoaded:id => !!frames[id] && !!ready[id], openApp,
+  listFiles:async () => { await loadFiles(); return files.map(({ app, id, title }) => ({ app, id, title })); } };   // for epic AI: "open my budget"
 loadFiles();
 // #word opens an app; #open=word:<id> (the links oeper.dev/files uses) opens one document, once cloud sync had a chance to bring it in.
 const clearHash = () => { try { history.replaceState({ app:null }, '', location.pathname + location.search); } catch {} };

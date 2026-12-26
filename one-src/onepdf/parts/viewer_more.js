@@ -62,6 +62,22 @@
     function markThumb() { document.querySelectorAll('#thumbs-body .pthumb').forEach(b => b.classList.toggle('cur', +b.dataset.p === AppState.pageNum)); const cur = document.querySelector('#thumbs-body .pthumb.cur'); cur && cur.scrollIntoView({ block: 'nearest' }); }
     async function goToPage(p) { if (!AppState.pdfDoc || p < 1 || p > AppState.pageCount) return; saveDocState(); showLoader(); await renderPage(p); hideLoader(); }
 
+    /* what epic AI reads (one's assistant panel): the open file's text, page by page, up to what it can take */
+    let aiText = { id: null, text: '' };
+    window.OPDFAI = {
+        text: () => (AppState.pdfDoc && aiText.id === AppState.currentDocId ? aiText.text : ''),
+        async load() {
+            const doc = AppState.pdfDoc, id = AppState.currentDocId;
+            if (!doc || aiText.id === id) return;
+            let out = '';
+            for (let p = 1; p <= AppState.pageCount && out.length < 30000; p++) {
+                const words = (await (await doc.getPage(p)).getTextContent()).items.map(i => i.str).join(' ').replace(/\s+/g, ' ').trim();
+                if (words) out += `[Page ${p}]\n${words}\n`;
+            }
+            if (AppState.currentDocId === id) aiText = { id, text: out };
+        },
+    };
+
     /* search */
     let searchCache = null;
     async function runSearch(q) {

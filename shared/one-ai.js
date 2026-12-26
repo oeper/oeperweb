@@ -59,6 +59,29 @@ const ACTIONS = [
   { label: 'Make a form', instr: 'Ask what the form is for if it is not clear from its title; otherwise write the questions for it.', only: 'form' },
   { label: 'Make it a quiz', instr: 'Turn this form into a quiz: give each question that can be marked its points and the right answer.', only: 'form' },
   { label: 'Check my questions', instr: 'Check these questions for unclear wording, leading questions and missing options. Do not change anything.', only: 'form' },
+  // a blank page
+  { label: 'Write a letter', prompt: 'Write a letter to ', only: 'blank' },
+  { label: 'Write an essay', prompt: 'Write an essay about ', only: 'blank' },
+  { label: 'Make an outline', prompt: 'Make an outline for ', only: 'blank' },
+  // oneDraw
+  { label: 'Draw a flowchart', prompt: 'Draw a flowchart of ', only: 'draw' },
+  { label: 'Brainstorm ideas', prompt: 'Brainstorm sticky notes about ', only: 'draw' },
+  { label: 'Draw a plan', prompt: 'Draw a plan on the board for ', only: 'draw' },
+  { label: 'Tidy this board', instr: 'Tidy up this board: keep what it says, line things up neatly and connect what belongs together.', only: 'draw' },
+  // onePDF
+  { label: 'Summarize this PDF', instr: 'Summarize this PDF: what it is, then the key points.', only: 'pdf' },
+  { label: 'Key points and terms', instr: 'List the key points and the important terms of this PDF with short meanings.', only: 'pdf' },
+  { label: 'Notes from this PDF', instr: 'Make a new oneIdea notes file from this PDF.', only: 'pdf' },
+  { label: 'Slides from this PDF', instr: 'Make a new presentation from this PDF.', only: 'pdf' },
+  // making something new from what is open
+  { label: 'Make slides from this', instr: 'Make a new presentation from this.', only: 'make' },
+  { label: 'Make a quiz form from this', instr: 'Make a new quiz form from this.', only: 'make' },
+  // the home screen
+  { label: 'Make a document', prompt: 'Make a new document about ', only: 'home' },
+  { label: 'Make a spreadsheet', prompt: 'Make a new spreadsheet for ', only: 'home' },
+  { label: 'Make a presentation', prompt: 'Make a new presentation about ', only: 'home' },
+  { label: 'Make an invoice', prompt: 'Make a new invoice for ', only: 'home' },
+  { label: 'Open a file', prompt: 'Open my file ', only: 'home' },
   // oneQR
   { label: 'Suggest a look', instr: 'Give this code a nicer look that still scans well: colours with strong contrast and fitting dot and corner shapes.', only: 'qr' },
   { label: 'Add a caption', instr: 'Add a short caption under the code that tells people what scanning it does.', only: 'qr' },
@@ -96,10 +119,66 @@ const SITE_SYSTEM = 'The user is in oneSite, a website builder. A site is a list
   'The object may hold any of these keys, and you include ONLY the keys you change: "page" (the COMPLETE new list of sections for the open page, in order; keep the "id" of every section you keep and leave "id" out for new ones; a section you leave out is deleted), "addPages" (a list of {"name","sections"} for new pages), "theme" ({"palette","font","radius","accent"}), "settings" ({"description","favicon"}), "header" and "footer" ({"v","data"}), "title" (the site name). ' +
   'A section is {"id","type","v","bg","pad","data"} and data holds the fields listed below. A picture shown as "(picture kept)" must be copied back exactly. Never invent picture links: use a placeholder such as "ph:g1" or an https link the user gave you. ' +
   'Write real, specific copy for what the user described, never lorem ipsum, in plain text without markdown or HTML (a line break is \\n). Never use <<edit>>, <<append>>, <<map>> or <<notes>> here. When the user only asks a question or for advice, answer without a block. After a block, write one short sentence saying what you changed. ';
-const systemFor = c => c.kind === 'band' ? BAND_SYSTEM : c.kind === 'qr' || c.kind === 'invoice' || c.kind === 'form' ? (c.system || SYSTEM) : SYSTEM + (c.kind === 'site' ? ' ' + SITE_SYSTEM + (c.schema || '') : (c.kind === 'sheet' || c.kind === 'slide') ? ' ' + (c.system || '') : c.build ? ' ' + IDEA_SYSTEM : '');
+const PDF_SYSTEM = 'You are epic AI inside onePDF, part of the one office suite. The text of the open PDF is given to you (it may be cut short when the file is long). Answer from it, clearly and briefly, and say so when the answer is not in it. You cannot change the PDF itself.';
+const systemFor = c => c.kind === 'band' ? BAND_SYSTEM : c.kind === 'pdf' ? PDF_SYSTEM : ['qr', 'invoice', 'form', 'draw'].includes(c.kind) ? (c.system || SYSTEM) : SYSTEM + (c.kind === 'site' ? ' ' + SITE_SYSTEM + (c.schema || '') : (c.kind === 'sheet' || c.kind === 'slide') ? ' ' + (c.system || '') : c.build ? ' ' + IDEA_SYSTEM : '');
+
+// ── the suite itself: make a new file in any app, open apps and files ──
+const APP_NAMES = { word: 'oneWord', sheet: 'oneSheet', slide: 'oneSlide', idea: 'oneIdea', site: 'oneSite', draw: 'oneDraw', form: 'oneForm', invoice: 'oneInvoice', qr: 'oneQR', pdf: 'onePDF', lang: 'oneLang', band: 'oneBand' };
+const SHELL_RE = /<<(new|open)(\s[^>]*)?>>(?:([\s\S]*?)<<\/\1>>|([\s\S]*)$)?/g;
+const shellApi = () => window.ONE_SHELL_API || null;
+function parseShell(reply) {
+  const out = [];
+  String(reply || '').replace(SHELL_RE, (_, kind, a, body, tail) => {
+    const attrs = {}; String(a || '').replace(/(\w+)\s*=\s*"([^"]*)"/g, (m, k, v) => { attrs[k.toLowerCase()] = v; return ''; });
+    out.push({ kind, app: String(attrs.app || '').toLowerCase().replace(/^one/, ''), file: attrs.file || '', from: attrs.from || '', title: attrs.title || '', text: String(body || tail || '').trim() });
+    return '';
+  });
+  return out;
+}
+let fileList = []; // the person's files, newest first: { app, id, title }
+async function loadFileList() { try { const a = shellApi(); if (a && a.listFiles) fileList = await a.listFiles(); } catch {} }
+const findFile = name => { const n = String(name || '').toLowerCase().trim(); return n ? fileList.find(f => f.title.toLowerCase() === n) || fileList.find(f => f.title.toLowerCase().includes(n)) || null : null; };
+function toolsPrompt() {
+  if (!shellApi()) return '';
+  const names = fileList.slice(0, 40).map(f => `"${f.title.replace(/["<>\n]/g, ' ').slice(0, 60)}" (${APP_NAMES[f.app] || f.app})`).join(', ');
+  return ' YOU CAN ALSO WORK THE ONE SUITE ITSELF. When the person asks for a NEW file, or to turn something into a file for another app (slides from this document, a quiz form from these notes, a spreadsheet of these numbers), write <<new app="word|sheet|slide|idea|form|invoice|draw|site|qr" title="Short title">>a complete instruction for what to put in it, with the facts from the conversation it needs<</new>>. The app makes the file, switches to it, fills it in and is given a copy of what is open now, so do not write the content yourself. To build it from another of their files add from="exact file name". To show an app or open one of their files write <<open app="sheet">><</open>> or <<open file="exact file name">><</open>>. Only use these when asked for; changes to the file that is already open are made the normal way, never with <<new>>. Write one short sentence before the block.' + (names ? ' Their files: ' + names + '.' : ' They have no saved files yet.');
+}
+const wait = ms => new Promise(r => setTimeout(r, ms));
+// opens an app (with a new or an existing file) and waits until the assistant can read it
+async function goTo(app, action) {
+  const api = shellApi();
+  if (!api || !APP_NAMES[app]) throw new Error('that app can\'t be opened here.');
+  api.openApp(app, action);
+  for (let i = 0; i < 100 && !(api.frameLoaded(app) && activeFrame() && activeFrame().title === APP_NAMES[app]); i++) await wait(150);
+  await wait(900); // the new or opened file is set up just after the app reports ready
+  lastSel = { text: '', range: null, editable: null };
+  watchSelection(); refresh();
+}
+async function doShell(cmd, carried) {
+  if (cmd.kind === 'open') {
+    const f = cmd.file ? findFile(cmd.file) : null;
+    if (cmd.file && !f) throw new Error(`I couldn't find a file called “${cmd.file}”.`);
+    const app = f ? f.app : cmd.app;
+    await goTo(app, f ? { type: 'open', id: f.id } : null);
+    return { note: `Opened ${f ? '“' + f.title + '” in ' : ''}${APP_NAMES[app]}.` };
+  }
+  let source = carried;
+  if (cmd.from) {
+    const f = findFile(cmd.from);
+    if (!f) throw new Error(`I couldn't find a file called “${cmd.from}”.`);
+    await goTo(f.app, { type: 'open', id: f.id });
+    const c = await readWhole(true);
+    source = { label: f.title, text: c.text };
+  }
+  const app = cmd.app || 'word';
+  await goTo(app, app === 'pdf' || app === 'lang' || app === 'band' ? null : { type: 'new', template: 'blank' });
+  const made = await run(`${cmd.text || cmd.title || 'Fill this new file.'}\n\nThis is a new, empty file. Create its content now${cmd.title ? ' (its subject: ' + cmd.title + ')' : ''}. Keep it focused and not over long.${app === 'word' ? ' Put all of it between <<append>> and <</append>>.' : ''}`, { source: source && source.text ? source : null, quiet: true });
+  return { note: made ? `Made a new file in ${APP_NAMES[app]}.` : `${APP_NAMES[app]} is open, but the new file wasn't filled.` };
+}
 
 let fab = null;
 let panel = null;
+let faceEl = null;
 let ui = {};
 let lastSel = { text: '', range: null, editable: null }; // last selection seen inside the app frame
 let busy = null; // AbortController while a request runs
@@ -135,6 +214,11 @@ function readContext(forSend) {
     return { app: f.title, text, source: text ? 'document' : 'none', editable: null, kind: 'band', build: false };
   }
   const c = readContextCore();
+  if (w && w.OPDFAI) { // onePDF: the text of the open file, read in the background
+    let text = '';
+    try { text = w.OPDFAI.text(); } catch {}
+    return { app: f.title, text: text.slice(0, BUILD_CONTEXT_CHARS), source: text ? 'document' : 'none', editable: null, kind: 'pdf', build: false };
+  }
   const br = w && (w.OIAI ? w.OIAI : w.OSAI ? w.OSAI : w.OXAI ? w.OXAI : null);
   c.build = !!br;
   c.kind = w && w.OIAI ? 'idea' : w && w.OSAI ? 'site' : w && w.OXAI ? w.OXAI.app : '';
@@ -146,11 +230,16 @@ function readContext(forSend) {
         c.idea = o.kind; c.editable = null;
         if (o.text) { c.text = o.text.slice(0, BUILD_CONTEXT_CHARS); c.truncated = o.text.length > BUILD_CONTEXT_CHARS; c.source = 'document'; } else c.source = 'none';
         if (c.kind === 'site') c.schema = w.OSAI.schema();
-        if (c.kind === 'sheet' || c.kind === 'slide' || c.kind === 'qr' || c.kind === 'invoice' || c.kind === 'form') c.system = w.OXAI.system();
+        if (['sheet', 'slide', 'qr', 'invoice', 'form', 'draw'].includes(c.kind)) c.system = w.OXAI.system();
       }
     } catch {}
   }
   return c;
+}
+// the same, but waits for text that has to be read first (a PDF)
+async function readWhole(forSend) {
+  try { const f = activeFrame(); const bridge = f && f.contentWindow.OPDFAI; if (bridge) await bridge.load(); } catch (err) { console.error(err); }
+  return readContext(forSend);
 }
 function readContextCore() {
   const f = activeFrame();
@@ -321,76 +410,65 @@ function injectStyles() {
   .oai-fab{position:fixed;right:20px;bottom:20px;z-index:40;height:52px;padding:0 20px 0 16px;border:none;border-radius:18px;display:flex;align-items:center;gap:10px;background:var(--primary);color:var(--on-primary);font:600 14px "Google Sans",sans-serif;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.28);transition:transform .15s,box-shadow .15s}
   .oai-fab:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(0,0,0,.32)}
   .oai-fab[hidden],.oai-panel[hidden]{display:none}
-  .oai-fab .ms{font-size:22px}
   .epic-face{width:1em;height:1em;display:block;flex-shrink:0}
-  .oai-fab .epic-face{width:22px;height:22px}.oai-head .epic-face{width:30px;height:30px}.oai-home .epic-face{width:20px;height:20px}
-  .oai-panel{position:fixed;top:0;right:0;bottom:0;width:min(400px,100vw);z-index:41;display:flex;flex-direction:column;background:var(--surface-lowest,#fff);color:var(--on-surface,#1b1b1f);box-shadow:-8px 0 30px rgba(0,0,0,.25);font:14px "Google Sans",sans-serif;animation:oaiIn .22s cubic-bezier(.2,0,0,1)}
-  @keyframes oaiIn{from{transform:translateX(30px);opacity:0}}
+  .oai-fab .epic-face{width:22px;height:22px}.oai-home .epic-face{width:20px;height:20px}
+  .oai-panel{position:fixed;top:0;right:0;bottom:0;width:min(420px,100vw);z-index:41;display:flex;flex-direction:column;background:var(--surface-lowest,#fff);color:var(--on-surface,#1b1b1f);box-shadow:-8px 0 30px rgba(0,0,0,.25);font:14px "Google Sans",sans-serif;animation:oaiIn .26s cubic-bezier(.2,0,0,1)}
+  @keyframes oaiIn{from{transform:translateX(40px);opacity:0}}
   .oai-panel.out{animation:oaiOut .18s cubic-bezier(.3,0,1,1) forwards;pointer-events:none}
-  @keyframes oaiOut{to{transform:translateX(30px);opacity:0}}
-  .oai-head{display:flex;align-items:center;gap:10px;padding:16px 12px 12px 18px}
-  .oai-head b{font-size:17px;font-weight:600}.oai-head small{color:var(--on-surface-variant);font-size:12px;margin-left:2px}
+  @keyframes oaiOut{to{transform:translateX(40px);opacity:0}}
+  @keyframes oaiRise{from{opacity:0;transform:translateY(10px)}}
+  @keyframes oaiFade{from{opacity:0}}
+  @keyframes oaiPop{from{opacity:0;transform:scale(.85)}}
+  .oai-head{display:flex;align-items:center;gap:4px;padding:10px 8px 6px 18px}
+  .oai-head b{font-size:19px;font-weight:500;letter-spacing:-.2px}
   .oai-head .grow{flex:1}
-  .oai-model{display:flex;align-items:center;gap:2px;border:none;background:none;color:var(--on-surface-variant);font:600 15px "Google Sans",sans-serif;padding:4px 4px 4px 8px;margin-left:-6px;border-radius:10px;cursor:pointer;white-space:nowrap;transition:background .15s}
+  .oai-model{display:flex;align-items:center;gap:2px;border:none;background:none;color:var(--on-surface-variant);font:500 19px "Google Sans",sans-serif;padding:4px 4px 4px 7px;border-radius:10px;cursor:pointer;white-space:nowrap;transition:background .15s}
   .oai-model:hover:not(:disabled){background:var(--hover,rgba(128,128,128,.16))}
-  .oai-model:disabled{cursor:default;padding-right:8px}
+  .oai-model:disabled{cursor:default}
   .oai-model:disabled .ms{display:none}
   .oai-model .ms{font-size:20px;transition:transform .2s}
   .oai-model[aria-expanded="true"] .ms{transform:rotate(180deg)}
-  .oai-menu{position:absolute;z-index:3;width:270px;max-width:calc(100% - 20px);padding:6px;border-radius:18px;background:var(--surface-high,#e7e8ee);box-shadow:0 10px 30px rgba(0,0,0,.35);transform-origin:top left;animation:oaiMenuIn .18s cubic-bezier(.2,0,0,1)}
+  .oai-x,.oai-new{width:40px;height:40px;border:none;border-radius:50%;background:none;color:inherit;cursor:pointer;display:grid;place-items:center;transition:background .15s,transform .12s}
+  .oai-x:hover,.oai-new:hover{background:var(--surface-high)}
+  .oai-x:active,.oai-new:active{transform:scale(.9)}
+  .oai-menu{position:absolute;z-index:3;width:270px;max-width:calc(100% - 20px);max-height:min(62vh,480px);overflow:auto;padding:6px;border-radius:18px;background:var(--surface-high,#e7e8ee);box-shadow:0 10px 30px rgba(0,0,0,.35);transform-origin:top left;animation:oaiMenuIn .2s cubic-bezier(.2,0,0,1)}
+  .oai-menu.up{transform-origin:bottom left}
   .oai-menu.out{animation:oaiMenuOut .14s cubic-bezier(.3,0,1,1) forwards;pointer-events:none}
-  @keyframes oaiMenuIn{from{opacity:0;transform:translateY(-6px) scale(.9)}}
-  @keyframes oaiMenuOut{to{opacity:0;transform:translateY(-4px) scale(.94)}}
+  @keyframes oaiMenuIn{from{opacity:0;transform:scale(.88)}}
+  @keyframes oaiMenuOut{to{opacity:0;transform:scale(.93)}}
   .oai-menu button{display:flex;align-items:center;gap:10px;width:100%;border:none;background:none;color:var(--on-surface);text-align:left;padding:9px 12px;border-radius:12px;cursor:pointer;font:inherit}
   .oai-menu button:hover{background:var(--hover,rgba(128,128,128,.16))}
-  .oai-menu button>span:first-child{flex:1;min-width:0;display:flex;flex-direction:column}
+  .oai-menu button>span:first-child:not(.ms){flex:1;min-width:0;display:flex;flex-direction:column}
+  .oai-menu .ms{font-size:19px;color:var(--on-surface-variant)}
   .oai-menu strong{font-weight:600}.oai-menu small{color:var(--on-surface-variant);font-size:11.5px}
   .oai-menu em{font-style:normal;font-size:11px;font-weight:600;color:var(--primary)}
-  .oai-x{width:36px;height:36px;border:none;border-radius:50%;background:none;color:inherit;cursor:pointer;display:grid;place-items:center}.oai-x:hover{background:var(--surface-high)}
-  .oai-ctx{margin:0 16px;padding:10px 12px;border-radius:14px;background:var(--surface-low,#f3f3f9);color:var(--on-surface-variant);font-size:12.5px;line-height:1.45;display:flex;gap:8px;align-items:flex-start}
-  .oai-ctx .ms{font-size:18px;color:var(--primary);flex-shrink:0}
+  .oai-log{flex:1;min-height:0;overflow:auto;overflow-x:hidden;padding:10px 16px 18px;display:flex;flex-direction:column;gap:18px;line-height:1.6;font-size:15px;scrollbar-width:thin}
+  .oai-empty{margin:auto 0;display:flex;flex-direction:column;align-items:flex-start;padding:12px 4px;animation:oaiRise .34s cubic-bezier(.2,0,0,1)}
+  .oai-hello{font-size:44px;font-weight:500;letter-spacing:-1px;line-height:1.1;background:linear-gradient(90deg,var(--on-surface),var(--on-surface-variant));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+  .oai-sub{margin-top:6px;font-size:19px;line-height:1.35;color:var(--on-surface-variant)}
+  .oai-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+  .oai-chip{border:1px solid var(--outline-variant,#c4c6d0);background:none;color:var(--on-surface);font:inherit;font-size:13.5px;padding:8px 15px;border-radius:100px;cursor:pointer;transition:background .15s,transform .12s;animation:oaiRise .34s cubic-bezier(.2,0,0,1) backwards}
   .oai-chip[hidden]{display:none}
-  .oai-chips{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px 4px}
-  .oai-chip{border:1px solid var(--outline-variant,#c4c6d0);background:none;color:inherit;font:inherit;font-size:13px;padding:6px 12px;border-radius:10px;cursor:pointer}.oai-chip:hover:not(:disabled){background:var(--surface-high)}.oai-chip:disabled{opacity:.45;cursor:default}
-  .oai-ask{display:flex;gap:8px;padding:8px 16px 12px}
-  .oai-ask textarea{flex:1;resize:none;height:44px;max-height:120px;border:1px solid var(--outline-variant,#c4c6d0);border-radius:14px;padding:10px 12px;background:var(--surface-lowest,#fff);color:inherit;font:inherit;outline:none}.oai-ask textarea:focus{border-color:var(--primary)}
-  .oai-send{width:44px;height:44px;border:none;border-radius:14px;background:var(--primary);color:var(--on-primary);cursor:pointer;display:grid;place-items:center;flex-shrink:0}.oai-send:disabled{opacity:.5}
-  .oai-file{margin:8px 16px 0;padding:8px 8px 8px 12px;border-radius:12px;background:var(--secondary-container,#dbe2f3);color:var(--on-secondary-container,#1a2536);display:flex;align-items:center;gap:8px;font-size:12.5px}.oai-file[hidden]{display:none}.oai-file .ms{font-size:18px;flex-shrink:0}.oai-file span.n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.oai-file button{width:28px;height:28px;border:none;border-radius:50%;background:none;color:inherit;cursor:pointer;display:grid;place-items:center}.oai-file button:hover{background:rgba(0,0,0,.08)}
-  .oai-clip{width:44px;height:44px;border:none;border-radius:14px;background:var(--surface-high);color:var(--on-surface-variant);cursor:pointer;display:grid;place-items:center;flex-shrink:0}.oai-clip:hover{color:var(--on-surface)}
-  .oai-panel.drop{outline:3px dashed var(--primary);outline-offset:-6px}
-  .oai-think{margin:8px 16px 0;border-radius:14px;background:var(--surface-low,#f3f3f9);overflow:hidden}.oai-think[hidden]{display:none}
-  .oai-think-h{width:100%;display:flex;align-items:center;gap:10px;padding:10px 12px;border:none;background:none;color:var(--on-surface-variant);font:600 13px "Google Sans",sans-serif;cursor:pointer;text-align:left}
-  .oai-think-h .oai-think-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .oai-think-h .ms{font-size:20px;transition:transform .2s}.oai-think-h[aria-expanded="false"] .ms{transform:rotate(-90deg)}
-  .oai-think-b{max-height:130px;overflow:auto;padding:0 14px 12px;color:var(--on-surface-variant);font-size:12.5px;line-height:1.5;white-space:pre-wrap;font-style:italic}
-  .oai-think-h[aria-expanded="false"]+.oai-think-b,.oai-think-b:empty{display:none}
-  .oai-dots{display:inline-flex;gap:3px}.oai-dots i{width:6px;height:6px;border-radius:50%;background:var(--primary);animation:oaiDot 1.1s ease-in-out infinite}.oai-dots i:nth-child(2){animation-delay:.18s}.oai-dots i:nth-child(3){animation-delay:.36s}
-  .oai-think.done .oai-dots{display:none}
-  @keyframes oaiDot{0%,80%,100%{opacity:.25;transform:scale(.8)}40%{opacity:1;transform:scale(1.1)}}
-  @media(prefers-reduced-motion:reduce){.oai-dots i{animation:none;opacity:.7}}
-  .oai-result.busy:empty::before{content:""}
-  .oai-result{flex:1;min-height:0;margin:0 16px;overflow:auto;padding:12px 14px;border-radius:14px;background:var(--surface-low,#f3f3f9);white-space:pre-wrap;line-height:1.55;font-size:14px}
-  .oai-result:empty::before{content:"Pick an action or ask anything.";color:var(--on-surface-variant)}
-  .oai-result.err{color:var(--error)}
-  .oai-result{display:flex;flex-direction:column;gap:12px;white-space:normal}
-  .oai-msg{max-width:94%;display:flex;flex-direction:column;gap:4px;min-width:0}
-  .oai-msg small{font-size:11px;color:var(--on-surface-variant)}
-  .oai-songs{display:flex;flex-direction:column;gap:6px;margin-top:4px}
-  .oai-song{display:flex;align-items:center;gap:6px;padding:8px 10px;border-radius:12px;background:var(--surface-high,#e8e7ee)}
-  .oai-song>span{flex:1;min-width:0;display:flex;flex-direction:column}.oai-song b{font-weight:500;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .oai-song a{font-size:11.5px;color:var(--on-surface-variant)}
-  .oai-song button,.oai-sites a,.oai-sites button{border:1px solid var(--outline-variant,#c4c6d0);background:none;color:inherit;font:inherit;font-size:12px;padding:5px 10px;border-radius:999px;cursor:pointer;text-decoration:none;white-space:nowrap}
-  .oai-song button:disabled{opacity:.5}
-  .oai-sites{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
-  .oai-msg .oai-mt{white-space:pre-wrap;line-height:1.55;overflow-wrap:anywhere}
+  .oai-chip:hover:not(:disabled){background:var(--surface-high)}
+  .oai-chip:active:not(:disabled){transform:scale(.95)}
+  .oai-chip:disabled{opacity:.45;cursor:default}
+  .oai-msg{display:flex;flex-direction:column;gap:6px;min-width:0;animation:oaiRise .28s cubic-bezier(.2,0,0,1)}
+  .oai-msg>small{font-size:12px;color:var(--on-surface-variant)}
+  .oai-msg.ai{position:relative;padding-left:32px;min-height:28px}
+  .oai-av{position:absolute;left:0;top:2px;width:22px;height:27px;color:var(--on-surface)}
+  .oai-av .epic-face{width:22px;height:27px}
+  .oai-msg.user{align-self:flex-end;align-items:flex-end;max-width:82%}
+  .oai-msg .oai-mt{white-space:pre-wrap;overflow-wrap:anywhere}
+  .oai-msg.user .oai-mt{background:var(--surface-high,#e7e8ee);border:1px solid var(--outline-variant,#c4c6d0);border-radius:22px 22px 6px 22px;padding:9px 15px}
   .oai-msg.ai .oai-mt{white-space:normal}
+  .oai-msg.ai .oai-mt:empty{display:none}
   .oai-msg.ai .oai-mt>:first-child{margin-top:0}.oai-msg.ai .oai-mt>:last-child{margin-bottom:0}
   .oai-msg.ai .oai-mt p{margin:0 0 .6em}
   .oai-msg.ai .oai-mt h1,.oai-msg.ai .oai-mt h2,.oai-msg.ai .oai-mt h3,.oai-msg.ai .oai-mt h4{margin:.8em 0 .35em;line-height:1.25;font-weight:600}
   .oai-msg.ai .oai-mt h1{font-size:1.3em}.oai-msg.ai .oai-mt h2{font-size:1.18em}.oai-msg.ai .oai-mt h3,.oai-msg.ai .oai-mt h4{font-size:1.05em}
   .oai-msg.ai .oai-mt ul,.oai-msg.ai .oai-mt ol{margin:.2em 0 .7em;padding-left:1.4em}
   .oai-msg.ai .oai-mt li{margin:.15em 0}
-  .oai-msg.ai .oai-mt code{font:12.5px/1.4 "Roboto Mono",ui-monospace,monospace;background:var(--surface-high,#e7e8ee);padding:1px 5px;border-radius:5px}
+  .oai-msg.ai .oai-mt code{font:13px/1.4 "Roboto Mono",ui-monospace,monospace;background:var(--surface-high,#e7e8ee);padding:1px 5px;border-radius:5px}
   .oai-msg.ai .oai-mt pre{background:var(--surface-high,#e7e8ee);padding:8px 10px;border-radius:10px;overflow:auto;margin:.4em 0 .7em}
   .oai-msg.ai .oai-mt pre code{background:none;padding:0}
   .oai-msg.ai .oai-mt blockquote{margin:.4em 0 .7em;padding:.1em 0 .1em 12px;border-left:3px solid var(--primary)}
@@ -398,22 +476,62 @@ function injectStyles() {
   .oai-msg.ai .oai-mt th,.oai-msg.ai .oai-mt td{border:1px solid var(--outline-variant,rgba(128,128,128,.4));padding:4px 8px;text-align:left}
   .oai-msg.ai .oai-mt th{background:var(--surface-high,#e7e8ee)}
   .oai-msg.ai .oai-mt a{color:var(--primary)}
-  .oai-msg.user{align-self:flex-end;align-items:flex-end}
-  .oai-msg.user .oai-mt{background:var(--primary);color:var(--on-primary);border-radius:16px 16px 4px 16px;padding:8px 12px}
-  .oai-msg.ai{align-self:flex-start}
-  .oai-msg.ai .oai-think{margin:0 0 6px;background:var(--surface-high,#e7e8ee)}
   .oai-msg.err .oai-mt{color:var(--error)}
-  .oai-applied{display:flex;align-items:center;gap:8px;margin-top:2px;padding:6px 6px 6px 10px;border-radius:12px;background:var(--secondary-container,#dbe2f3);color:var(--on-secondary-container,#1a2536);font-size:12.5px}
-  .oai-applied .ms{font-size:18px;color:var(--primary)}.oai-applied span:nth-child(2){flex:1}
-  .oai-applied button{border:none;border-radius:100px;padding:5px 12px;background:var(--surface-lowest,#fff);color:inherit;font:600 12px "Google Sans",sans-serif;cursor:pointer}.oai-applied button:disabled{opacity:.5;cursor:default}
-  .oai-new{width:36px;height:36px;border:none;border-radius:50%;background:none;color:inherit;cursor:pointer;display:grid;place-items:center}.oai-new:hover{background:var(--surface-high)}
-  .oai-ask{padding-top:0}
-  .oai-acts{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px 16px}
-  .oai-acts .btn2{border:none;border-radius:100px;padding:9px 16px;font:600 13px "Google Sans",sans-serif;cursor:pointer;background:var(--surface-high);color:inherit;display:inline-flex;align-items:center;gap:6px}.oai-acts .btn2.main{background:var(--primary);color:var(--on-primary)}.oai-acts .btn2:disabled{opacity:.45;cursor:default}.oai-acts .ms{font-size:18px}
+  .oai-row{order:9;display:flex;align-items:center;flex-wrap:wrap;gap:2px;margin-left:-7px;min-height:30px;animation:oaiFade .3s}
+  .oai-row button{width:32px;height:30px;border:none;border-radius:50px;background:none;color:var(--on-surface-variant);cursor:pointer;display:grid;place-items:center;transition:background .15s,color .15s,transform .12s}
+  .oai-row button:hover:not(:disabled){background:var(--surface-high);color:var(--on-surface)}
+  .oai-row button:active:not(:disabled){transform:scale(.88)}
+  .oai-row button:disabled{opacity:.35;cursor:default}
+  .oai-row .ms{font-size:18px}
+  .oai-row small{margin-left:6px;font-size:11.5px;color:var(--on-surface-variant)}
+  .oai-row .oai-ref{border-left:1px solid var(--outline-variant,#c4c6d0);border-radius:0;margin-left:4px}
+  .oai-more{display:contents}
+  .oai-panel.busy .oai-msg.ai:last-child .oai-row{display:none}
+  .oai-think{border-radius:14px;overflow:hidden}.oai-think[hidden]{display:none}
+  .oai-think-h{display:flex;align-items:center;gap:8px;max-width:100%;padding:3px 0;border:none;background:none;color:var(--on-surface-variant);font:500 13.5px "Google Sans",sans-serif;cursor:pointer;text-align:left}
+  .oai-think-h .oai-think-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .oai-think-h .ms{font-size:20px;transition:transform .2s}.oai-think-h[aria-expanded="false"] .ms{transform:rotate(-90deg)}
+  .oai-think-b{max-height:130px;overflow:auto;padding:4px 0 4px 12px;border-left:2px solid var(--outline-variant,#c4c6d0);color:var(--on-surface-variant);font-size:12.5px;line-height:1.5;white-space:pre-wrap;animation:oaiFade .25s}
+  .oai-think-h[aria-expanded="false"]+.oai-think-b,.oai-think-b:empty{display:none}
+  .oai-dots{display:inline-flex;gap:3px}.oai-dots i{width:6px;height:6px;border-radius:50%;background:var(--primary);animation:oaiDot 1.1s ease-in-out infinite}.oai-dots i:nth-child(2){animation-delay:.18s}.oai-dots i:nth-child(3){animation-delay:.36s}
+  .oai-think.done .oai-dots{display:none}
+  @keyframes oaiDot{0%,80%,100%{opacity:.25;transform:scale(.8)}40%{opacity:1;transform:scale(1.1)}}
+  .oai-songs{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+  .oai-song{display:flex;align-items:center;gap:6px;padding:8px 10px;border-radius:12px;background:var(--surface-high,#e8e7ee)}
+  .oai-song>span{flex:1;min-width:0;display:flex;flex-direction:column}.oai-song b{font-weight:500;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .oai-song a{font-size:11.5px;color:var(--on-surface-variant)}
+  .oai-song button,.oai-sites a,.oai-sites button{border:1px solid var(--outline-variant,#c4c6d0);background:none;color:inherit;font:inherit;font-size:12px;padding:5px 10px;border-radius:999px;cursor:pointer;text-decoration:none;white-space:nowrap}
+  .oai-song button:disabled{opacity:.5}
+  .oai-sites{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+  .oai-applied{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:2px;padding:6px 6px 6px 12px;border-radius:16px;background:var(--surface-high,#e7e8ee);font-size:12.5px;animation:oaiPop .24s cubic-bezier(.2,0,0,1)}
+  .oai-applied .ms{font-size:18px;color:var(--primary)}.oai-applied span:nth-child(2){flex:1;min-width:120px}
+  .oai-applied button{border:none;border-radius:100px;padding:6px 13px;background:var(--surface-lowest,#fff);color:inherit;font:600 12px "Google Sans",sans-serif;cursor:pointer;transition:transform .12s}.oai-applied button:active{transform:scale(.94)}.oai-applied button:disabled{opacity:.5;cursor:default}
+  .oai-acts{display:flex;flex-wrap:wrap;gap:8px}
+  .oai-acts .btn2{border:none;border-radius:100px;padding:9px 16px;font:600 13px "Google Sans",sans-serif;cursor:pointer;background:var(--surface-high);color:inherit;display:inline-flex;align-items:center;gap:6px}.oai-acts .btn2:disabled{opacity:.45;cursor:default}.oai-acts .ms{font-size:18px}
+  .oai-foot{padding:0 12px 12px}
+  .oai-composer{border:1px solid var(--outline-variant,#c4c6d0);border-radius:28px;background:var(--surface-low,#f3f3f9);padding:6px;transition:border-color .2s}
+  .oai-composer:focus-within{border-color:var(--outline,var(--primary))}
+  .oai-tags{display:flex;flex-wrap:wrap;gap:6px;padding:4px 4px 4px}
+  .oai-tags:not(:has(>:not([hidden]))){display:none}
+  .oai-ctx,.oai-file{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 11px 4px 9px;border-radius:100px;background:var(--surface-high,#dbe2f3);color:var(--on-surface-variant);font-size:12px;animation:oaiPop .22s cubic-bezier(.2,0,0,1)}
+  .oai-ctx[hidden],.oai-file[hidden]{display:none}
+  .oai-ctx .ms,.oai-file .ms{font-size:16px;flex-shrink:0}
+  .oai-ctx span:last-child,.oai-file span.n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .oai-file button{width:20px;height:20px;border:none;border-radius:50%;background:none;color:inherit;cursor:pointer;display:grid;place-items:center;margin-right:-6px}.oai-file button:hover{background:var(--hover,rgba(128,128,128,.2))}
+  .oai-line{display:flex;align-items:flex-end;gap:4px}
+  .oai-line textarea{flex:1;min-width:0;resize:none;height:40px;max-height:140px;border:none;background:none;padding:9px 4px;color:inherit;font:400 15px/1.45 "Google Sans",sans-serif;outline:none;overflow-y:auto;scrollbar-width:none}
+  .oai-plus,.oai-send,.oai-stop{width:40px;height:40px;border:none;border-radius:50%;cursor:pointer;display:grid;place-items:center;flex-shrink:0;transition:transform .14s,opacity .2s,background .15s}
+  .oai-plus{background:none;color:var(--on-surface-variant)}.oai-plus:hover{background:var(--surface-high)}
+  .oai-plus .ms{transition:transform .25s cubic-bezier(.2,0,0,1)}.oai-plus[aria-expanded="true"] .ms{transform:rotate(45deg)}
+  .oai-send,.oai-stop{background:var(--on-surface);color:var(--surface-lowest,#fff);animation:oaiPop .2s}
+  .oai-send:active,.oai-stop:active,.oai-plus:active{transform:scale(.88)}
+  .oai-send[hidden],.oai-stop[hidden]{display:none}
+  .oai-panel.drop{outline:3px dashed var(--primary);outline-offset:-6px}
   .oai-home{display:inline-grid}
+  @media(prefers-reduced-motion:reduce){.oai-panel,.oai-panel *{animation:none!important;transition:none!important}}
   @media(max-width:560px){.oai-fab span:not(.ms){display:none}.oai-fab{padding:0 16px;right:16px;bottom:calc(72px + env(safe-area-inset-bottom,0px))}
     .oai-panel{width:100vw;height:100vh;height:100dvh;bottom:auto;padding-bottom:env(safe-area-inset-bottom,0px)}
-    .oai-ask textarea{font-size:16px}.oai-chip{padding:8px 12px}.oai-x,.oai-new{width:44px;height:44px}}`;
+    .oai-line textarea{font-size:16px}.oai-x,.oai-new{width:44px;height:44px}}`;
   document.head.append(st);
 }
 
@@ -434,37 +552,51 @@ function build() {
   panel.className = 'oai-panel';
   panel.hidden = true;
   panel.innerHTML = `
-    <div class="oai-head"><span class="oai-face" style="color:var(--primary);display:flex">${faceMarkup('')}</span><b>epic AI</b><button class="oai-model" type="button" id="oaiModel" title="Choose the model" aria-haspopup="menu" aria-expanded="false" disabled><span id="oaiModelName">Gemma</span><span class="ms" aria-hidden="true">expand_more</span></button><small id="oaiApp"></small><span class="grow"></span>
-      <button class="oai-new" type="button" id="oaiNew" title="New chat" aria-label="New chat"><span class="ms" aria-hidden="true">add_comment</span></button>
-      <button class="oai-x" type="button" id="oaiClose" title="Close"><span class="ms" aria-hidden="true">close</span></button></div>
-    <div class="oai-ctx"><span class="ms" aria-hidden="true">article</span><span id="oaiCtx"></span></div>
-    <div class="oai-file" id="oaiFile" hidden><span class="ms" aria-hidden="true">description</span><span class="n" id="oaiFileName"></span>
-      <button type="button" id="oaiFileX" title="Remove file" aria-label="Remove file"><span class="ms" aria-hidden="true">close</span></button></div>
-    <div class="oai-chips" id="oaiChips"></div>
-    <div class="oai-result" id="oaiResult" aria-live="polite"></div>
-    <div class="oai-acts" id="oaiActs">
-      <button class="btn2 main" type="button" id="oaiReplace"><span class="ms" aria-hidden="true">find_replace</span>Replace</button>
-      <button class="btn2" type="button" id="oaiInsert"><span class="ms" aria-hidden="true">add</span>Insert below</button>
-      <button class="btn2" type="button" id="oaiCopy"><span class="ms" aria-hidden="true">content_copy</span>Copy</button>
-    </div>
-    <div class="oai-ask"><button class="oai-clip" type="button" id="oaiClip" title="Attach a PDF or text file" aria-label="Attach a PDF or text file"><span class="ms" aria-hidden="true">attach_file</span></button>
-      <input type="file" id="oaiFileIn" hidden accept=".pdf,application/pdf,.txt,.md,.csv,.tsv,.json,.log"><textarea id="oaiPrompt" placeholder="Ask epic AI… (Enter to send)" rows="1"></textarea>
-      <button class="oai-send" type="button" id="oaiSend" title="Send"><span class="ms" aria-hidden="true">arrow_upward</span></button></div>`;
+    <div class="oai-head"><b>epic AI</b><button class="oai-model" type="button" id="oaiModel" title="Choose the model" aria-haspopup="menu" aria-expanded="false" disabled><span id="oaiModelName">Gemma</span><span class="ms" aria-hidden="true">expand_more</span></button><span class="grow"></span>
+      <button class="oai-new" type="button" id="oaiNew" title="New chat" aria-label="New chat"><span class="ms" aria-hidden="true">edit_square</span></button>
+      <button class="oai-x" type="button" id="oaiClose" title="Close" aria-label="Close"><span class="ms" aria-hidden="true">close</span></button></div>
+    <div class="oai-log" id="oaiResult" aria-live="polite"></div>
+    <div class="oai-foot"><div class="oai-composer">
+      <div class="oai-tags"><span class="oai-ctx" id="oaiCtxChip" hidden><span class="ms" aria-hidden="true">article</span><span id="oaiCtx"></span></span>
+        <span class="oai-file" id="oaiFile" hidden><span class="ms" aria-hidden="true">description</span><span class="n" id="oaiFileName"></span><button type="button" id="oaiFileX" title="Remove file" aria-label="Remove file"><span class="ms" aria-hidden="true">close</span></button></span></div>
+      <div class="oai-line"><button class="oai-plus" type="button" id="oaiPlus" title="Actions and files" aria-label="Actions and files" aria-haspopup="menu" aria-expanded="false"><span class="ms" aria-hidden="true">add</span></button>
+        <input type="file" id="oaiFileIn" hidden accept=".pdf,application/pdf,.txt,.md,.csv,.tsv,.json,.log"><textarea id="oaiPrompt" placeholder="Ask epic AI" rows="1"></textarea>
+        <button class="oai-send" type="button" id="oaiSend" title="Send" aria-label="Send"><span class="ms" aria-hidden="true">arrow_upward</span></button>
+        <button class="oai-stop" type="button" id="oaiStop" title="Stop" aria-label="Stop" hidden><span class="ms" aria-hidden="true">stop</span></button></div>
+    </div></div>`;
   document.body.append(panel);
-  mountFace(panel.querySelector('.oai-head .epic-face'));
+  { const h = document.createElement('span'); h.innerHTML = faceMarkup(''); faceEl = h.firstElementChild; mountFace(faceEl); }
+  const empty = document.createElement('div');
+  empty.className = 'oai-empty';
+  empty.innerHTML = '<div class="oai-hello">Hello</div><div class="oai-sub" id="oaiSub"></div><div class="oai-chips" id="oaiChips"></div>';
+  const more = document.createElement('span'); // the newest answer's extra buttons; refresh() moves them into its row
+  more.className = 'oai-more';
+  const rowButton = (icon, label) => { const b = document.createElement('button'); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label); b.innerHTML = `<span class="ms" aria-hidden="true">${icon}</span>`; return b; };
+  const replace = rowButton('find_replace', 'Replace the selection with this'), insert = rowButton('add_notes', 'Insert below in the document'), retry = rowButton('refresh', 'Try again');
+  more.append(replace, insert);
   ui = {
-    app: $('#oaiApp'), ctx: $('#oaiCtx'), chips: $('#oaiChips'), prompt: $('#oaiPrompt'), send: $('#oaiSend'), result: $('#oaiResult'),
-    replace: $('#oaiReplace'), insert: $('#oaiInsert'), copy: $('#oaiCopy'), acts: $('#oaiActs'),
+    ctx: $('#oaiCtx'), ctxChip: $('#oaiCtxChip'), prompt: $('#oaiPrompt'), send: $('#oaiSend'), stop: $('#oaiStop'), plus: $('#oaiPlus'), result: $('#oaiResult'),
+    empty, sub: empty.querySelector('#oaiSub'), chips: empty.querySelector('#oaiChips'),
+    replace, insert, retry, acts: more,
     file: $('#oaiFile'), fileName: $('#oaiFileName'), fileIn: $('#oaiFileIn'),
     model: $('#oaiModel'), modelName: $('#oaiModelName'),
-
   };
-  // The face in the panel head shows what epic AI is doing. Every long job (chat, picture, deep notes) disables Send while it runs, so that is the
+  ui.result.append(empty);
+  // the greeting and suggestions show only while the chat is empty; the one face sits beside the newest answer and glides to the next
+  new MutationObserver(() => {
+    const has = !!ui.result.querySelector('.oai-msg');
+    if (has && empty.isConnected) empty.remove(); else if (!has && !empty.isConnected) ui.result.append(empty);
+    moveFace();
+  }).observe(ui.result, { childList: true });
+  // The face shows what epic AI is doing. Every long job (chat, picture, deep notes) disables Send while it runs, so that is the
   // "busy" signal; run() refines it (thinking -> searching -> speaking -> nod/shake, or dead on a failure).
   {
     const BUSY = ['thinking', 'working', 'searching', 'speaking'];
-    new MutationObserver(() => { const cur = currentEmotion(); if (ui.send.disabled) { if (!BUSY.includes(cur)) setEmotion('working'); } else if (BUSY.includes(cur)) setEmotion('neutral'); })
-      .observe(ui.send, { attributes: true, attributeFilter: ['disabled'] });
+    new MutationObserver(() => {
+      const on = ui.send.disabled, cur = currentEmotion();
+      panel.classList.toggle('busy', on); ui.send.hidden = on; ui.stop.hidden = !on;
+      if (on) { if (!BUSY.includes(cur)) setEmotion('working'); } else if (BUSY.includes(cur)) setEmotion('neutral');
+    }).observe(ui.send, { attributes: true, attributeFilter: ['disabled'] });
     let typing = 0, idle = 0;
     const calm = () => { clearTimeout(idle); idle = setTimeout(() => { if (!busy && currentEmotion() === 'neutral') setEmotion('sleepy'); }, 90000); };
     const touch = () => { if (currentEmotion() === 'sleepy') setEmotion('waking'); calm(); };
@@ -477,23 +609,66 @@ function build() {
     calm();
   }
   ui.chips.innerHTML = ACTIONS.map((a, i) => `<button class="oai-chip" type="button" data-i="${i}" hidden>${esc(a.label)}</button>`).join('');
-  ui.chips.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b && !ui.send.disabled) { const a = ACTIONS[b.dataset.i]; if (a.find) { ui.prompt.value = 'Find the song '; ui.prompt.focus(); ui.prompt.setSelectionRange(ui.prompt.value.length, ui.prompt.value.length); } else if (a.pic) { ui.prompt.value = 'Draw a picture of '; ui.prompt.focus(); ui.prompt.setSelectionRange(ui.prompt.value.length, ui.prompt.value.length); } else if (a.deep) runDeep(a.instr); else run(a.instr); } });
+  const act = i => {
+    const a = ACTIONS[i];
+    if (ui.send.disabled) return;
+    const ask = a.find ? 'Find the song ' : a.pic ? 'Draw a picture of ' : a.prompt;
+    if (ask) { ui.prompt.value = ask; grow(); ui.prompt.focus(); ui.prompt.setSelectionRange(ask.length, ask.length); } else if (a.deep) runDeep(a.instr); else run(a.instr);
+  };
+  ui.chips.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) act(b.dataset.i); });
+  const grow = () => { ui.prompt.style.height = '40px'; ui.prompt.style.height = Math.min(140, ui.prompt.scrollHeight) + 'px'; };
+  ui.prompt.addEventListener('input', grow);
   $('#oaiClose').onclick = closePanel;
-  ui.model.onclick = () => (menu ? closeModelMenu() : openModelMenu());
-  panel.addEventListener('pointerdown', e => { if (menu && !e.target.closest('.oai-menu, .oai-model')) closeModelMenu(); });
+  ui.model.onclick = () => (menu && menu.btn === ui.model ? closeModelMenu() : openModelMenu());
+  ui.plus.onclick = () => {
+    if (menu && menu.btn === ui.plus) return closeModelMenu();
+    refresh();
+    const items = [['attach_file', 'Add a PDF or text file', () => ui.fileIn.click()]]
+      .concat([...ui.chips.querySelectorAll('button')].filter(b => !b.hidden && !b.disabled).map(b => ['bolt', ACTIONS[b.dataset.i].label, () => act(b.dataset.i)]));
+    closeModelMenu();
+    menu = document.createElement('div'); menu.className = 'oai-menu up'; menu.setAttribute('role', 'menu'); menu.btn = ui.plus;
+    items.forEach(([icon, label, fn]) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.innerHTML = `<span class="ms" aria-hidden="true">${icon}</span><span>${esc(label)}</span>`; b.onclick = () => { closeModelMenu(); fn(); }; menu.append(b); });
+    panel.append(menu);
+    menu.style.left = '12px'; menu.style.bottom = (panel.getBoundingClientRect().bottom - ui.plus.closest('.oai-composer').getBoundingClientRect().top + 8) + 'px';
+    ui.plus.setAttribute('aria-expanded', 'true');
+  };
+  panel.addEventListener('pointerdown', e => { if (menu && !e.target.closest('.oai-menu, .oai-model, .oai-plus')) closeModelMenu(); });
   $('#oaiNew').onclick = () => { if (busy) { busy.abort(); busy = null; } hist = []; saveHist(); renderHistory(); refresh(); ui.prompt.focus(); };
-  $('#oaiClip').onclick = () => ui.fileIn.click();
   ui.fileIn.onchange = () => { const f = ui.fileIn.files[0]; ui.fileIn.value = ''; if (f) attachFile(f); };
   $('#oaiFileX').onclick = () => { attach = null; refresh(); };
   panel.addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); panel.classList.add('drop'); } });
   panel.addEventListener('dragleave', e => { if (!panel.contains(e.relatedTarget)) panel.classList.remove('drop'); });
   panel.addEventListener('drop', e => { panel.classList.remove('drop'); const f = e.dataTransfer && e.dataTransfer.files[0]; if (!f) return; e.preventDefault(); attachFile(f); });
-  ui.send.onclick = () => { const q = ui.prompt.value.trim(); if (q && !ui.send.disabled) { ui.prompt.value = ''; if (['band', 'qr', 'invoice', 'form'].includes(readContext().kind)) run(q); else if (wantsPicture(q)) runPicture(q); else if (wantsDeepNotes(q)) runDeep(q); else run(q); } };
+  ui.send.onclick = () => { const q = ui.prompt.value.trim(); if (q && !ui.send.disabled) { ui.prompt.value = ''; grow(); send(q); } };
+  ui.stop.onclick = () => { if (busy) { busy.byUser = true; busy.abort(); } };
   ui.prompt.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ui.send.click(); } });
   ui.replace.onclick = () => applyToDocument('replace', lastAnswer);
   ui.insert.onclick = () => applyToDocument('insert', lastAnswer);
-  ui.copy.onclick = async () => { try { await navigator.clipboard.writeText(lastAnswer); toast('Copied.'); } catch { toast('Couldn\'t copy.'); } };
+  ui.retry.onclick = () => {
+    if (ui.send.disabled) return;
+    let i = hist.length - 1; while (i >= 0 && hist[i].r !== 'u') i--;
+    if (i < 0) return;
+    const q = hist[i].t; hist = hist.slice(0, i); saveHist(); renderHistory(); send(q);
+  };
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) { if (menu) closeModelMenu(); else closePanel(); } });
+}
+
+function send(q) {
+  if (['band', 'qr', 'invoice', 'form', 'draw'].includes(readContext().kind)) run(q);
+  else if (wantsPicture(q)) runPicture(q);
+  else if (wantsDeepNotes(q)) runDeep(q);
+  else run(q);
+}
+// The one face that is alive: it glides from the answer it was beside to the newest one.
+function moveFace() {
+  const all = ui.result.querySelectorAll('.oai-msg.ai > .oai-av'), av = all[all.length - 1];
+  if (!av || !faceEl || av.contains(faceEl)) return;
+  const from = faceEl.isConnected ? faceEl.getBoundingClientRect() : null;
+  av.append(faceEl);
+  if (!from || !from.width || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const to = faceEl.getBoundingClientRect(), dx = from.left - to.left, dy = Math.max(-innerHeight * .6, Math.min(innerHeight * .6, from.top - to.top));
+  if (Math.abs(dx) + Math.abs(dy) < 2) return;
+  faceEl.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: `translate(${dx * .4 + 10}px,${dy * .4}px) rotate(-10deg)`, offset: .45 }, { transform: 'none' }], { duration: 560, easing: 'cubic-bezier(.3,.7,.4,1)' });
 }
 
 // Which model answers in this panel. The saved choice is the same one as on the epic AI page ('' = Gemma, the free one).
@@ -526,13 +701,13 @@ async function pickedModel() {
 function closeModelMenu() {
   if (!menu) return;
   const m = menu; menu = null;
-  ui.model.setAttribute('aria-expanded', 'false');
+  m.btn.setAttribute('aria-expanded', 'false');
   m.classList.add('out'); setTimeout(() => m.remove(), 140);
 }
 function openModelMenu() {
   const cur = savedModel();
   menu = document.createElement('div');
-  menu.className = 'oai-menu'; menu.setAttribute('role', 'menu');
+  menu.className = 'oai-menu'; menu.setAttribute('role', 'menu'); menu.btn = ui.model;
   menu.innerHTML = models.map(m => `<button type="button" role="menuitemradio" aria-checked="${m.key === cur}" data-k="${esc(m.key)}"><span><strong>${esc(shortModel(m.label))}</strong><small>${esc(m.note || '')}</small></span>${m.locked ? '<em>oeper+</em>' : m.key === cur ? '<span class="ms" aria-hidden="true">check</span>' : ''}</button>`).join('');
   menu.addEventListener('click', e => {
     const b = e.target.closest('[data-k]'); if (!b) return;
@@ -552,33 +727,52 @@ function openModelMenu() {
 function refresh() {
   if (!panel) return;
   const c = readContext();
-  ui.app.textContent = c.app;
-  ui.ctx.textContent = c.kind === 'band' ? 'Ask about theory, mixing or the studio, or ask it to find a song. It won\'t write music for you.'
-    : c.kind === 'invoice' ? 'Reading this invoice. Ask it to add items, word the notes or check the totals.'
-    : c.kind === 'form' ? 'Reading this form. Ask for questions, a quiz or a second opinion.'
-    : c.kind === 'qr' ? 'Reading this code. Ask for a Wi-Fi, contact or event code, or a new look.'
-    : c.source === 'selection' ? `Working on your selection (${c.text.length.toLocaleString()} characters).`
-    : c.source === 'document' && c.build ? (c.kind === 'site' ? 'Reading this page of your site.' : c.kind === 'sheet' ? 'Reading this workbook. Ask for formulas, formatting, charts or analysis.' : c.kind === 'slide' ? 'Reading this deck. Ask for new slides, edits, notes or a whole presentation from a topic.' : `Reading this ${c.idea === 'map' ? 'mind map' : 'page'}. Select some text to focus on part of it.`)
-    : c.source === 'document' ? 'Working on the whole document — select some text to focus on part of it.'
-    : 'No text to work on here — you can still ask epic AI anything.';
-  if (attach) ui.ctx.textContent += ' The attached file is included too.';
+  const about = c.kind === 'band' ? 'Ask about theory, mixing or the studio, or ask it to find a song. It won\'t write music for you.'
+    : c.kind === 'invoice' ? 'Ask me to add items, word the notes or check the totals.'
+    : c.kind === 'form' ? 'Ask for questions, a quiz or a second opinion on this form.'
+    : c.kind === 'qr' ? 'Ask for a Wi-Fi, contact or event code, or a new look.'
+    : c.kind === 'draw' ? 'Ask me to draw a flowchart, brainstorm onto sticky notes or tidy this board.'
+    : c.kind === 'pdf' ? 'Ask about this PDF, or turn it into notes, slides or a quiz.'
+    : c.source === 'selection' ? 'What should I do with the part you selected?'
+    : c.source === 'document' && c.build ? (c.kind === 'site' ? 'Ask me to change anything on this page of your site.' : c.kind === 'sheet' ? 'Ask for formulas, formatting, charts or analysis.' : c.kind === 'slide' ? 'Ask for new slides, edits, notes or a whole presentation from a topic.' : `Ask about this ${c.idea === 'map' ? 'mind map' : 'page'}, or ask me to change it.`)
+    : c.source === 'document' ? 'What should I do with this document?'
+    : c.app ? 'Ask me anything, or ask me to write something here.'
+    : 'What would you like to make?';
+  const label = c.source === 'selection' ? `Selection · ${c.text.length.toLocaleString()} characters`
+    : c.source !== 'document' && c.kind !== 'band' && c.kind !== 'pdf' ? ''
+    : c.kind === 'band' ? 'This song' : c.kind === 'invoice' ? 'This invoice' : c.kind === 'form' ? 'This form' : c.kind === 'qr' ? 'This code' : c.kind === 'draw' ? 'This board'
+    : c.kind === 'pdf' ? 'This PDF' : c.kind === 'site' ? 'This page' : c.kind === 'sheet' ? 'This workbook' : c.kind === 'slide' ? 'This deck' : c.kind === 'idea' ? (c.idea === 'map' ? 'This mind map' : 'This page') : 'This document';
+  if (ui.sub.textContent !== about) ui.sub.textContent = about;
+  ui.ctxChip.hidden = !label;
+  ui.ctx.textContent = label;
+  ui.ctxChip.title = c.app ? `${c.app}: ${label}` : label;
   ui.file.hidden = !attach;
   if (attach) ui.fileName.textContent = attach.title + (attach.note ? ' (' + attach.note + ')' : '');
   const canEdit = !!c.editable;
+  let shownChips = 0;
   ui.chips.querySelectorAll('button').forEach(b => {
-    const only = ACTIONS[b.dataset.i].only;
-    if (c.kind === 'band' || only === 'band') { b.hidden = !(c.kind === 'band' && only === 'band'); b.disabled = false; return; }
-    if (c.kind === 'form' || only === 'form') { b.hidden = !(c.kind === 'form' && only === 'form'); b.disabled = false; return; }
-    if (c.kind === 'qr' || only === 'qr') { b.hidden = !(c.kind === 'qr' && only === 'qr'); b.disabled = false; return; }
-    if (c.kind === 'invoice' || only === 'invoice') { b.hidden = !(c.kind === 'invoice' && only === 'invoice'); b.disabled = false; return; }
-    if (ACTIONS[b.dataset.i].pic) { b.hidden = !pictureHost(); b.disabled = false; return; }
-    b.hidden = only === 'idea' ? c.kind !== 'idea' : only === 'page' ? !(c.kind === 'idea' && c.idea === 'page') : only === 'site' ? c.kind !== 'site' : only === 'sheet' ? c.kind !== 'sheet' : only === 'slide' ? c.kind !== 'slide' : only === 'map' ? c.idea !== 'map' : (c.build && c.source !== 'selection');
-    b.disabled = c.source === 'none' && !attach;
+    const a = ACTIONS[b.dataset.i], only = a.only;
+    let show, off = false;
+    if (!c.app) show = only === 'home' || (!!a.pic && !!pictureHost());
+    else if (only === 'home') show = false;
+    else if (['band', 'form', 'qr', 'invoice', 'draw', 'pdf'].includes(c.kind) || ['band', 'form', 'qr', 'invoice', 'draw', 'pdf'].includes(only)) show = only === c.kind || (!!a.pic && c.kind === 'draw' && !!pictureHost());
+    else if (a.pic) show = !!pictureHost();
+    else if (only === 'blank') show = c.source === 'none' && !attach && !c.build && !!c.editable;
+    else if (only === 'make') { show = c.source !== 'none' && ['', 'idea'].includes(c.kind); }
+    else {
+      show = !(only === 'idea' ? c.kind !== 'idea' : only === 'page' ? !(c.kind === 'idea' && c.idea === 'page') : only === 'site' ? c.kind !== 'site' : only === 'sheet' ? c.kind !== 'sheet' : only === 'slide' ? c.kind !== 'slide' : only === 'map' ? c.idea !== 'map' : (c.build && c.source !== 'selection'));
+      off = c.source === 'none' && !attach;
+    }
+    b.hidden = !show || off; // only what can be done right now is offered
+    b.disabled = off;
+    if (!b.hidden) b.style.animationDelay = (shownChips++ * 35) + 'ms';
   });
   ui.replace.disabled = !(canEdit && c.source === 'selection');
   ui.insert.disabled = !canEdit;
-  ui.replace.style.display = ui.insert.style.display = c.kind === 'band' || c.kind === 'qr' || c.kind === 'invoice' || c.kind === 'form' ? 'none' : '';
-  ui.acts.style.display = lastAnswer && !busy ? '' : 'none';
+  ui.replace.style.display = ui.insert.style.display = ['band', 'qr', 'invoice', 'form', 'draw', 'pdf'].includes(c.kind) || !c.app ? 'none' : '';
+  const rows = ui.result.querySelectorAll('.oai-msg.ai > .oai-row'), row = rows[rows.length - 1];
+  ui.acts.style.display = lastAnswer ? '' : 'none';
+  if (row) { if (ui.acts.parentNode !== row || ui.retry.parentNode !== row) row.querySelector('[data-copy]').after(ui.acts, ui.retry); }
 }
 
 async function attachFile(file) {
@@ -591,10 +785,10 @@ async function attachFile(file) {
 
 const TAG_RE = /<<\/?(?:edit|append)>>/g;
 // map / notes blocks are built into the app, so they are not shown as chat text
-const MAKE_RE = /<<(map|mapedit|notes|pageedit|pageadd|site|cards|quiz|highlight|cells|sheetedit|slides|slideedit|mcq|qrcode|invoice|form)(?:\s[^>]*)?>>[\s\S]*?(?:<<\/\1>>|$)/g;
+const MAKE_RE = /<<(map|mapedit|notes|pageedit|pageadd|site|cards|quiz|highlight|cells|sheetedit|slides|slideedit|mcq|qrcode|invoice|form|board)(?:\s[^>]*)?>>[\s\S]*?(?:<<\/\1>>|$)/g;
 const PH_SRC = '\\[[^\\]\\n]{2,80}\\s(?:was|were)\\s(?:made|updated|created|added|changed|edited|highlighted|built)\\]';
 const PH_RE = new RegExp(PH_SRC, 'gi'), PH_T = new RegExp(PH_SRC, 'i');
-const shown = t => String(t || '').replace(FIND_RE, '').replace(MAKE_RE, '').replace(TAG_RE, '').replace(PH_RE, '').replace(/\n{3,}/g, '\n\n').trim();
+const shown = t => String(t || '').replace(SHELL_RE, '').replace(FIND_RE, '').replace(MAKE_RE, '').replace(TAG_RE, '').replace(PH_RE, '').replace(/\n{3,}/g, '\n\n').trim();
 // "[a notes page was made]": the model sometimes copies the status lines the app puts in its history instead of writing the real thing
 // background writers only: their replies are read as JSON or <<notes>> blocks, so any narration outside those is dropped
 const BRIEF = ' Keep your thinking very short, then write the answer. Never explain what you are about to do.';
@@ -602,9 +796,9 @@ const isPlaceholder = t => /^\[[^\]\n]{3,90}\]$/.test(String(t || '').trim()) &&
 // an answer that says "I have expanded your notes" (or copies a status line) but holds no block, edit or text: nothing was built
 const ACTION_RE = /\b(make|made|update|expand|add|create|write|build|put|turn|edit|improve|fix|change|rewrite|redo|more|continue|extend|include|fill|complete)\b/i;
 const CLAIM_RE = /\b(I have|I've|I just|I now)\s+(now\s+|also\s+)?(expanded|updated|added|created|made|written|built|rewritten|extended|included|put)\b|\bYou can now (view|see|find|open|read)\b/i;
-const fakeBuild = (reply, instr) => !parseEdit(reply) && !parseMakes(reply).length && ACTION_RE.test(String(instr || '')) && (PH_T.test(reply) || CLAIM_RE.test(shown(reply)) || !shown(reply));
+const fakeBuild = (reply, instr) => !parseShell(reply).length && !parseEdit(reply) && !parseMakes(reply).length && ACTION_RE.test(String(instr || '')) && (PH_T.test(reply) || CLAIM_RE.test(shown(reply)) || !shown(reply));
 function parseMakes(reply) {
-  const out = [], re = /<<(map|mapedit|notes|pageedit|pageadd|site|cards|quiz|highlight|cells|sheetedit|slides|slideedit|mcq|qrcode|invoice|form)((?:\s[^>]*)?)>>([\s\S]*?)(<<\/\1>>|$)/g;
+  const out = [], re = /<<(map|mapedit|notes|pageedit|pageadd|site|cards|quiz|highlight|cells|sheetedit|slides|slideedit|mcq|qrcode|invoice|form|board)((?:\s[^>]*)?)>>([\s\S]*?)(<<\/\1>>|$)/g;
   let m;
   while ((m = re.exec(reply || ''))) {
     const text = m[3].replace(/^\n+|\n+$/g, ''); if (!text.trim()) continue;
@@ -617,7 +811,7 @@ function parseMakes(reply) {
 }
 // Pulls the <<edit>> / <<append>> block out of a reply. A block that never got its closing tag (the stream was cut) still counts.
 function parseEdit(reply) {
-  reply = String(reply || '').replace(MAKE_RE, ''); // models sometimes nest a map / notes block inside an edit: that is not a text edit
+  reply = String(reply || '').replace(SHELL_RE, '').replace(MAKE_RE, ''); // models sometimes nest a map / notes block inside an edit: that is not a text edit
   const m = /<<(edit|append)>>([\s\S]*?)(<<\/\1>>|$)/.exec(reply);
   if (!m) return null;
   const text = m[2].replace(/^\n+|\n+$/g, '');
@@ -631,20 +825,34 @@ const saved = t => {
   const e = parseEdit(t), mk = parseMakes(t), said = shown(t).replace(/\s+/g, ' ').trim();
   if (e) return e.said || (e.kind === 'append' ? 'Added to the document.' : 'Edited the document.');
   const fq = findQueries(t); if (fq.length) return said || `Searched for “${fq[0]}”.`;
-  if (mk.length) return said || (mk[0].kind === 'mcq' ? 'Made a multiple choice quiz.' : mk[0].kind === 'cells' || mk[0].kind === 'sheetedit' ? 'Updated the spreadsheet.' : mk[0].kind === 'slides' || mk[0].kind === 'slideedit' ? 'Updated the presentation.' : mk[0].kind === 'site' ? 'Updated the site.' : mk[0].kind === 'cards' ? 'Made flashcards.' : mk[0].kind === 'quiz' ? 'Made a quiz.' : mk[0].kind === 'highlight' ? 'Highlighted key terms.' : 'Made ' + mk.map(b => b.kind === 'notes' ? 'a notes page' : 'a mind map').join(' and ') + '.');
+  const sh = parseShell(t); if (sh.length) return said || (sh[0].kind === 'open' ? 'Opened it.' : 'Made a new file.');
+  if (mk.length) return said || (mk[0].kind === 'board' ? 'Updated the board.' : mk[0].kind === 'mcq' ? 'Made a multiple choice quiz.' : mk[0].kind === 'cells' || mk[0].kind === 'sheetedit' ? 'Updated the spreadsheet.' : mk[0].kind === 'slides' || mk[0].kind === 'slideedit' ? 'Updated the presentation.' : mk[0].kind === 'site' ? 'Updated the site.' : mk[0].kind === 'cards' ? 'Made flashcards.' : mk[0].kind === 'quiz' ? 'Made a quiz.' : mk[0].kind === 'highlight' ? 'Highlighted key terms.' : 'Made ' + mk.map(b => b.kind === 'notes' ? 'a notes page' : 'a mind map').join(' and ') + '.');
   return said;
 };
 
 function scrollLog() { ui.result.scrollTop = ui.result.scrollHeight; }
+let basedOn = ''; // what the question being answered was run on; shown as an icon under its answer
 function addMsg(role, text, tag) {
   const d = document.createElement('div'); d.className = 'oai-msg ' + role;
-  if (tag) { const g = document.createElement('small'); g.textContent = tag; d.append(g); }
   const b = document.createElement('div'); b.className = 'oai-mt';
   // the AI's answers are markdown (bold, lists, headings, tables): every write to its text is shown formatted
-  if (role === 'ai') Object.defineProperty(b, 'textContent', { configurable: true, get() { return this.innerText; }, set(v) { v = v == null ? '' : String(v); this.innerHTML = v.trim() ? mdToHtml(v) : ''; } });
+  if (role === 'ai') Object.defineProperty(b, 'textContent', { configurable: true, get() { return this.innerText; }, set(v) { v = v == null ? '' : String(v); this.dataset.md = v; this.innerHTML = v.trim() ? mdToHtml(v) : ''; } });
   b.textContent = text; d.append(b);
+  let row = null;
+  if (role === 'ai') {
+    const av = document.createElement('span'); av.className = 'oai-av';
+    row = document.createElement('div'); row.className = 'oai-row';
+    const copy = document.createElement('button'); copy.type = 'button'; copy.title = 'Copy'; copy.setAttribute('aria-label', 'Copy'); copy.dataset.copy = '1'; copy.innerHTML = '<span class="ms" aria-hidden="true">content_copy</span>';
+    copy.onclick = async () => { const newest = ui.acts.parentNode === row && lastAnswer; try { await navigator.clipboard.writeText(newest || b.dataset.md || b.innerText); toast('Copied.'); } catch { toast('Couldn\'t copy.'); } };
+    row.append(copy);
+    if (basedOn) {
+      const what = basedOn, ref = document.createElement('button'); ref.type = 'button'; ref.className = 'oai-ref'; ref.title = 'Based on: ' + what; ref.setAttribute('aria-label', ref.title); ref.innerHTML = '<span class="ms" aria-hidden="true">description</span>';
+      ref.onclick = () => toast('Based on: ' + what); row.append(ref); basedOn = '';
+    }
+    d.prepend(av); d.append(row);
+  } else basedOn = String(tag || '').replace(/^with /, '');
   ui.result.append(d); scrollLog();
-  return { d, b };
+  return { d, b, row };
 }
 // Opens oneBand and hands it something to do, waiting for it to finish starting.
 function withBand(fn, tries = 0) {
@@ -702,6 +910,7 @@ function renderHistory() {
   const lastA = [...hist].reverse().find(m => m.r === 'a');
   // only a plain answer can be inserted by hand; an edit / map / notes answer was applied when it arrived
   lastAnswer = lastA && !/^<<picture>>/.test(lastA.t) && !parseEdit(lastA.t) && !parseMakes(lastA.t).length ? shown(lastA.t) : '';
+  basedOn = '';
 }
 // The "what is it doing" box inside an answer that is still being written: its reasoning as it
 // streams, plus what it is searching for when it uses a tool. Collapses to "Thought for Ns".
@@ -726,7 +935,9 @@ function makeThink(parent, before) {
 const pictureHost = () => { try { const c = window.ONE_CLOUD; return c && c.makePicture ? c : null; } catch { return null; } };
 const PIC_ASK = /\b(draw|paint|sketch|illustrate|generate|make|create|design|render|produce)\b[^.?!\n]{0,70}\b(picture|image|photo|photograph|illustration|drawing|artwork|logo|icon|poster|wallpaper|banner|portrait|painting|cartoon|sticker|mascot)s?\b/i;
 const PIC_START = /^\s*(draw|paint|sketch|illustrate)\b/i;
-const wantsPicture = q => !!pictureHost() && (PIC_START.test(q) || PIC_ASK.test(q)) && q.length < 700 && !/\b(slide|slides|deck|presentation|page|document|worksheet|spreadsheet|notes|essay|summary)\b.*\b(about|on|with)\b/i.test(q.replace(PIC_ASK, ''));
+// a flowchart, chart or board is drawn with the apps' own tools, not as a generated picture
+const NOT_A_PICTURE = /\b(flow ?chart|diagram|mind ?map|chart|graph|table|whiteboard|board|timeline|org chart)\b/i;
+const wantsPicture = q => !!pictureHost() && !NOT_A_PICTURE.test(q) && (PIC_START.test(q) || PIC_ASK.test(q)) && q.length < 700 && !/\b(slide|slides|deck|presentation|page|document|worksheet|spreadsheet|notes|essay|summary)\b.*\b(about|on|with)\b/i.test(q.replace(PIC_ASK, ''));
 const picShape = q => /\b(tall|vertical|story|stories|phone wallpaper|9:16)\b/i.test(q) ? 'tall' : /\b(wide|banner|wallpaper|landscape|slide|header|cover|16:9)\b/i.test(q) ? 'wide' : /\b(portrait|poster|3:4)\b/i.test(q) ? 'portrait' : 'square';
 const picBest = q => /\b(best quality|highest quality|photo ?realistic|hyper ?realistic|ultra realistic|with the text|that says)\b/i.test(q);
 // a 1024 px picture is about 150 KB once recompressed; the raw model output (600 KB) would fill this browser's storage after a few of them
@@ -746,6 +957,7 @@ async function runPicture(q) {
   const am = addMsg('ai', 'Drawing it... this takes up to a minute.');
   ui.send.disabled = true;
   const mine = busy = new AbortController();
+  mine.signal.addEventListener('abort', () => { if (mine.byUser) { am.b.textContent = 'Stopped.'; ui.send.disabled = false; refresh(); } });
   try {
     const r = await cloud.makePicture({ prompt, shape: picShape(q), best: picBest(q) });
     if (mine.signal.aborted) return;
@@ -768,49 +980,52 @@ async function runPicture(q) {
   }
 }
 
-async function run(instruction) {
+async function run(instruction, extra = {}) {
   if (busy) busy.abort();
-  const c = readContext(true);
+  await loadFileList();
+  const c = await readWhole(true);
   const wantsCtx = c.source !== 'none';
-  const appLabel = c.build ? c.app + (c.source === 'selection' ? ' selection' : c.idea === 'map' ? ' mind map (outline)' : c.kind === 'site' ? ' site page (JSON)' : c.kind === 'sheet' ? ' workbook (grid)' : c.kind === 'slide' ? ' presentation (outline)' : c.kind === 'qr' ? ' code (JSON)' : c.kind === 'invoice' ? ' (JSON)' : c.kind === 'form' ? ' (JSON)' : ' page (outline)') : c.app;
+  const appLabel = c.build ? c.app + (c.source === 'selection' ? ' selection' : c.idea === 'map' ? ' mind map (outline)' : c.kind === 'site' ? ' site page (JSON)' : c.kind === 'sheet' ? ' workbook (grid)' : c.kind === 'slide' ? ' presentation (outline)' : c.kind === 'qr' ? ' code (JSON)' : c.kind === 'invoice' ? ' (JSON)' : c.kind === 'form' ? ' (JSON)' : c.kind === 'draw' ? ' board (JSON)' : ' page (outline)') : c.app || 'one';
   instruction = instruction.slice(0, 3800);
   let userMsg = wantsCtx ? `${instruction}\n\n<<one:${appLabel.replace(/[<>\n]/g, ' ')}>>\n${c.text}\n<</one>>` : instruction;
+  if (extra.source) userMsg += `\n\n<<one:${extra.source.label.replace(/[<>\n]/g, ' ')}>>\n${extra.source.text.slice(0, Math.max(0, 30000 - userMsg.length))}\n<</one>>`;
   if (attach) userMsg += `\n\n<<one:${attach.title.replace(/[<>\n]/g, ' ')}>>\n${attach.text.slice(0, Math.max(0, 38000 - userMsg.length))}\n<</one>>`;
   const tag = [c.source === 'selection' ? 'selection' : c.source === 'document' ? 'document' : '', attach ? attach.title : ''].filter(Boolean).join(' + ');
   // Earlier turns go back to the model as plain text (the document text is only attached to the newest question, to keep requests small).
   // The server refuses any single earlier message over 4000 characters, and an answer holding a whole notes page + map is longer than that.
   // So earlier turns go back shortened: built blocks and edits become a one-line note, and everything is capped.
   const forModel = m => m.r === 'u' ? m.t.slice(0, 3800)
-    : m.t.replace(MAKE_RE, (_, k) => k === 'mcq' ? '[a multiple choice quiz was made]' : k === 'qrcode' ? '[the QR code was changed]' : k === 'invoice' ? '[the invoice was changed]' : k === 'form' ? '[the form was changed]' : k === 'cells' || k === 'sheetedit' ? '[the spreadsheet was changed]' : k === 'slides' || k === 'slideedit' ? '[the presentation was changed]' : k === 'site' ? '[the site was changed]' : k === 'cards' ? '[flashcards were made]' : k === 'quiz' ? '[a quiz was made]' : k === 'highlight' ? '[key terms were highlighted]' : k === 'notes' ? '[a notes page was made]' : k === 'pageedit' ? '[the page was updated]' : k === 'pageadd' ? '[sections were added to the page]' : k === 'mapedit' ? '[the mind map was updated]' : '[a mind map was made]')
+    : m.t.replace(SHELL_RE, (_, k) => k === 'open' ? '[opened it]' : '[a new file was made]').replace(MAKE_RE, (_, k) => k === 'mcq' ? '[a multiple choice quiz was made]' : k === 'board' ? '[the board was changed]' : k === 'qrcode' ? '[the QR code was changed]' : k === 'invoice' ? '[the invoice was changed]' : k === 'form' ? '[the form was changed]' : k === 'cells' || k === 'sheetedit' ? '[the spreadsheet was changed]' : k === 'slides' || k === 'slideedit' ? '[the presentation was changed]' : k === 'site' ? '[the site was changed]' : k === 'cards' ? '[flashcards were made]' : k === 'quiz' ? '[a quiz was made]' : k === 'highlight' ? '[key terms were highlighted]' : k === 'notes' ? '[a notes page was made]' : k === 'pageedit' ? '[the page was updated]' : k === 'pageadd' ? '[sections were added to the page]' : k === 'mapedit' ? '[the mind map was updated]' : '[a mind map was made]')
       .replace(FIND_RE, (_, q) => `[searched for a song: ${q.trim()}]`)
       .replace(/<<picture>>[\s\S]*?<<\/picture>>/g, '[a picture was made]')
       .replace(/<<(edit|append)>>[\s\S]*?(?:<<\/\1>>|$)/g, (_, k) => k === 'edit' ? '[the text was edited]' : '[text was added]').slice(0, 3800);
-  const prior = hist.slice(-12).filter(m => !(m.r === 'a' && isPlaceholder(m.t))).map(m => ({ role: m.r === 'u' ? 'user' : 'assistant', content: forModel(m) })).filter(m => m.content.trim());
-  hist.push({ r: 'u', t: instruction, x: tag }); saveHist();
-  addMsg('user', instruction, tag ? 'with ' + tag : '');
+  const prior = extra.quiet ? [] : hist.slice(-12).filter(m => !(m.r === 'a' && isPlaceholder(m.t))).map(m => ({ role: m.r === 'u' ? 'user' : 'assistant', content: forModel(m) })).filter(m => m.content.trim());
+  if (!extra.quiet) { hist.push({ r: 'u', t: instruction, x: tag }); saveHist(); addMsg('user', instruction, tag ? 'with ' + tag : ''); }
+  else basedOn = extra.source ? extra.source.label : '';
   lastAnswer = '';
   ui.acts.style.display = 'none';
   ui.send.disabled = true; setEmotion('thinking');
   const runRange = c.source === 'selection' && lastSel.range ? lastSel.range.cloneRange() : null, canEdit = !!c.editable;
   const am = addMsg('ai', ''), th = makeThink(am.d, am.b);
-  const t0 = Date.now(); let answering = false, sawThought = false, ok = false, stored = false;
+  const t0 = Date.now(); let answering = false, sawThought = false, ok = false, stored = false, partial = '';
   busy = new AbortController();
   const mine = busy;
   try {
-    const msgs = [{ role: 'system', content: systemFor(c) }, ...prior, { role: 'user', content: userMsg }];
+    const msgs = [{ role: 'system', content: systemFor(c) + (c.kind === 'band' || extra.quiet ? '' : toolsPrompt()) }, ...prior, { role: 'user', content: userMsg }];
     const opts = {
       signal: mine.signal,
       onThinking: t => { if (answering) return; sawThought = true; th.thought(t); },
       onStatus: st => { if (!answering) { th.status(st); if (/^(Searching|Reading|Looking)/i.test(String(st))) setEmotion('searching'); } },
       onText: t => {
+        partial = t;
         if (!answering && t) { answering = true; setEmotion('speaking'); th.answered(sawThought, Math.max(1, Math.round((Date.now() - t0) / 1000))); }
-        am.b.textContent = shown(t) || (/<<(map|mapedit)/.test(t) ? 'Building the mind map...' : /<<notes/.test(t) ? 'Writing the notes...' : /<<page(edit|add)/.test(t) ? 'Updating the page...' : /<<site/.test(t) ? 'Updating your site...' : /<<(cells|sheetedit)/.test(t) ? 'Updating the spreadsheet...' : /<<(slides|slideedit)/.test(t) ? 'Building the slides...' : /<<qrcode/.test(t) ? 'Setting up the code...' : /<<form/.test(t) ? 'Writing the questions...' : /<<mcq/.test(t) ? 'Writing the quiz questions...' : /<<cards/.test(t) ? 'Writing the flashcards...' : /<<quiz/.test(t) ? 'Writing the quiz...' : ''); scrollLog();
+        am.b.textContent = shown(t) || (/<<(map|mapedit)/.test(t) ? 'Building the mind map...' : /<<notes/.test(t) ? 'Writing the notes...' : /<<page(edit|add)/.test(t) ? 'Updating the page...' : /<<site/.test(t) ? 'Updating your site...' : /<<(cells|sheetedit)/.test(t) ? 'Updating the spreadsheet...' : /<<(slides|slideedit)/.test(t) ? 'Building the slides...' : /<<board/.test(t) ? 'Drawing on the board...' : /<<new/.test(t) ? 'Making the file...' : /<<qrcode/.test(t) ? 'Setting up the code...' : /<<form/.test(t) ? 'Writing the questions...' : /<<mcq/.test(t) ? 'Writing the quiz questions...' : /<<cards/.test(t) ? 'Writing the flashcards...' : /<<quiz/.test(t) ? 'Writing the quiz...' : ''); scrollLog();
       },
     };
     opts.model = await pickedModel();
     // says under the answer which model wrote it, when it was not Gemma (or had to be)
     let by = null;
-    opts.onModel = m => { if (!by) { by = document.createElement('small'); am.d.append(by); } by.textContent = m.fellBack ? 'Answered by Gemma' : shortModel(m.label); };
+    opts.onModel = m => { if (!by) { by = document.createElement('small'); am.row.append(by); } by.textContent = m.fellBack ? 'Answered by Gemma' : shortModel(m.label); };
     let reply = await askAI(msgs, opts);
     // The model stream sometimes ends before any answer text (a dropped connection): try once more before giving up.
     if (!reply.trim() && !mine.signal.aborted) { th.status('The connection dropped. Trying again...'); reply = await askAI(msgs, opts); }
@@ -914,7 +1129,33 @@ async function run(instruction) {
       lastAnswer = cutOff ? '' : c.kind === 'band' ? shown(reply) : ed ? ed.text : makes.length ? makes[0].text : reply;
     }
     for (const q of songs) showSongs(am.d, q);
+    // "make me slides of this" / "open my budget": work the suite after the answer is in place
+    const cmds = extra.quiet || cutOff ? [] : parseShell(reply).slice(0, 2);
+    if (cmds.length) {
+      lastAnswer = '';
+      const carried = c.source !== 'none' ? { label: c.app || 'the file that was open', text: c.text } : null;
+      am.b.textContent = shown(reply) || (cmds[0].kind === 'open' ? 'Opening it.' : 'Making it.');
+      const bar = document.createElement('div'); bar.className = 'oai-applied';
+      bar.innerHTML = '<span class="oai-dots" aria-hidden="true"><i></i><i></i><i></i></span><span></span>';
+      am.d.append(bar); scrollLog();
+      busy = null; ui.send.disabled = false; // each step runs as a request of its own
+      try {
+        let note = '';
+        for (const cmd of cmds) { bar.lastChild.textContent = cmd.kind === 'open' ? 'Opening…' : `Making it in ${APP_NAMES[cmd.app] || 'oneWord'}…`; note = (await doShell(cmd, carried)).note; }
+        bar.innerHTML = '<span class="ms" aria-hidden="true">check_circle</span><span></span>'; bar.lastChild.textContent = note;
+        // on a phone the panel covers the app, so offer a way to go and look
+        const see = document.createElement('button'); see.type = 'button'; see.textContent = 'Show'; see.onclick = closePanel; bar.append(see);
+      } catch (err) { console.error(err); bar.innerHTML = '<span class="ms" aria-hidden="true">error</span><span></span>'; bar.lastChild.textContent = 'Couldn\'t do that: ' + (err.message || 'try again.'); }
+    }
   } catch (err) {
+    if (err.name === 'AbortError' && mine.byUser) {
+      const got = shown(partial);
+      am.b.textContent = got || 'Stopped.';
+      th.answered(sawThought, Math.max(1, Math.round((Date.now() - t0) / 1000)));
+      if (!stored) { if (got) hist.push({ r: 'a', t: got }); else hist.pop(); saveHist(); }
+      lastAnswer = got;
+      return;
+    }
     if (!stored) { hist.pop(); saveHist(); } // the question never got an answer: don't keep it as a dangling turn
     if (err.name === 'AbortError') { am.d.remove(); return; }
     am.d.classList.add('err'); th.box.hidden = true; flashEmotion('dead', 4200);
@@ -927,6 +1168,7 @@ async function run(instruction) {
     scrollLog();
     refresh();
   }
+  return ok;
 }
 
 // A thorough set of notes is far too long for one reply. So it is done in steps: plan the sections, then write each section as its
@@ -1328,7 +1570,10 @@ function openPanel() {
   refresh();
   loadModels();
   ui.prompt.focus();
-  // Follow the selection while the panel is open.
+  watchSelection();
+}
+// Follow the selection while the panel is open.
+function watchSelection() {
   const f = activeFrame();
   const d = f && docOf(f);
   if (d && d !== frameDoc) {
@@ -1358,8 +1603,10 @@ function closePanel() {
 function syncFab() {
   if (!fab) return;
   const open = !!activeFrame();
+  const was = fab.hidden;
   fab.hidden = !open;
-  if (!open && isOpen()) closePanel();
+  if (!open && was === false && isOpen()) closePanel();
+  if (isOpen()) { watchSelection(); refresh(); }
 }
 function enable() {
   window.oneAIGrade = gradeAnswer;
