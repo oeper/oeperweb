@@ -57,7 +57,7 @@
   <pre id="tryOut">press search</pre>
 
   <h2>search</h2>
-<pre>GET https://oeper-ai.oeper.workers.dev/api/search?q=chess&amp;type=page&amp;limit=10</pre>
+<pre>GET https://oeper-ai.oeper.workers.dev/api/search?q=pdf&amp;type=page&amp;limit=10</pre>
   <div class="tablewrap"><table><thead><tr><th>parameter</th><th>meaning</th></tr></thead><tbody>
     <tr><td><code>q</code></td><td>what to look for (required, up to 120 characters). Several words must (mostly) all match. Small typos still find things.</td></tr>
     <tr><td><code>type</code></td><td>only one kind: <code>page</code>, <code>doc</code>, <code>post</code>, <code>video</code>, <code>user</code>, <code>app</code>, <code>article</code>, <code>download</code>. Leave out for everything.</td></tr>
@@ -115,7 +115,7 @@ r = requests.get('https://oeper-ai.oeper.workers.dev/api/search', params={'q': '
 print([x['title'] for x in r.json()['results']])</pre>
 </main>
 <script type="module" data-cfasync="false">
-import { mountTopNav } from '/shared/topnav.js?v=60';
+import { mountTopNav } from '/shared/topnav.js?v=61';
 mountTopNav();
 const out = document.getElementById('tryOut'), qi = document.getElementById('tryQ');
 async function go() { out.textContent = 'searching…'; try { const r = await fetch('https://oeper-ai.oeper.workers.dev/api/search?limit=3&q=' + encodeURIComponent(qi.value)); out.textContent = JSON.stringify(await r.json(), null, 2); } catch (e) { out.textContent = 'could not reach the API: ' + e.message; } }

@@ -17,7 +17,7 @@
 .swap.spin{transform:rotate(180deg)}
 .swap:disabled{opacity:.3}
 .tonesel{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 6px 0 12px;border-radius:999px;color:var(--on-surface-variant)}
-.tonesel select{border:0;background:transparent;font-weight:500;cursor:pointer;padding:6px 4px;outline:none;color:var(--on-surface)}
+.tonesel select{border:0;background:transparent;font-weight:500;cursor:pointer;padding:6px 4px;outline:none;color:var(--on-surface);field-sizing:content}   /* as wide as the chosen option, not the longest one */
 .tonesel select option{background:var(--surface-low);color:var(--on-surface)}
 /* text cards */
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -189,7 +189,8 @@
   .tr-row .back{grid-column:1/-1;order:3}
   .tab span.ms{display:none}
   .stage{padding:4px 10px 20px}
-  .lang-btn{flex:1;min-width:0;justify-content:space-between}
+  .langbar>.grow{display:none}            /* the spacer would take half the row and squash the two languages to "Dete…" */
+  .lang-btn{flex:1 1 38%;min-width:0;justify-content:space-between}   /* 38%: the pair keeps the row to itself */
   .tonesel{order:5}
   .picker{padding:0;align-items:stretch}
   .pk-box{max-height:none;height:100%;border-radius:0;width:100%}

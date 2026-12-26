@@ -32,7 +32,6 @@ export const LOGO_SVG = `<svg viewBox="0 0 98 118" fill="currentColor" xmlns="ht
 // matching against.
 export const HIDDEN_PAGES = [
   { keywords: ['leaderboard', 'leaderboards', 'rankings', 'ranking', 'most viewed', 'most liked', 'most followed', 'karma'], name: 'leaderboard', url: '/leaderboard', icon: 'leaderboard' },
-  { keywords: ['chess', 'chess game', 'play chess', 'checkmate'], name: 'chess', url: '/chess', icon: 'chess' },
   // The tools (/tools) — every one of them is reachable by search, not just
   // through the tools page or the mobile Create menu.
   { keywords: ['tools', 'utilities', 'utility'], name: 'tools', url: '/tools', icon: 'build' },
@@ -519,7 +518,7 @@ export function mountTopNav(container) {
       </a>
       <div class="oe-nav-search-wrap" id="oeNavSearchWrap">
         <span class="material-symbols-rounded oe-nav-search-icon">search</span>
-        <input class="oe-nav-search-input" id="oeNavSearchInput" type="text" data-oe-typing="search oeper.dev…|try “chess”|try “qr code”|try “discord bot”|try “epic AI limits”|try “translate”" placeholder="search oeper.dev…" autocomplete="off">
+        <input class="oe-nav-search-input" id="oeNavSearchInput" type="text" data-oe-typing="search oeper.dev…|try “pdf”|try “qr code”|try “discord bot”|try “epic AI limits”|try “translate”" placeholder="search oeper.dev…" autocomplete="off">
         <button class="oe-nav-search-mobile-close" id="oeNavSearchMobileClose" aria-label="Close search"><span class="material-symbols-rounded">close</span></button>
         <div class="oe-nav-search-dropdown" id="oeNavSearchDropdown"></div>
       </div>
@@ -557,7 +556,7 @@ export function mountTopNav(container) {
     </div>
     <nav class="oe-bottom-nav" id="oeBottomNav">
       <a href="https://oeper.dev/" class="oe-bottom-nav-item" data-id="home" title="home" aria-label="home"><span class="material-symbols-rounded">home</span></a>
-      <div class="oe-bottom-nav-item disabled" title="reels — coming soon" aria-label="reels — coming soon"><span class="material-symbols-rounded">movie</span></div>
+      <a href="/tools" class="oe-bottom-nav-item" data-id="tools" title="tools" aria-label="tools"><span class="material-symbols-rounded">build</span></a>
       <button type="button" class="oe-bottom-nav-item" id="oeCreateBtn" aria-expanded="false" title="create" aria-label="create"><span class="material-symbols-rounded oe-plus-plain">add_circle</span><span class="material-symbols-rounded oe-plus-glass">add</span></button>
       <a href="/messages" class="oe-bottom-nav-item" data-id="messages" title="messages" aria-label="messages"><span class="material-symbols-rounded" id="oeBottomChatIcon">chat_bubble</span></a>
       <a href="#" class="oe-bottom-nav-item" id="oeBottomProfileLink" data-id="profile" title="profile" aria-label="profile"><span class="material-symbols-rounded">person</span></a>
@@ -641,6 +640,7 @@ export function mountTopNav(container) {
   const currentPath = normalizePath(window.location.pathname);
   bottomNavEl.querySelectorAll('.oe-bottom-nav-item[data-id]').forEach(el2 => {
     if (el2.dataset.id === 'home' && (currentPath === '/' || currentPath === '/index')) el2.classList.add('active');
+    if (el2.dataset.id === 'tools' && currentPath === '/tools') el2.classList.add('active');
     if (el2.dataset.id === 'messages' && currentPath.startsWith('/messages')) el2.classList.add('active');
     if (el2.dataset.id === 'profile' && currentPath.startsWith('/profile')) el2.classList.add('active');
   });
@@ -793,14 +793,11 @@ function notifText(n) {
   if (n.type === 'comment') return `${name} commented on your ${target}${n.preview ? ': ' + escHtml(n.preview) : ''}`;
   if (n.type === 'follow') return `${name} started following you`;
   if (n.type === 'badge') return `you were given a badge${n.preview ? ': ' + escHtml(n.preview) : ''}`;
-  if (n.type === 'chess_challenge') return `${name} challenged you to a game of chess`;
-  if (n.type === 'chess_move') return `it's your move against ${name}`;
   return name;
 }
 function notifUrl(n) {
   if (n.type === 'follow') { const h = handleOf(n.actorEmail); return h ? `/profile?u=${encodeURIComponent(h)}` : '/'; }
   if (n.type === 'badge') return '/settings';
-  if (n.type === 'chess_challenge' || n.type === 'chess_move') return `/chess?game=${n.targetId}`;
   if (n.targetKind === 'post') return `/feed?post=${n.targetId}`;
   if (n.targetKind === 'video') return `/videos?video=${n.targetId}`;
   return '/';
@@ -897,7 +894,7 @@ function initNotifications(navEl) {
         items = snap.docs.map(d => {
           const data = d.data();
           return { id: d.id, ...data, _date: data.createdAt && data.createdAt.toDate ? data.createdAt.toDate() : new Date() };
-        });
+        }).filter(n => !String(n.type).startsWith('chess_'));   // chess was removed; old notices would lead nowhere
         await Promise.all(items.map(n => ensureProfileLoaded(n.actorEmail)));
         render();
       },

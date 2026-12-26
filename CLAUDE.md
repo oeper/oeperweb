@@ -5,7 +5,7 @@ Node services run **on a phone in Termux**, exposed through a Cloudflare Tunnel.
 No build step for the site: plain HTML/CSS/JS, one `.html` per page.
 
 ## Layout
-- Root `*.html` — pages (index, ai, feed, files, messages, videos, chess, admin, storage, …).
+- Root `*.html` — pages (index, ai, feed, files, messages, videos, admin, storage, …).
   `css.css` / `js.js` are the shared styles/scripts. `eosat.html`, `lds.html` are huge — avoid reading them whole.
 - `shared/` — shared JS modules used by pages (account, topnav, footer, ai-*, settings-sync, theme-*, upload-queue, report, …).
 - `data/` — `articles.json`, `downloads.json`.

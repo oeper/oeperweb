@@ -56,7 +56,7 @@ api_body = '''<main class="page">
   <pre id="tryOut">press search</pre>
 
   <h2>search</h2>
-<pre>GET @API@?q=chess&amp;type=page&amp;limit=10</pre>
+<pre>GET @API@?q=pdf&amp;type=page&amp;limit=10</pre>
   <div class="tablewrap"><table><thead><tr><th>parameter</th><th>meaning</th></tr></thead><tbody>
     <tr><td><code>q</code></td><td>what to look for (required, up to 120 characters). Several words must (mostly) all match. Small typos still find things.</td></tr>
     <tr><td><code>type</code></td><td>only one kind: <code>page</code>, <code>doc</code>, <code>post</code>, <code>video</code>, <code>user</code>, <code>app</code>, <code>article</code>, <code>download</code>. Leave out for everything.</td></tr>

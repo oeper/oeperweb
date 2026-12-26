@@ -1,6 +1,6 @@
 // Shared fenced ```lang code block rendering: a lightweight, language-
-// agnostic syntax highlighter (no external library — same spirit as the
-// chess engine, a hand-rolled approximation rather than a real per-
+// agnostic syntax highlighter (no external library — a
+// hand-rolled approximation rather than a real per-
 // language grammar) plus copy-to-clipboard. Used anywhere a page renders
 // markdown that can contain fenced code blocks (currently ai.html's chat
 // and feed.html's post bodies).
