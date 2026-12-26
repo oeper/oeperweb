@@ -54,11 +54,19 @@ OF.form = (from = {}) => {
   return { v:1, title:str(from.title, 200), desc:str(from.desc, 4000), accent:/^#[0-9a-f]{6}$/i.test(from.accent) ? from.accent : OF.ACCENTS[0], items, settings };
 };
 
-/* a saved document, or one from a file or another device */
+/* the id a form has in the account (and in its public link) */
+OF.newId = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(9)))).replace(/\+/g, '-').replace(/\//g, '_');
+
+/* a saved document, or one from a file or the account */
 OF.doc = d => {
   if (!d || typeof d !== 'object' || !d.form || typeof d.form !== 'object') return null;
-  const pub = d.pub && isId(d.pub.id, 8, 24) ? { id:d.pub.id, open:d.pub.open !== false, sig:str(d.pub.sig, 40), at:Number(d.pub.at) || 0 } : null;
-  return { v:1, id:isId(d.id, 1, 40) ? d.id : ONE.uid(), title:str(d.title, 200), named:!!d.named, form:OF.form(d.form), pub, created:Number(d.created) || Date.now(), updated:Number(d.updated) || Date.now() };
+  const pub = d.pub && isId(d.pub.id, 8, 24) ? { id:d.pub.id, open:d.pub.open !== false, live:d.pub.live !== false } : null;
+  const id = isId(d.id, 1, 40) ? d.id : OF.newId();
+  const saved = !!(d.saved || pub);
+  return { v:1, id, cid:isId(d.cid, 8, 24) ? d.cid : pub ? pub.id : isId(id, 8, 24) ? id : OF.newId(),
+    title:str(d.title, 200), named:!!d.named, form:OF.form(d.form), pub,
+    owner:str(d.owner, 200), saved, base:Number(d.base) || 0, unsent:!saved || !!d.unsent, sentAt:Number(d.sentAt) || 0,
+    created:Number(d.created) || Date.now(), updated:Number(d.updated) || Date.now() };
 };
 
 /* a short fingerprint of a form, to tell whether the published copy is behind */

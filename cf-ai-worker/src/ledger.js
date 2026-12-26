@@ -107,6 +107,10 @@ export class Ledger extends DurableObject {
     ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS forms_owner ON forms(owner)');
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS formres (id TEXT PRIMARY KEY, form TEXT NOT NULL, who TEXT, email TEXT, body TEXT NOT NULL, score INTEGER, max INTEGER, at INTEGER)');
     ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS formres_form ON formres(form, at)');
+    // added when drafts moved to the account (2026-12-27): forms that already existed were all published ones
+    for (const col of ['draft TEXT', 'published INTEGER DEFAULT 1', 'questions INTEGER DEFAULT 0']) {
+      try { ctx.storage.sql.exec('ALTER TABLE forms ADD COLUMN ' + col); } catch { /* already there */ }
+    }
     // quick sign-in: a six-digit code made on a signed-in device (2 minutes, one use) and the wrong guesses made against it
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS quickcodes (code TEXT PRIMARY KEY, uid TEXT NOT NULL, email TEXT NOT NULL, exp INTEGER NOT NULL)');
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS quickfails (ip TEXT NOT NULL, t INTEGER NOT NULL)');
@@ -295,19 +299,39 @@ export class Ledger extends DurableObject {
   // ── oneForm: published forms and their responses (forms.js) ──
   #newId(n = 9) { return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
   #ownForm(email, id) { const r = this.ctx.storage.sql.exec('SELECT owner FROM forms WHERE id = ?', id).toArray()[0]; return !!r && r.owner === email; }
-  formSave(email, id, title, def, open, most) {
+  /** The editor's draft. Creates the form on first save; the published copy follows once there is one. */
+  formDraftSave(email, id, f, most) {
     const sql = this.ctx.storage.sql, now = Date.now();
-    if (id && this.#ownForm(email, id)) {
-      sql.exec('UPDATE forms SET title = ?, def = ?, open = ?, updated = ? WHERE id = ?', title, def, open ? 1 : 0, now, id);
-    } else {
-      if (sql.exec('SELECT COUNT(*) AS n FROM forms WHERE owner = ?', email).toArray()[0].n >= most) return { ok: false };
-      id = this.#newId();
-      sql.exec('INSERT INTO forms (id, owner, title, def, open, created, updated, count, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0)', id, email, title, def, open ? 1 : 0, now, now);
+    const row = sql.exec('SELECT owner, def, open, published, updated, count FROM forms WHERE id = ?', id).toArray()[0];
+    if (!row) {
+      if (f.base) return { ok: false, reason: 'gone' };
+      if (sql.exec('SELECT COUNT(*) AS n FROM forms WHERE owner = ?', email).toArray()[0].n >= most) return { ok: false, reason: 'limit' };
+      sql.exec('INSERT INTO forms (id, owner, title, def, draft, open, published, questions, created, updated, count, bytes) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, 0, 0)',
+        id, email, f.title, f.publish ? f.def : '', f.draft, f.publish ? 1 : 0, f.questions, now, now);
+      return { ok: true, updated: now, published: f.publish, open: true, live: f.publish, count: 0 };
     }
-    return { ok: true, id, open: !!open, count: sql.exec('SELECT count FROM forms WHERE id = ?', id).toArray()[0].count };
+    if (row.owner !== email) return { ok: false, reason: 'owner' };
+    if (row.updated !== f.base) return { ok: false, reason: 'conflict', updated: row.updated };
+    const published = f.publish || !!row.published;
+    // the public copy keeps its last good version while the draft has no question in it
+    const def = published && f.def ? f.def : row.def;
+    const stamp = Math.max(now, row.updated + 1); // two saves in one millisecond must still look different
+    sql.exec('UPDATE forms SET title = ?, draft = ?, def = ?, published = ?, questions = ?, updated = ? WHERE id = ?', f.title, f.draft, def, published ? 1 : 0, f.questions, stamp, id);
+    return { ok: true, updated: stamp, published, open: !!row.open, live: published && !!f.def, count: row.count };
   }
-  formGet(id) { return this.ctx.storage.sql.exec('SELECT owner, def, open FROM forms WHERE id = ?', id).toArray()[0] || null; }
-  formList(email) { return this.ctx.storage.sql.exec('SELECT id, title, open, count, created, updated FROM forms WHERE owner = ? ORDER BY updated DESC', email).toArray(); }
+  formDraft(email, id) {
+    if (!this.#ownForm(email, id)) return null;
+    return this.ctx.storage.sql.exec('SELECT title, draft, def, open, published, created, updated, count FROM forms WHERE id = ?', id).toArray()[0];
+  }
+  formGet(id) { return this.ctx.storage.sql.exec('SELECT owner, def, open, published FROM forms WHERE id = ?', id).toArray()[0] || null; }
+  formList(email) { return this.ctx.storage.sql.exec('SELECT id, title, open, published, questions, count, created, updated FROM forms WHERE owner = ? ORDER BY updated DESC', email).toArray(); }
+  /** Takes the public link and the answers away; the draft stays. */
+  formUnpublish(email, id) {
+    if (!this.#ownForm(email, id)) return false;
+    this.ctx.storage.sql.exec('DELETE FROM formres WHERE form = ?', id);
+    this.ctx.storage.sql.exec("UPDATE forms SET published = 0, def = '', open = 1, count = 0, bytes = 0 WHERE id = ?", id);
+    return true;
+  }
   formOpen(email, id, open) {
     if (!this.#ownForm(email, id)) return false;
     this.ctx.storage.sql.exec('UPDATE forms SET open = ? WHERE id = ?', open ? 1 : 0, id);

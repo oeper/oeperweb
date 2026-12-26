@@ -35,7 +35,8 @@ pdf = (D / 'onepdf' / 'index.html').read_text(encoding='utf-8'); src['pdf'] = pd
 shell = (D / 'shell' / 'shell.html').read_text(encoding='utf-8')
 blob = json.dumps(src, ensure_ascii=False).replace('</', '<\\/').replace('\u2028', '\\u2028').replace('\u2029', '\\u2029')
 shell = shell.replace('/*M3_CSS*/', (D / 'shared' / 'm3.css').read_text(encoding='utf-8'))
-shell = shell.replace('/*CORE_JS*/', (D / 'shared' / 'core.js').read_text(encoding='utf-8').replace('</script', '<\\/script'))
+core_js = (D / 'shared' / 'core.js').read_text(encoding='utf-8') + '\n' + (D / 'oneform' / 'js' / 'index.js').read_text(encoding='utf-8')  # the home screen lists forms too
+shell = shell.replace('/*CORE_JS*/', core_js.replace('</script', '<\\/script'))
 shell = shell.replace('/*APP_SRC*/', blob)
 (OUT / 'one.html').write_text(shell.replace('<!--CLOUD-->', ''), encoding='utf-8')
 # oeper.dev build: same page plus cloud saving (needs /shared/account.js from the site)

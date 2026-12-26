@@ -1,5 +1,6 @@
 /* oneForm: build a form, publish it, read what people answered.
-   The published copy and the answers live in the epic AI worker (cf-ai-worker/src/forms.js); the draft stays in this browser. */
+   Forms live in the account (cf-ai-worker/src/forms.js): every edit is saved there, and once published the public copy follows.
+   This browser keeps a cache (js/index.js) so a form opens at once and edits made offline are sent later. */
 'use strict';
 ONE.boot('of', 'form');
 const { el, esc, icon, store } = ONE;
@@ -7,52 +8,171 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const A = window.OFA = {};
 const sheet = $('#view'), work = $('#work');
 
-const lib = store.get('of-lib', null) || { current:null, docs:{} };
-lib.docs = lib.docs || {};
-let doc, view = 'questions', active = 'head', saveTimer = 0, pushTimer = 0, pushing = false;
+let doc, view = 'questions', active = 'head', saveTimer = 0, cloudTimer = 0, sending = null, opening = '';
+let email = null, noHost = false; // who is signed in: null = still finding out, '' = nobody
 let R = { id:'', loading:false, error:'', data:null, tab:'summary', at:0, q:'' };
+const lib = () => OFLib.read();
+const entry = id => lib().docs[id];
 
-const blank = tpl => ({ v:1, id:ONE.uid(), title:'', named:false, form:OF.form((tpl || OF.TEMPLATES[0]).form), pub:null, created:Date.now(), updated:Date.now() });
-const titleOf = () => (doc.named && doc.title) || doc.form.title.trim() || 'Untitled form';
+const blank = tpl => { const id = OF.newId(); return { v:1, id, cid:id, title:'', named:false, form:OF.form((tpl || OF.TEMPLATES[0]).form), pub:null, owner:email || '', saved:false, base:0, unsent:true, sentAt:0, created:Date.now(), updated:Date.now() }; };
+const titleOf = (d = doc) => (d.named && d.title) || d.form.title.trim() || 'Untitled form';
 const fileName = () => titleOf().replace(/[\\/:*?"<>|\n]+/g, ' ').trim().slice(0, 60) || 'form';
 const itemById = id => doc.form.items.find(i => i.id === id);
 A.doc = () => doc;
 
-/* ---------- saving ---------- */
+/* ---------- saving: this browser first, then the account ---------- */
 const saveState = $('#saveState');
-const worthSaving = () => !!lib.docs[doc.id] || !!doc.form.desc || doc.form.items.some(i => i.title) || !!doc.pub || doc.form.items.length > 1 || doc.named || (doc.form.title && doc.form.title !== 'Untitled form');
+/* an untouched new form is not worth keeping */
+const worthSaving = (d = doc) => d.saved || !!entry(d.id) || !!d.form.desc || d.form.items.some(i => i.title) || d.form.items.length > 1 || d.named || !!(d.form.title && d.form.title !== 'Untitled form');
 function setState(text, busy){ saveState.textContent = text; saveState.classList.toggle('busy', !!busy); }
+const restState = () => setState(doc.unsent ? (worthSaving() ? 'Not saved to your account yet' : 'Ready') : doc.pub ? (doc.pub.live ? 'Live' : 'Saved · add a question to update the live form') : 'Saved to your account');
+function cache(d, answers){
+  if (!store.set('of-doc-' + d.id, d)) return false;
+  const l = lib(), was = l.docs[d.id] || {};
+  l.docs[d.id] = { title:titleOf(d), updated:d.updated, created:d.created, questions:d.form.items.filter(i => OF.asks(i.type)).length, live:!!d.pub, answers:answers ?? (was.answers || 0),
+    cid:d.cid, owner:d.owner, saved:d.saved, base:d.base, unsent:d.unsent, sentAt:d.sentAt };
+  if (doc && d.id === doc.id) l.current = d.id;
+  return OFLib.write(l);
+}
+function uncache(id){
+  store.del('of-doc-' + id);
+  const l = lib(); delete l.docs[id]; if (l.current === id) l.current = null; OFLib.write(l);
+}
 function save(){
   clearTimeout(saveTimer); saveTimer = 0;
-  if (!worthSaving()) return setState('Saved');
+  if (!worthSaving()) return;
   doc.title = titleOf();
-  const ok = store.set('of-doc-' + doc.id, doc);
-  if (ok) {
-    lib.docs[doc.id] = { title:doc.title, updated:doc.updated, created:doc.created, questions:doc.form.items.filter(i => OF.asks(i.type)).length, live:!!doc.pub, answers:(lib.docs[doc.id] || {}).answers || 0 };
-    lib.current = doc.id; store.set('of-lib', lib);
-  }
-  setState(ok ? (doc.pub && doc.pub.sig === OF.sig(OF.outgoing(doc.form)) ? 'Live' : 'Saved') : 'Not saved');
-  if (!ok) ONE.toast('This browser’s storage is full. Delete some files to keep saving.');
+  if (!cache(doc)) ONE.toast('This browser’s storage is full. Delete some files to keep saving.');
 }
 function dirty(){
-  doc.updated = Date.now();
+  doc.updated = Date.now(); doc.unsent = true;
+  if (email) doc.owner = email;
   setState('Saving', true);
-  clearTimeout(saveTimer); saveTimer = setTimeout(save, 500);
+  clearTimeout(saveTimer); saveTimer = setTimeout(save, 400);
   $('#docTitle').value = doc.named ? doc.title : titleOf();
-  // like the form people expect: what is published follows the edits by itself
-  if (doc.pub) { clearTimeout(pushTimer); pushTimer = setTimeout(push, 2500); }
+  clearTimeout(cloudTimer); cloudTimer = setTimeout(push, 1200);
 }
-const flush = () => { if (saveTimer) save(); };
+const flush = () => { if (saveTimer) save(); if (doc.unsent) { clearTimeout(cloudTimer); push(); } };
 addEventListener('pagehide', flush);
 addEventListener('message', e => { const m = e.data; if (m && m.one && m.to === 'form' && m.type === 'hidden') flush(); });
 
+/* Sends one form to the account. One send at a time; returns whether the account now has this version. */
+async function push(d = doc, publish = false){
+  while (sending) await sending;
+  if (!email || (d.owner && d.owner !== email) || (!publish && (!d.unsent || !worthSaving(d)))) return false;
+  const here = () => d === doc;
+  sending = (async () => {
+    const stamp = d.updated;
+    if (here()) setState(d.pub ? 'Updating the live form' : 'Saving', true);
+    try {
+      const r = await call('PUT', '/api/forms/' + d.cid, { doc:{ title:titleOf(d), named:d.named, form:d.form }, out:OF.outgoing(d.form), base:d.base, publish });
+      Object.assign(d, { base:r.updated, saved:true, owner:email, sentAt:Date.now(), pub:r.published ? { id:d.cid, open:r.open, live:r.live } : null });
+      d.unsent = d.updated !== stamp; // more was typed while this was on its way
+      cache(d, r.count);
+      if (here()) { paintSend(); if (d.unsent) { clearTimeout(cloudTimer); cloudTimer = setTimeout(push, 800); } else restState(); }
+      return true;
+    } catch (e) {
+      if (e.status === 409) setTimeout(() => conflict(d));
+      else if (e.status === 410) deletedElsewhere(d);
+      else if (e.status === 404) { d.cid = OF.newId(); d.base = 0; d.saved = false; d.pub = null; cache(d); setTimeout(() => push(d)); } // the id belongs to another account: take a new one
+      else if (!e.status || e.status >= 500) { if (here()) setState('Offline · will save to your account'); clearTimeout(cloudTimer); cloudTimer = setTimeout(push, 15000); }
+      else { if (here()) setState('Not saved to your account'); ONE.toast(e.message); }
+      return false;
+    }
+  })();
+  try { return await sending; } finally { sending = null; }
+}
+addEventListener('online', () => push());
+
+/* the cached copy and the account's went different ways */
+async function conflict(d){
+  let theirs;
+  try { theirs = await fetchForm(d.cid, d.id); } catch (e) { return ONE.toast(e.message); }
+  if (OF.sig(theirs.form) === OF.sig(d.form)) { /* same content, only the version moved on */ }
+  else {
+    const id = OF.newId();
+    const copy = Object.assign({}, d, { id, cid:id, title:titleOf(d) + ' (copy)', named:true, pub:null, saved:false, base:0, unsent:true, updated:Date.now() });
+    cache(copy); push(copy);
+    ONE.toast('This form was also changed on another device. Your version from here was kept as a copy.');
+  }
+  cache(theirs);
+  if (d === doc) { doc = theirs; show(true); }
+}
+function deletedElsewhere(d){
+  uncache(d.id);
+  if (d === doc) { doc = blank(); show(); ONE.toast('That form was deleted on another device.'); }
+}
+async function fetchForm(cid, id){
+  const r = await call('GET', `/api/forms/${cid}/draft`);
+  const d = OF.doc({ id:id || cid, cid, title:r.title, named:r.named, form:r.form, pub:r.published ? { id:cid, open:r.open, live:r.live } : null, saved:true, base:r.updated, unsent:false, owner:email, created:r.created, updated:r.updated });
+  cache(d, r.count);
+  return d;
+}
+
+/* brings the list up to date and sends anything that has not reached the account yet */
+let syncing = false;
+async function sync(){
+  if (!email || syncing) return;
+  syncing = true;
+  try {
+    const asked = Date.now(), r = await call('GET', '/api/forms');
+    OFLib.account(email);
+    const changed = OFLib.merge(r.forms, email, asked);
+    const m = entry(doc.id);
+    if (doc.saved && !doc.unsent && !sending && (doc.sentAt || 0) < asked) {
+      if (!m) deletedElsewhere(doc);
+      else if (!m.base) { const id = doc.id; const d = await fetchForm(m.cid, id); if (doc.id === id && !doc.unsent) { doc = d; show(true); } }
+    }
+    if (changed && ONE.backstage.isOpen && ONE.backstage.isOpen()) ONE.backstage.show(ONE.backstage.current || 'home');
+    const l = lib();
+    for (const [id, x] of Object.entries(l.docs)) {
+      if (id === doc.id || !OFLib.visible(l, x) || (x.saved && !x.unsent)) continue;
+      const d = OF.doc(store.get('of-doc-' + id)); if (d && worthSaving(d)) await push(d);
+    }
+    if (doc.unsent) await push();
+  } catch { /* offline: the cache stands */ }
+  syncing = false;
+}
+addEventListener('focus', () => sync());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+setInterval(() => { if (!document.hidden && sheet.offsetParent) sync(); }, 45000);
+
 /* ---------- the account and the server ---------- */
 const host = () => ONE.accountHost();
-const signedIn = () => { const h = host(); return !!(h && h.account && h.account()); };
+/* forms cached by the first version did not record whose they were, or their id in the account */
+function adopt(){
+  const l = lib(); let changed = false;
+  for (const [id, m] of Object.entries(l.docs)) if (!m.cid) { const d = OF.doc(store.get('of-doc-' + id)); if (d) { Object.assign(m, { cid:d.cid, saved:d.saved, unsent:d.unsent, base:d.base }); changed = true; } }
+  if (changed) OFLib.write(l);
+}
+function setAccount(next){
+  if (next === email) return;
+  const first = email === null;
+  email = next;
+  OFLib.account(email);
+  if (email) {
+    const m = entry(doc.id);
+    if (doc.owner && doc.owner !== email) doc = blank();                       // someone else's form was on screen
+    else if (!doc.owner && !doc.saved) doc.owner = email;                      // made before signing in: keep it
+    if (m && m.saved && !doc.unsent && !store.get('of-doc-' + doc.id)) openSaved(doc.id);
+    else show(!first);
+    sync();
+    if (doc.pub) loadResponses(true);
+  } else { ONE.backstage.close(); show(); }
+}
+function watchAccount(tries = 0){
+  if (dev()) return setAccount(dev().as);
+  const h = host();
+  if (!h || !h.onAccount) {
+    if (ONE.embedded && tries < 60) return setTimeout(() => watchAccount(tries + 1), 250); // the shell is still loading its account code
+    noHost = true; return setAccount('');
+  }
+  h.onAccount(a => { if (a) setAccount(a.email); else if (email) setAccount(''); });
+  Promise.resolve(h.ready).then(async () => { if (!(await h.token())) setAccount(''); });
+}
 const siteOrigin = () => { try { const l = window.top.location; if (l.hostname === 'localhost') return l.origin; } catch {} return 'https://oeper.dev'; };
 /* testing on this computer: localStorage['of-dev'] = {"api":"http://127.0.0.1:8788","as":"someone@example.com"} */
 const dev = () => (siteOrigin() !== 'https://oeper.dev' && store.get('of-dev', null)) || null;
-const canSend = () => !!dev() || signedIn();
 const linkOf = id => { const d = dev(); return siteOrigin() + '/form' + (d ? '.html' : '') + '?f=' + id + (d ? '&api=' + encodeURIComponent(d.api) : ''); };
 async function call(method, path, body){
   const d = dev(), headers = { 'Content-Type':'application/json' };
@@ -71,43 +191,25 @@ async function call(method, path, body){
 }
 
 /* ---------- publishing ---------- */
-async function publish(){
-  const d = doc, out = OF.outgoing(d.form), sig = OF.sig(out);
-  const r = await call('POST', '/api/forms', { id:d.pub ? d.pub.id : undefined, form:out, open:d.pub ? d.pub.open : true });
-  d.pub = { id:r.id, open:r.open, sig, at:Date.now() };
-  d.updated = Date.now();
-  if (d === doc) { save(); paintSend(); } else store.set('of-doc-' + d.id, d);
-  return r;
-}
-async function push(){
-  if (!doc.pub || pushing || !canSend() || doc.pub.sig === OF.sig(OF.outgoing(doc.form))) return;
-  if (!doc.form.items.some(i => OF.asks(i.type))) return setState('Saved · add a question to update the live form');
-  pushing = true; setState('Updating the live form', true);
-  let ok = false;
-  try { await publish(); ok = true; } catch (e) { setState('Saved · not live yet'); ONE.toast(e.message); }
-  pushing = false;
-  if (ok && doc.pub && doc.pub.sig !== OF.sig(OF.outgoing(doc.form))) pushTimer = setTimeout(push, 1500);
-}
 function paintSend(){ $('#sendLabel').textContent = doc.pub ? 'Send' : 'Publish'; paintCount(); }
 function paintCount(){
-  const n = doc.pub ? (lib.docs[doc.id] || {}).answers || 0 : 0, c = $('#count');
+  const n = doc.pub ? (entry(doc.id) || {}).answers || 0 : 0, c = $('#count');
   if (!n) { c.hidden = true; return; }
   if (c.textContent !== String(n) || c.hidden) { c.hidden = true; void c.offsetWidth; c.textContent = n; c.hidden = false; }
 }
-function needAccount(){
-  const h = host();
-  if (!h) return ONE.modal({ title:'Publish from oeper.dev', icon:'open_in_new', width:420, body:'<p>Publishing needs your oeper.dev account. Open oneForm at oeper.dev/one and sign in there.</p>', actions:[{ label:'Close' }, { label:'Open', kind:'filled', on:() => window.open('https://oeper.dev/one/#form', '_blank', 'noopener') }] });
-  return ONE.modal({ title:'Sign in to publish', icon:'account_circle', width:420, body:'<p>Your form and the answers people send are kept with your oeper.dev account, so only you can read them.</p>', actions:[{ label:'Cancel' }, { label:'Sign in', kind:'filled', on:() => { h.signIn(); } }] });
-}
+const signIn = () => { if (noHost) window.open('https://oeper.dev/one/#form', '_blank', 'noopener'); else host().signIn(); };
 async function send(){
-  if (!canSend()) return needAccount();
+  if (!email) return signIn();
   if (!doc.form.items.some(i => OF.asks(i.type))) return ONE.toast('Add a question first.');
   const btn = $('[data-act="send"]'); btn.disabled = true;
-  try {
-    if (!doc.pub || doc.pub.sig !== OF.sig(OF.outgoing(doc.form))) { clearTimeout(pushTimer); await publish(); if (view === 'responses') render(); }
-    sendDialog();
-  } catch (e) { ONE.toast(e.message); }
+  if (!doc.pub || !doc.pub.live || doc.unsent) {
+    const was = !!doc.pub;
+    clearTimeout(cloudTimer); save();
+    if (await push(doc, true)) { if (!was && view !== 'questions') render(); }
+    else if (!doc.pub) ONE.toast('Could not publish the form. Check your connection and try again.');
+  }
   btn.disabled = false;
+  if (doc.pub) sendDialog();
 }
 const linkRow = url => el('div', { class:'link' }, el('a', { href:url, target:'_blank', rel:'noopener', text:url.replace(/^https?:\/\//, '') }), el('button', { class:'btn tonal', html:`${icon('content_copy')}Copy`, onclick:() => ONE.copyText(url, 'Link copied.') }));
 function openSwitch(after){
@@ -116,7 +218,7 @@ function openSwitch(after){
   const word = el('span', { text:box.checked ? 'Accepting responses' : 'Not accepting responses' });
   box.onchange = async () => {
     box.disabled = true;
-    try { await call('POST', `/api/forms/${doc.pub.id}/open`, { open:box.checked }); doc.pub.open = box.checked; doc.updated = Date.now(); save(); word.textContent = box.checked ? 'Accepting responses' : 'Not accepting responses'; after && after(); }
+    try { await call('POST', `/api/forms/${doc.pub.id}/open`, { open:box.checked }); doc.pub.open = box.checked; save(); word.textContent = box.checked ? 'Accepting responses' : 'Not accepting responses'; after && after(); }
     catch (e) { box.checked = !box.checked; ONE.toast(e.message); }
     box.disabled = false;
   };
@@ -128,19 +230,29 @@ function sendDialog(){
     actions:[{ label:'Close' }, { label:'Open the form', kind:'filled', on:() => window.open(url, '_blank', 'noopener') }] });
 }
 function unpublish(){
-  ONE.modal({ title:'Delete the published form?', icon:'delete', width:440, body:'<p>The link stops working and every response is deleted. Your draft stays here. This cannot be undone.</p>', actions:[{ label:'Cancel' }, { label:'Delete', kind:'filled', on:async () => {
-    try { await call('DELETE', '/api/forms/' + doc.pub.id); } catch (e) { if (e.status !== 404) return ONE.toast(e.message); }
-    doc.pub = null; doc.updated = Date.now(); if (lib.docs[doc.id]) lib.docs[doc.id].answers = 0; R = { ...R, id:'', data:null }; save(); paintSend(); render(); ONE.toast('The published form was deleted.');
+  ONE.modal({ title:'Unpublish this form?', icon:'link_off', width:440, body:'<p>The link stops working and every response is deleted. The form itself stays in your account. This cannot be undone.</p>', actions:[{ label:'Cancel' }, { label:'Unpublish', kind:'filled', on:async () => {
+    try { await call('POST', `/api/forms/${doc.pub.id}/unpublish`); } catch (e) { return ONE.toast(e.message); }
+    doc.pub = null; R = { ...R, id:'', data:null }; cache(doc, 0); paintSend(); restState(); render(); ONE.toast('The form is no longer published.');
   } }] });
 }
 
 /* ---------- drawing ---------- */
+/* signed out, or a form still on its way from the account */
+function gate(){
+  if (email === null || opening) return el('section', { class:'card fixed' }, el('div', { class:'spin', role:'status', 'aria-label':opening ? 'Opening the form' : 'Checking your account' }));
+  return empty('cloud', 'Sign in to use oneForm', 'Your forms and the answers people send are kept in your oeper.dev account, so they are on every device and only you can read them.',
+    el('button', { class:'btn filled', html:noHost ? `${icon('open_in_new')}Open on oeper.dev` : `${icon('login')}Sign in`, onclick:signIn }));
+}
 function render(enter){
   sheet.style.setProperty('--accent', doc.form.accent);
-  $$('#tabs [data-view]').forEach(b => { const on = b.dataset.view === view; b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
-  $('#tools').classList.toggle('off', view !== 'questions');
+  const locked = !email || !!opening;
+  $$('#tabs [data-view]').forEach(b => { const on = b.dataset.view === view; b.classList.toggle('active', on); b.setAttribute('aria-selected', on); b.disabled = locked; });
+  $('#tools').classList.toggle('off', view !== 'questions' || locked);
+  $('#docTitle').disabled = locked;
+  $$('[data-act="preview"],[data-act="send"]').forEach(b => { b.disabled = locked; });
   sheet.innerHTML = '';
-  if (view === 'questions') { sheet.append(headCard()); doc.form.items.forEach(it => sheet.append(card(it))); }
+  if (locked) sheet.append(gate());
+  else if (view === 'questions') { sheet.append(headCard()); doc.form.items.forEach(it => sheet.append(card(it))); }
   else if (view === 'settings') drawSettings();
   else drawResponses();
   if (enter) { sheet.classList.remove('enter'); void sheet.offsetWidth; sheet.classList.add('enter'); setTimeout(() => sheet.classList.remove('enter'), 500); }
@@ -398,12 +510,12 @@ function drawSettings(){
   const confirm = el('textarea', { class:'tf', rows:2, maxlength:1000, 'aria-label':'Message after sending', style:{ height:'auto', minHeight:'64px', padding:'10px 12px', width:'100%' }, oninput:e => { s.confirm = e.target.value; dirty(); } }, s.confirm);
   sheet.append(group('Presentation', toggle('progress', 'Show a progress bar', 'For forms with more than one section.'), toggle('shuffle', 'Shuffle question order'), toggle('another', 'Offer to send another response'),
     el('div', { class:'body' }, el('b', { text:'Message after sending' }), confirm)));
-  if (doc.pub) sheet.append(group('Published form', linkRow(linkOf(doc.pub.id)), el('div', { class:'setting' }, openSwitch(), el('button', { class:'btn outlined', html:`${icon('delete')}Delete published form`, onclick:unpublish }))));
+  if (doc.pub) sheet.append(group('Published form', linkRow(linkOf(doc.pub.id)), el('div', { class:'setting' }, openSwitch(), el('button', { class:'btn outlined', html:`${icon('link_off')}Unpublish`, onclick:unpublish }))));
 }
 
 /* ---------- responses ---------- */
 async function loadResponses(quiet){
-  if (!doc.pub || !canSend()) return;
+  if (!doc.pub || !email) return;
   const id = doc.pub.id;
   if (R.id !== id) R = { ...R, id, data:null, at:0, q:'' };
   if (R.loading) return;
@@ -415,8 +527,7 @@ async function loadResponses(quiet){
     R.data = { form:data.form, open:data.open, responses:all };
     if (doc.pub && doc.pub.id === id) {
       doc.pub.open = data.open;
-      if (lib.docs[doc.id]) { lib.docs[doc.id].answers = all.length; store.set('of-lib', lib); }
-      paintCount();
+      countIs(all.length);
       if (view === 'responses' && (changed || !quiet)) render();
     }
   } catch (e) {
@@ -425,11 +536,11 @@ async function loadResponses(quiet){
   } finally { R.loading = false; }
 }
 setInterval(() => { if (view === 'responses' && !document.hidden && sheet.offsetParent) loadResponses(true); }, 20000);
+function countIs(n){ const l = lib(); if (l.docs[doc.id]) { l.docs[doc.id].answers = n; OFLib.write(l); } paintCount(); }
 
 const empty = (ic, title, note, button) => el('section', { class:'card fixed empty' }, el('span', { class:'ms', text:ic }), el('h3', { text:title }), el('div', { text:note }), button || null);
 function drawResponses(){
   if (!doc.pub) return sheet.append(empty('inbox', 'No responses yet', 'Publish the form and share its link to start collecting answers.', el('button', { class:'btn filled', html:`${icon('send')}Publish`, onclick:send })));
-  if (!canSend()) return sheet.append(empty('account_circle', 'Sign in to see responses', 'Only the person who published the form can read them.', el('button', { class:'btn filled', text:'Sign in', onclick:needAccount })));
   const d = R.id === doc.pub.id ? R.data : null;
   if (!d) {
     if (R.error) return sheet.append(empty('cloud_off', 'Could not load the responses', R.error, el('button', { class:'btn tonal', text:'Try again', onclick:() => { R.error = ''; render(); loadResponses(); } })));
@@ -506,7 +617,7 @@ function individual(d, questions){
 }
 function deleteResponses(rid){
   ONE.modal({ title:rid ? 'Delete this response?' : 'Delete all responses?', icon:'delete', width:420, body:'<p>This cannot be undone.</p>', actions:[{ label:'Cancel' }, { label:'Delete', kind:'filled', on:async () => {
-    try { await call('DELETE', `/api/forms/${doc.pub.id}/responses${rid ? '/' + rid : ''}`); R.data.responses = rid ? R.data.responses.filter(x => x.id !== rid) : []; if (lib.docs[doc.id]) { lib.docs[doc.id].answers = R.data.responses.length; store.set('of-lib', lib); } paintCount(); render(); }
+    try { await call('DELETE', `/api/forms/${doc.pub.id}/responses${rid ? '/' + rid : ''}`); R.data.responses = rid ? R.data.responses.filter(x => x.id !== rid) : []; countIs(R.data.responses.length); render(); }
     catch (e) { ONE.toast(e.message); }
   } }] });
 }
@@ -528,13 +639,29 @@ function openPreview(){
 function closePreview(){ if (pv.hidden) return; pv.classList.add('out'); pv._t = setTimeout(() => { pv.hidden = true; pv.classList.remove('out'); $('#pvForm').innerHTML = ''; }, 200); }
 
 /* ---------- documents ---------- */
-function show(){
-  active = 'head'; view = 'questions';
-  if (!doc.form.title && !doc.form.items.length) active = 'head';
-  $('#docTitle').value = titleOf(); setState(doc.pub && doc.pub.sig === OF.sig(OF.outgoing(doc.form)) ? 'Live' : 'Saved'); paintSend(); work.scrollTop = 0; render(true);
+/* draws the current form; keep = the same form refreshed, so stay where the person was */
+function show(keep){
+  if (!keep) { active = 'head'; view = 'questions'; work.scrollTop = 0; }
+  else if (active !== 'head' && !itemById(active)) active = 'head';
+  $('#docTitle').value = titleOf(); restState(); paintSend(); render(!keep);
 }
-function open(d){ flush(); clearTimeout(pushTimer); doc = d; if (lib.docs[doc.id]) { lib.current = doc.id; store.set('of-lib', lib); } ONE.backstage.close(); show(); if (doc.pub) { loadResponses(true); pushTimer = setTimeout(push, 2500); } }
-function openSaved(id){ const d = OF.doc(store.get('of-doc-' + id)); if (!d) return ONE.toast('That form couldn’t be opened.'); d.id = id; open(d); }
+function open(d){
+  flush(); doc = d; opening = '';
+  const l = lib(); if (l.docs[doc.id]) { l.current = doc.id; OFLib.write(l); }
+  ONE.backstage.close(); show();
+  if (doc.pub) loadResponses(true);
+  if (doc.unsent) push();
+}
+async function openSaved(id){
+  const d = OF.doc(store.get('of-doc-' + id));
+  if (d) { d.id = id; return open(d); }
+  const m = entry(id);
+  if (!m || !m.cid) return ONE.toast('That form couldn’t be opened.');
+  if (!email) return; // the sign-in card is showing; it opens once the account is known
+  opening = id; ONE.backstage.close(); render(true);
+  try { const got = await fetchForm(m.cid, id); if (opening === id) open(got); }
+  catch (e) { if (opening !== id) return; opening = ''; if (e.status === 404) uncache(id); doc = blank(); show(); ONE.toast(e.status === 404 ? 'That form no longer exists.' : 'Couldn’t open that form. Check your connection and try again.'); }
+}
 function newForm(tplId){
   const tpl = OF.TEMPLATES.find(t => t.id === tplId) || OF.TEMPLATES[0];
   open(blank(tpl));
@@ -547,32 +674,26 @@ A.load = form => { doc.form = OF.form(form); active = 'head'; view = 'questions'
 function importText(t, name){
   let d = null; try { d = OF.doc(JSON.parse(t)); } catch {}
   if (!d) return ONE.toast('That isn’t a oneForm form.');
-  if (lib.docs[d.id]) d.id = ONE.uid();
-  d.pub = null; // a file is a copy of the form, not of its published link
+  if (!email) return ONE.toast('Sign in to open a form.');
+  const id = OF.newId();
+  // a file is a copy of the form, not of the one in the account or of its published link
+  Object.assign(d, { id, cid:id, pub:null, owner:email, saved:false, base:0, unsent:true, updated:Date.now() });
   if (!d.title) d.title = String(name || '').replace(/\.[^.]+$/, '');
-  open(d); doc.updated = Date.now(); save(); ONE.toast(`Opened “${titleOf()}”.`);
+  open(d); dirty(); ONE.toast(`Opened “${titleOf()}”.`);
 }
 $('#openInput').addEventListener('change', async e => { const fs = [...e.target.files]; e.target.value = ''; for (const f of fs) importText(await f.text(), f.name); });
-function drop(id){
-  store.del('of-doc-' + id); delete lib.docs[id]; if (lib.current === id) lib.current = null; store.set('of-lib', lib);
-  if (doc.id === id) { clearTimeout(saveTimer); saveTimer = 0; clearTimeout(pushTimer); doc = blank(); show(); }
+async function drop(id){
+  const m = entry(id); if (!m) return;
+  while (sending) await sending;
+  if (entry(id) && entry(id).saved) { try { await call('DELETE', '/api/forms/' + entry(id).cid); } catch (e) { if (e.status !== 404) return ONE.toast(e.message); } }
+  uncache(id);
+  if (doc.id === id) { clearTimeout(saveTimer); saveTimer = 0; clearTimeout(cloudTimer); doc = blank(); show(); }
   ONE.backstage.show(ONE.backstage.current || 'home');
 }
 function askDelete(id, m){
-  const d = store.get('of-doc-' + id), live = d && d.pub;
-  ONE.modal({ title:`Delete “${m.title}”?`, width:460, body:live ? '<p>This form is published. You can delete just the copy in this browser (the link keeps working), or also delete the published form and all its responses.</p>' : '<p>It will be removed from this browser.</p>',
-    actions:[{ label:'Cancel' }, { label:live ? 'Delete here only' : 'Delete', kind:live ? 'text' : 'filled', on:() => drop(id) },
-      ...(live ? [{ label:'Delete everywhere', kind:'filled', on:async () => { try { await call('DELETE', '/api/forms/' + d.pub.id); } catch (e) { if (e.status !== 404) return ONE.toast(e.message); } drop(id); } }] : [])] });
-}
-/* a form published from another device: fetch it (answer keys and all, it is the owner asking) */
-async function openPublished(row){
-  const here = Object.keys(lib.docs).find(id => { const d = store.get('of-doc-' + id); return d && d.pub && d.pub.id === row.id; });
-  if (here) return openSaved(here);
-  try {
-    const data = await call('GET', `/api/forms/${row.id}/responses?offset=0`);
-    const d = blank(); d.form = OF.form(data.form); d.pub = { id:row.id, open:data.open, sig:OF.sig(OF.outgoing(d.form)), at:Date.now() }; d.created = row.created || d.created; d.updated = row.updated || d.updated;
-    open(d); lib.docs[d.id] = { answers:row.count }; save(); paintCount();
-  } catch (e) { ONE.toast(e.message); }
+  const n = m.answers || 0;
+  ONE.modal({ title:`Delete “${m.title || 'Untitled form'}”?`, width:460, body:`<p>It is removed from your account and every device.${m.live ? ` Its link stops working and its ${n} response${n === 1 ? ' is' : 's are'} deleted.` : ''} This cannot be undone.</p>`,
+    actions:[{ label:'Cancel' }, { label:'Delete', kind:'filled', on:() => { drop(id); } }] });
 }
 
 const title = $('#docTitle');
@@ -585,31 +706,22 @@ const fmtDate = t => new Date(t).toLocaleDateString(undefined, { day:'numeric', 
 const formRow = (name, note, onOpen, onDelete) => el('div', { class:'formrow' }, el('button', { class:'open', title:name, onclick:onOpen }, el('span', { class:'ms', text:'ballot' }), el('span', {}, el('b', { text:name }), el('small', { text:note }))),
   onDelete ? el('button', { class:'icon-btn', title:'Delete', 'aria-label':'Delete ' + name, html:icon('delete'), onclick:onDelete }) : null);
 function rows(q, max = 300){
-  const list = Object.entries(lib.docs).filter(([, m]) => !q || (m.title || '').toLowerCase().includes(q.toLowerCase())).sort((a, b) => b[1].updated - a[1].updated).slice(0, max);
-  if (!list.length) return el('p', { class:'home-empty', text:q ? 'No forms match that search.' : 'No forms yet. Start one above.' });
+  const l = lib();
+  const list = email ? Object.entries(l.docs).filter(([, m]) => OFLib.visible(l, m) && (!q || (m.title || '').toLowerCase().includes(q.toLowerCase()))).sort((a, b) => b[1].updated - a[1].updated).slice(0, max) : [];
+  if (!list.length) return el('p', { class:'home-empty', text:!email ? 'Sign in to see your forms.' : q ? 'No forms match that search.' : 'No forms yet. Start one above.' });
   return el('div', { class:'forms' }, list.map(([id, m]) => formRow(m.title || 'Untitled form', [m.live ? `Published · ${m.answers || 0} response${m.answers === 1 ? '' : 's'}` : 'Draft', fmtDate(m.updated)].join(' · '), () => openSaved(id), () => askDelete(id, m))));
 }
 const templates = () => el('div', { class:'tpls' }, OF.TEMPLATES.map(t => el('button', { html:`${icon(t.icon)}<span>${esc(t.name)}</span>`, onclick:() => newForm(t.id) })));
-function published(holder){
-  if (!canSend()) return;
-  holder.append(el('h3', { text:'Published from your account' }), el('div', { class:'spin' }));
-  call('GET', '/api/forms').then(r => {
-    holder.lastChild.remove();
-    holder.append(r.forms.length ? el('div', { class:'forms' }, r.forms.map(f => formRow(f.title, `${f.count} response${f.count === 1 ? '' : 's'} · ${f.open ? 'open' : 'closed'} · ${fmtDate(f.updated)}`, () => openPublished(f)))) : el('p', { class:'home-empty', text:'Nothing published yet.' }));
-  }).catch(e => { holder.lastChild.remove(); holder.append(el('p', { class:'home-empty', text:e.message })); });
-}
 ONE.backstage([
   { id:'home', label:'Home', icon:'home', render:b => {
     const search = el('input', { placeholder:'Search your forms', 'aria-label':'Search your forms' }), holder = el('div');
     b.append(el('div', { class:'home-hero' }, el('h1', { text:'Make a form' }), el('label', { class:'home-search', html:icon('search') }, search)), templates(), el('h3', { text:'Your forms' }), holder);
-    const draw = () => { holder.innerHTML = ''; holder.append(rows(search.value)); }; search.oninput = draw; draw(); } },
+    const draw = () => { holder.innerHTML = ''; holder.append(rows(search.value)); }; search.oninput = draw; draw(); sync(); } },
   { id:'open', label:'Open', icon:'folder_open', render:b => {
-    const cloud = el('div');
-    b.append(el('h1', { text:'Open' }), el('div', { class:'bs-row' }, el('button', { class:'btn filled', html:`${icon('upload_file')}Open a .oneform file…`, onclick:() => $('#openInput').click() })), el('h3', { text:'Recent' }), rows('', 12), cloud);
-    published(cloud); } },
+    b.append(el('h1', { text:'Open' }), el('div', { class:'bs-row' }, el('button', { class:'btn filled', html:`${icon('upload_file')}Open a .oneform file…`, onclick:() => $('#openInput').click() })), el('h3', { text:'Recent' }), rows('', 12)); } },
   { id:'export', label:'Export', icon:'ios_share', render:b => {
     const row = ([t, d, ic, fn]) => el('div', { class:'list-item' }, el('span', { class:'ms', text:ic }), el('span', { class:'grow', html:`<b>${t}</b><small>${d}</small>` }), el('button', { class:'btn filled', text:'Save', onclick:() => { ONE.backstage.close(); fn(); } }));
-    b.append(el('h1', { text:'Export' }), el('div', { class:'list' }, ...[['oneForm file (.oneform)', 'The form itself, to edit again here or on another device.', 'data_object', () => ONE.download(fileName() + '.oneform', JSON.stringify(Object.assign({}, doc, { pub:null, title:titleOf() })), 'application/json')], ['Responses (.csv)', 'One row a response, for any spreadsheet.', 'table_chart', () => { if (R.data) A.csv(); else loadResponses(true).then(A.csv); }]].map(row))); } },
+    b.append(el('h1', { text:'Export' }), el('div', { class:'list' }, ...[['oneForm file (.oneform)', 'The form itself, to edit again here or on another device.', 'data_object', () => ONE.download(fileName() + '.oneform', JSON.stringify({ v:1, id:doc.id, title:titleOf(), named:doc.named, form:doc.form, created:doc.created, updated:doc.updated }), 'application/json')], ['Responses (.csv)', 'One row a response, for any spreadsheet.', 'table_chart', () => { if (R.data) A.csv(); else loadResponses(true).then(A.csv); }]].map(row))); } },
   '-',
   { id:'close', label:'Close', icon:'close', render:() => { flush(); ONE.backstage.show('home'); } }
 ]);
@@ -624,16 +736,19 @@ addEventListener('keydown', e => {
   if (ONE.topModal()) return;
   if (e.key === 'Escape' && !pv.hidden) return closePreview();
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
-  if (mod && k === 's') { e.preventDefault(); save(); ONE.toast('Saved.'); }
+  if (!email) return;
+  if (mod && k === 's') { e.preventDefault(); save(); push().then(() => ONE.toast(doc.unsent ? 'Kept on this device. It will save to your account when you are back online.' : 'Saved to your account.')); }
   else if (mod && e.shiftKey && k === 'enter') { e.preventDefault(); addQuestion(); }
   else if (mod && k === 'p') { e.preventDefault(); openPreview(); }
 });
 
 /* ---------- boot ---------- */
-const pendId = ONE.pendingOpen(), pend = pendId && OF.doc(store.get('of-doc-' + pendId));
-const last = !pend && lib.current && OF.doc(store.get('of-doc-' + lib.current));
-doc = pend || last || blank();
+adopt();
+const wanted = ONE.pendingOpen() || lib().current;
+doc = (wanted && OF.doc(store.get('of-doc-' + wanted))) || blank();
+/* a form that is in the account but not cached here is fetched once the account is known */
+if (wanted && doc.id !== wanted && entry(wanted)) doc = Object.assign(blank(), { id:wanted, cid:entry(wanted).cid, saved:true, unsent:false, owner:entry(wanted).owner || '' });
 show();
-if (doc.pub) setTimeout(() => { loadResponses(true); push(); }, 1500);
+watchAccount();
 ONE.onOpenRequest = openSaved;
 ONE.onNewRequest = () => newForm('blank');

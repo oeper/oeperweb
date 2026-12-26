@@ -45,7 +45,16 @@ assert.equal(grade(def, { b: 'Noodles', c: ['Egg'] }).score, 0);
 // the routes, over a small stand-in for the ledger
 const forms = new Map(), sent = [];
 const ledger = {
-  formSave: (email, id, title, d, open) => { forms.set('form12345678', { owner: email, def: d, open }); return { ok: true, id: 'form12345678', open, count: 0 }; },
+  formDraftSave: (email, id, f) => {
+    const row = forms.get(id);
+    if (!row && f.base) return { ok: false, reason: 'gone' };
+    if (row && row.owner !== email) return { ok: false, reason: 'owner' };
+    if (row && row.updated !== f.base) return { ok: false, reason: 'conflict', updated: row.updated };
+    const published = f.publish || !!row?.published, updated = (row?.updated || 0) + 1;
+    forms.set(id, { owner: email, draft: f.draft, def: published && f.def ? f.def : row?.def || '', open: true, published, updated });
+    return { ok: true, updated, published, open: true, live: published && !!f.def, count: 0 };
+  },
+  formDraft: (email, id) => (forms.get(id)?.owner === email ? forms.get(id) : null),
   formGet: id => forms.get(id) || null,
   formAnswer: (id, r) => { sent.push(r); return { ok: true }; },
   formResponses: (email, id) => (forms.get(id)?.owner === email ? { def: forms.get(id).def, open: true, count: sent.length, rows: sent.map((r, i) => ({ id: 'r' + i, at: 1, ...r })) } : null),
@@ -58,8 +67,21 @@ const call = async (method, path, { user, body } = {}) => {
   });
   return { status: res.status, ...(await res.json()) };
 };
-assert.equal((await call('POST', '/api/forms', { body: { form: raw } })).status, 401, 'publishing needs a sign-in');
-assert.equal((await call('POST', '/api/forms', { user: 'me', body: { form: raw } })).id, 'form12345678');
+const save = (user, extra) => call('PUT', '/api/forms/form12345678', { user, body: { doc: { title: '', named: false, form: raw }, ...extra } });
+assert.equal((await save(null)).status, 401, 'saving needs a sign-in');
+const first = await save('me');
+assert.deepEqual([first.status, first.published], [200, false]);
+assert.equal((await call('GET', '/api/forms/form12345678')).status, 404, 'a draft is not public');
+assert.equal((await call('POST', '/api/forms/form12345678/respond', { body: { answers: { a: 'a@b.co' } } })).status, 404);
+const mine = await call('GET', '/api/forms/form12345678/draft', { user: 'me' });
+assert.equal(mine.form.items[1].answer[0], 'Rice', 'the owner gets the whole draft back');
+assert.equal((await call('GET', '/api/forms/form12345678/draft', { user: 'someone else' })).status, 404);
+assert.equal((await save('someone else', { base: first.updated })).status, 404);
+assert.equal((await save('me', { base: 999 })).status, 409, 'a save from an old version is refused');
+assert.equal((await save('me')).status, 409);
+const published = await save('me', { base: first.updated, publish: true });
+assert.deepEqual([published.published, published.live], [true, true]);
+assert.equal((await call('PUT', '/api/forms/gone12345678', { user: 'me', body: { doc: { form: raw }, base: 5 } })).status, 410);
 const seen = await call('GET', '/api/forms/form12345678');
 assert.equal(seen.open, true);
 assert.ok(!JSON.stringify(seen).includes('"answer"'));

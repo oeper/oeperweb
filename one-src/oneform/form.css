@@ -106,7 +106,7 @@ select.tf option{background:var(--surface-low);color:var(--on-surface)}
 .ans{margin-top:10px;padding:9px 12px;border-radius:10px;background:var(--surface-low);white-space:pre-wrap;overflow-wrap:anywhere}
 .ans.none{color:var(--on-surface-variant);font-style:italic}
 .empty{text-align:center;color:var(--on-surface-variant);padding:34px 12px}
-.empty .ms{font-size:52px;opacity:.55;display:block;margin:0 auto 10px}
+.empty > .ms{font-size:52px;opacity:.55;display:block;margin:0 auto 10px}
 .empty .btn{margin-top:14px}
 .spin{width:30px;height:30px;margin:24px auto;border-radius:50%;border:3px solid var(--surface-highest);border-top-color:var(--primary);animation:spin .8s linear infinite}
 

@@ -161,7 +161,9 @@ function pdfFiles(){
 }
 async function loadFiles(){
   const list = [];
-  Object.entries(LIBS).forEach(([app, [key]]) => { const lib = store.get(key, { docs:{} }); Object.entries(lib.docs || {}).forEach(([id, m]) => list.push({ app, id, title:m.title || 'Untitled', updated:m.updated || 0, meta:meta(app, m) })); });
+  Object.entries(LIBS).forEach(([app, [key]]) => { const lib = store.get(key, { docs:{} }); Object.entries(lib.docs || {}).forEach(([id, m]) => {
+    if (app === 'form' && m.owner && m.owner !== lib.account) return; // forms cached for another account, or while signed out
+    list.push({ app, id, title:m.title || 'Untitled', updated:m.updated || 0, meta:meta(app, m) }); }); });
   list.push(...await pdfFiles());
   files = list.sort((a, b) => b.updated - a.updated);
   renderApps(); renderFiles();

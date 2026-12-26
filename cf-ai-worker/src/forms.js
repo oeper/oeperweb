@@ -1,8 +1,9 @@
-// oneForm (one-src/oneform + oeper.dev/form): published forms and the answers people send.
-// The form's owner publishes a copy of it here; anyone with the link can fill it in. Answer keys never leave the worker.
+// oneForm (one-src/oneform + oeper.dev/form): every form its owner makes, and the answers people send.
+// Forms live here, not in the browser: the editor saves its draft as you work, and once published the public copy follows it.
+// Anyone with the link can fill a published form in. Answer keys never leave the worker (except to the form's owner).
 // Storage is the Ledger's SQL tables `forms` and `formres` (ledger.js).
 
-export const FORM_LIMITS = { forms: 100, items: 100, options: 100, defChars: 120000, answerChars: 30000, responses: 5000, bytes: 10 * 1024 * 1024 };
+export const FORM_LIMITS = { forms: 200, draftChars: 360000, items: 100, options: 100, defChars: 120000, answerChars: 30000, responses: 5000, bytes: 10 * 1024 * 1024 };
 
 export const TYPES = ['short', 'long', 'choice', 'checks', 'dropdown', 'scale', 'rating', 'grid', 'checkgrid', 'date', 'time', 'title', 'page'];
 const ASKS = t => t !== 'title' && t !== 'page';
@@ -174,7 +175,7 @@ export async function handleForms(request, env, url, d) {
   // ── anyone with the link ──
   if (id && !what && method === 'GET') {
     const row = await led.formGet(id);
-    if (!row) return json({ error: 'This form does not exist any more.' }, 404);
+    if (!row || !row.published) return json({ error: 'This form does not exist any more.' }, 404);
     const def = JSON.parse(row.def);
     if (!row.open) return json({ id, open: false, title: def.title, accent: def.accent });
     return json({ id, open: true, form: publicForm(def), mine: !!user && user.email === row.owner });
@@ -183,7 +184,7 @@ export async function handleForms(request, env, url, d) {
     const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
     if (tooFast(id + ':' + ip)) return json({ error: 'Too many answers from this network. Try again in a few minutes.' }, 429);
     const row = await led.formGet(id);
-    if (!row) return json({ error: 'This form does not exist any more.' }, 404);
+    if (!row || !row.published) return json({ error: 'This form does not exist any more.' }, 404);
     if (!row.open) return json({ error: 'This form is not accepting responses.' }, 403);
     const def = JSON.parse(row.def);
     const needs = def.settings.collectEmail || def.settings.oneResponse;
@@ -215,17 +216,42 @@ export async function handleForms(request, env, url, d) {
   // ── the form's owner ──
   if (!user) return json({ error: 'Sign in first.' }, 401);
   if (!id && method === 'GET') return json({ forms: await led.formList(user.email) });
-  if (!id && method === 'POST') {
-    const b = await body(request, FORM_LIMITS.defChars + 2000);
-    if (!b) return json({ error: 'This form is too big to publish.' }, 413);
-    const def = cleanForm(b.form);
-    if (!def) return json({ error: 'Add at least one question first (and keep the form a reasonable size).' }, 400);
-    const r = await led.formSave(user.email, FORM_ID.test(b.id || '') ? b.id : '', def.title, JSON.stringify(def), b.open !== false, FORM_LIMITS.forms);
-    if (!r.ok) return json({ error: `You have ${FORM_LIMITS.forms} published forms already. Delete one first.` }, 429);
-    return json({ id: r.id, url: 'https://oeper.dev/form?f=' + r.id, open: r.open, count: r.count });
-  }
   const any = d.isOwner(user);
   const no = () => json({ error: 'This form does not exist, or it is not yours.' }, 404);
+
+  // saving from the editor. `base` is the version the editor started from, so two devices cannot silently overwrite each other
+  if (id && !what && method === 'PUT') {
+    const b = await body(request, FORM_LIMITS.draftChars);
+    if (!b) return json({ error: 'This form is too big to save. Remove some text or options.' }, 413);
+    const doc = b.doc;
+    if (!doc || typeof doc !== 'object' || !doc.form || typeof doc.form !== 'object' || !Array.isArray(doc.form.items)) return json({ error: 'That is not a form.' }, 400);
+    // `out` = the form as people should see it (the editor numbers empty options there); the draft keeps what was typed
+    const def = cleanForm(b.out || doc.form);
+    if (b.publish && !def) return json({ error: 'Add at least one question first (and keep the form a reasonable size).' }, 400);
+    const title = (doc.named && str(doc.title, 200).trim()) || str(doc.form.title, 200).trim() || 'Untitled form';
+    const r = await led.formDraftSave(user.email, id, {
+      title,
+      draft: JSON.stringify({ title, named: !!doc.named, form: doc.form }),
+      def: def ? JSON.stringify(def) : '',
+      questions: doc.form.items.filter(i => i && ASKS(i.type)).length,
+      publish: !!b.publish,
+      base: Number(b.base) || 0,
+    }, FORM_LIMITS.forms);
+    if (!r.ok) {
+      if (r.reason === 'gone') return json({ error: 'This form was deleted on another device.' }, 410);
+      if (r.reason === 'conflict') return json({ error: 'This form was changed on another device.', updated: r.updated }, 409);
+      if (r.reason === 'limit') return json({ error: `You have ${FORM_LIMITS.forms} forms already. Delete one first.` }, 429);
+      return no();
+    }
+    return json({ id, updated: r.updated, published: r.published, open: r.open, live: r.live, count: r.count, url: r.published ? 'https://oeper.dev/form?f=' + id : undefined });
+  }
+  if (id && what === 'draft' && method === 'GET') {
+    const r = await led.formDraft(user.email, id);
+    if (!r) return no();
+    const doc = r.draft ? JSON.parse(r.draft) : { title: r.title, named: false, form: JSON.parse(r.def) };
+    return json({ id, ...doc, created: r.created, updated: r.updated, published: !!r.published, open: !!r.open, count: r.count, live: !!r.published && !!cleanForm(doc.form) });
+  }
+  if (id && what === 'unpublish' && method === 'POST') return (await led.formUnpublish(user.email, id)) ? json({ ok: true }) : no();
   if (id && what === 'open' && method === 'POST') {
     const b = await body(request, 200);
     return (await led.formOpen(user.email, id, !!(b && b.open))) ? json({ ok: true, open: !!(b && b.open) }) : no();
@@ -235,6 +261,7 @@ export async function handleForms(request, env, url, d) {
     const offset = int(url.searchParams.get('offset'), 0, FORM_LIMITS.responses, 0);
     const r = await led.formResponses(user.email, id, offset);
     if (!r) return no();
+    if (!r.def) return json({ error: 'This form is not published.' }, 404);
     return json({ form: JSON.parse(r.def), open: r.open, count: r.count, responses: r.rows.map(x => ({ id: x.id, at: x.at, email: x.email || undefined, score: x.score ?? undefined, max: x.max ?? undefined, answers: JSON.parse(x.body) })) });
   }
   if (id && what === 'responses' && method === 'DELETE') return (await led.formResponsesDelete(user.email, id, rid || '')) ? json({ ok: true }) : no();
