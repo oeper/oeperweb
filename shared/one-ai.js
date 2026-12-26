@@ -13,7 +13,8 @@
 // behavior change needs its `?v=N` bumped where one-src/bundle.py adds the script
 // tag (and in the published one/index.html).
 
-import { aiFeaturesEnabled, onAiFeaturesChange, askAI } from '/shared/ai-features.js?v=9';
+import { aiFeaturesEnabled, onAiFeaturesChange, askAI, AI_ENDPOINT } from '/shared/ai-features.js?v=10';
+import { providerLabel } from '/shared/ai-provider.js?v=4';
 import { readFileForAI, isImage } from '/shared/ai-files.js?v=2';
 import { faceMarkup, mountFace, setEmotion, flashEmotion, currentEmotion, gestureFor, GESTURE_MS } from '/shared/epic-face.js?v=17';
 
@@ -326,6 +327,21 @@ function injectStyles() {
   .oai-head{display:flex;align-items:center;gap:10px;padding:16px 12px 12px 18px}
   .oai-head b{font-size:17px;font-weight:600}.oai-head small{color:var(--on-surface-variant);font-size:12px;margin-left:2px}
   .oai-head .grow{flex:1}
+  .oai-model{display:flex;align-items:center;gap:2px;border:none;background:none;color:var(--on-surface-variant);font:600 15px "Google Sans",sans-serif;padding:4px 4px 4px 8px;margin-left:-6px;border-radius:10px;cursor:pointer;white-space:nowrap;transition:background .15s}
+  .oai-model:hover:not(:disabled){background:var(--hover,rgba(128,128,128,.16))}
+  .oai-model:disabled{cursor:default;padding-right:8px}
+  .oai-model:disabled .ms{display:none}
+  .oai-model .ms{font-size:20px;transition:transform .2s}
+  .oai-model[aria-expanded="true"] .ms{transform:rotate(180deg)}
+  .oai-menu{position:absolute;z-index:3;width:270px;max-width:calc(100% - 20px);padding:6px;border-radius:18px;background:var(--surface-high,#e7e8ee);box-shadow:0 10px 30px rgba(0,0,0,.35);transform-origin:top left;animation:oaiMenuIn .18s cubic-bezier(.2,0,0,1)}
+  .oai-menu.out{animation:oaiMenuOut .14s cubic-bezier(.3,0,1,1) forwards;pointer-events:none}
+  @keyframes oaiMenuIn{from{opacity:0;transform:translateY(-6px) scale(.9)}}
+  @keyframes oaiMenuOut{to{opacity:0;transform:translateY(-4px) scale(.94)}}
+  .oai-menu button{display:flex;align-items:center;gap:10px;width:100%;border:none;background:none;color:var(--on-surface);text-align:left;padding:9px 12px;border-radius:12px;cursor:pointer;font:inherit}
+  .oai-menu button:hover{background:var(--hover,rgba(128,128,128,.16))}
+  .oai-menu button>span:first-child{flex:1;min-width:0;display:flex;flex-direction:column}
+  .oai-menu strong{font-weight:600}.oai-menu small{color:var(--on-surface-variant);font-size:11.5px}
+  .oai-menu em{font-style:normal;font-size:11px;font-weight:600;color:var(--primary)}
   .oai-x{width:36px;height:36px;border:none;border-radius:50%;background:none;color:inherit;cursor:pointer;display:grid;place-items:center}.oai-x:hover{background:var(--surface-high)}
   .oai-ctx{margin:0 16px;padding:10px 12px;border-radius:14px;background:var(--surface-low,#f3f3f9);color:var(--on-surface-variant);font-size:12.5px;line-height:1.45;display:flex;gap:8px;align-items:flex-start}
   .oai-ctx .ms{font-size:18px;color:var(--primary);flex-shrink:0}
@@ -414,7 +430,7 @@ function build() {
   panel.className = 'oai-panel';
   panel.hidden = true;
   panel.innerHTML = `
-    <div class="oai-head"><span class="oai-face" style="color:var(--primary);display:flex">${faceMarkup('')}</span><b>epic AI</b><small id="oaiApp"></small><span class="grow"></span>
+    <div class="oai-head"><span class="oai-face" style="color:var(--primary);display:flex">${faceMarkup('')}</span><b>epic AI</b><button class="oai-model" type="button" id="oaiModel" title="Choose the model" aria-haspopup="menu" aria-expanded="false" disabled><span id="oaiModelName">Gemma</span><span class="ms" aria-hidden="true">expand_more</span></button><small id="oaiApp"></small><span class="grow"></span>
       <button class="oai-new" type="button" id="oaiNew" title="New chat" aria-label="New chat"><span class="ms" aria-hidden="true">add_comment</span></button>
       <button class="oai-x" type="button" id="oaiClose" title="Close"><span class="ms" aria-hidden="true">close</span></button></div>
     <div class="oai-ctx"><span class="ms" aria-hidden="true">article</span><span id="oaiCtx"></span></div>
@@ -436,6 +452,7 @@ function build() {
     app: $('#oaiApp'), ctx: $('#oaiCtx'), chips: $('#oaiChips'), prompt: $('#oaiPrompt'), send: $('#oaiSend'), result: $('#oaiResult'),
     replace: $('#oaiReplace'), insert: $('#oaiInsert'), copy: $('#oaiCopy'), acts: $('#oaiActs'),
     file: $('#oaiFile'), fileName: $('#oaiFileName'), fileIn: $('#oaiFileIn'),
+    model: $('#oaiModel'), modelName: $('#oaiModelName'),
 
   };
   // The face in the panel head shows what epic AI is doing. Every long job (chat, picture, deep notes) disables Send while it runs, so that is the
@@ -458,6 +475,8 @@ function build() {
   ui.chips.innerHTML = ACTIONS.map((a, i) => `<button class="oai-chip" type="button" data-i="${i}" hidden>${esc(a.label)}</button>`).join('');
   ui.chips.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b && !ui.send.disabled) { const a = ACTIONS[b.dataset.i]; if (a.find) { ui.prompt.value = 'Find the song '; ui.prompt.focus(); ui.prompt.setSelectionRange(ui.prompt.value.length, ui.prompt.value.length); } else if (a.pic) { ui.prompt.value = 'Draw a picture of '; ui.prompt.focus(); ui.prompt.setSelectionRange(ui.prompt.value.length, ui.prompt.value.length); } else if (a.deep) runDeep(a.instr); else run(a.instr); } });
   $('#oaiClose').onclick = closePanel;
+  ui.model.onclick = () => (menu ? closeModelMenu() : openModelMenu());
+  panel.addEventListener('pointerdown', e => { if (menu && !e.target.closest('.oai-menu, .oai-model')) closeModelMenu(); });
   $('#oaiNew').onclick = () => { if (busy) { busy.abort(); busy = null; } hist = []; saveHist(); renderHistory(); refresh(); ui.prompt.focus(); };
   $('#oaiClip').onclick = () => ui.fileIn.click();
   ui.fileIn.onchange = () => { const f = ui.fileIn.files[0]; ui.fileIn.value = ''; if (f) attachFile(f); };
@@ -470,7 +489,60 @@ function build() {
   ui.replace.onclick = () => applyToDocument('replace', lastAnswer);
   ui.insert.onclick = () => applyToDocument('insert', lastAnswer);
   ui.copy.onclick = async () => { try { await navigator.clipboard.writeText(lastAnswer); toast('Copied.'); } catch { toast('Couldn\'t copy.'); } };
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) closePanel(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) { if (menu) closeModelMenu(); else closePanel(); } });
+}
+
+// Which model answers in this panel. The saved choice is the same one as on the epic AI page ('' = Gemma, the free one).
+const MODEL_KEY = 'oe-ai-model';
+let models = [];      // the worker's list: { key, label, note, locked }
+let menu = null;      // the open model menu
+let watching = false; // told about sign-in / sign-out
+const savedModel = () => { try { return localStorage.getItem(MODEL_KEY) || 'gemma'; } catch { return 'gemma'; } };
+const shortModel = label => String(label || '').replace(/^Claude\s+/, '').replace(/\s+[\d.]+.*$/, '');
+const cloudToken = async () => { try { return (await window.ONE_CLOUD.token()) || null; } catch { return null; } };
+function paintModel() {
+  const own = providerLabel(); // a provider of the person's own, set up in settings, answers instead
+  const m = models.find(x => x.key === savedModel() && !x.locked);
+  ui.modelName.textContent = own || (m ? shortModel(m.label) : 'Gemma');
+  ui.model.disabled = !!own || models.length < 2; // nothing to choose from: signed out, or no access to another model
+}
+async function loadModels() {
+  if (!watching && window.ONE_CLOUD && window.ONE_CLOUD.onAccount) { watching = true; window.ONE_CLOUD.onAccount(() => loadModels()); }
+  const token = await cloudToken();
+  try { const r = await fetch(AI_ENDPOINT + '/api/models', token ? { headers: { Authorization: 'Bearer ' + token } } : undefined); if (r.ok) models = (await r.json()).models || []; } catch {}
+  paintModel();
+}
+// What to ask for with a message. null = Gemma, asked for without signing in and not counted, as before.
+async function pickedModel() {
+  const key = savedModel();
+  if (key === 'gemma' || !models.some(m => m.key === key && !m.locked)) return null;
+  const token = await cloudToken();
+  return token ? { key, token } : null;
+}
+function closeModelMenu() {
+  if (!menu) return;
+  const m = menu; menu = null;
+  ui.model.setAttribute('aria-expanded', 'false');
+  m.classList.add('out'); setTimeout(() => m.remove(), 140);
+}
+function openModelMenu() {
+  const cur = savedModel();
+  menu = document.createElement('div');
+  menu.className = 'oai-menu'; menu.setAttribute('role', 'menu');
+  menu.innerHTML = models.map(m => `<button type="button" role="menuitemradio" aria-checked="${m.key === cur}" data-k="${esc(m.key)}"><span><strong>${esc(shortModel(m.label))}</strong><small>${esc(m.note || '')}</small></span>${m.locked ? '<em>oeper+</em>' : m.key === cur ? '<span class="ms" aria-hidden="true">check</span>' : ''}</button>`).join('');
+  menu.addEventListener('click', e => {
+    const b = e.target.closest('[data-k]'); if (!b) return;
+    const m = models.find(x => x.key === b.dataset.k);
+    closeModelMenu();
+    if (!m) return;
+    if (m.locked) { window.open('/plus', '_blank', 'noopener'); return; }
+    try { localStorage.setItem(MODEL_KEY, m.key === 'gemma' ? '' : m.key); } catch {}
+    paintModel();
+  });
+  panel.append(menu);
+  menu.style.left = Math.max(10, Math.min(ui.model.offsetLeft, panel.clientWidth - menu.offsetWidth - 10)) + 'px';
+  menu.style.top = (ui.model.offsetTop + ui.model.offsetHeight + 6) + 'px';
+  ui.model.setAttribute('aria-expanded', 'true');
 }
 
 function refresh() {
@@ -729,6 +801,10 @@ async function run(instruction) {
         am.b.textContent = shown(t) || (/<<(map|mapedit)/.test(t) ? 'Building the mind map...' : /<<notes/.test(t) ? 'Writing the notes...' : /<<page(edit|add)/.test(t) ? 'Updating the page...' : /<<site/.test(t) ? 'Updating your site...' : /<<(cells|sheetedit)/.test(t) ? 'Updating the spreadsheet...' : /<<(slides|slideedit)/.test(t) ? 'Building the slides...' : /<<qrcode/.test(t) ? 'Setting up the code...' : /<<mcq/.test(t) ? 'Writing the quiz questions...' : /<<cards/.test(t) ? 'Writing the flashcards...' : /<<quiz/.test(t) ? 'Writing the quiz...' : ''); scrollLog();
       },
     };
+    opts.model = await pickedModel();
+    // says under the answer which model wrote it, when it was not Gemma (or had to be)
+    let by = null;
+    opts.onModel = m => { if (!by) { by = document.createElement('small'); am.d.append(by); } by.textContent = m.fellBack ? 'Answered by Gemma' : shortModel(m.label); };
     let reply = await askAI(msgs, opts);
     // The model stream sometimes ends before any answer text (a dropped connection): try once more before giving up.
     if (!reply.trim() && !mine.signal.aborted) { th.status('The connection dropped. Trying again...'); reply = await askAI(msgs, opts); }
@@ -1244,6 +1320,7 @@ function openPanel() {
   panel.classList.remove('out');
   panel.hidden = false;
   refresh();
+  loadModels();
   ui.prompt.focus();
   // Follow the selection while the panel is open.
   const f = activeFrame();
@@ -1262,6 +1339,7 @@ const isOpen = () => !!panel && !panel.hidden && !panel.classList.contains('out'
 let leaving = 0;
 function closePanel() {
   if (busy) { busy.abort(); busy = null; }
+  closeModelMenu();
   // slide out the way it came in, then take it off the page
   panel.classList.add('out');
   clearTimeout(leaving);

@@ -54,7 +54,12 @@ export async function askAI(messages, opts) {
 }
 async function askOnce(messages, opts) {
   // the oeper.dev model, or the person's own provider when they set one up in settings (see ai-provider.js)
-  const res = await chatFetch(AI_ENDPOINT, { messages, quiet: (opts && opts.onThinking) ? undefined : true }, opts && opts.signal);
+  const body = { messages, quiet: (opts && opts.onThinking) ? undefined : true };
+  // a model picked by the person ({ key, token }), for normal answers only: the worker gives another model just to someone signed in, and counts it
+  const pick = opts && opts.model;
+  let headers;
+  if (pick && body.quiet === undefined) { Object.assign(body, { model: pick.key, app: 'epicai', taskTools: false }); headers = { Authorization: 'Bearer ' + pick.token }; }
+  const res = await chatFetch(AI_ENDPOINT, body, opts && opts.signal, headers);
   if (!res.ok || !res.body) {
     let msg = `Server error (${res.status})`;
     try { msg = (await res.json()).error || msg; } catch {}
@@ -92,6 +97,7 @@ async function askOnce(messages, opts) {
       try {
         const evt = JSON.parse(payload);
         if (evt.meta) { meta = evt.meta; continue; }
+        if (evt.model && opts && opts.onModel) { opts.onModel(evt.model); continue; }
         if (evt.status && opts && opts.onStatus) { opts.onStatus(String(evt.status)); continue; }
         const delta = (evt.choices || [{}])[0].delta || {};
         const thought = delta.reasoning_content || delta.reasoning;
