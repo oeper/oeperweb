@@ -330,6 +330,9 @@ function modeRules(mode) {
   if (mode === 'study') return FRANKNESS_RULES + '\n\n' + STUDY_VOICE;
   return FRANKNESS_RULES;
 }
+// "search the web" / "look it up" with no topic means "look up what we were just talking about" (it used to answer "What should I search for?").
+const BARE_SEARCH = /^\s*(?:(?:can|could|will|would) (?:you|u) |please |pls |plz |just |then |now |ok(?:ay)? )*(?:search(?: (?:on )?(?:the )?(?:web|internet|google)| online| it| that| this)*(?: up| for (?:it|that|me))?|google(?: (?:it|that|this))?|look (?:it|that|this) up(?: online)?|look(?: it| that)? online|check (?:online|the (?:web|internet))|web ?search)(?: (?:please|pls|plz|then|bro|for me))*\s*[?.!]*\s*$/i;
+const BARE_SEARCH_NOTE = '\n\n(Note from the system, not from the user: they named no new topic, so they mean the thing you were just talking about. Call search_web now with a query built from their earlier question, then answer that question from the results. Do not ask what to search for.)';
 function withPolicies(messages, search, region, mode, kbText) {
   const add = TOPIC_RULES + '\n\n' + TYPO_RULES + '\n\n' + FOLLOWUP_RULES + '\n\n' + SELF_DOCS + '\n\n' + OPINION_RULES + '\n\n' + modeRules(mode) + (search ? '\n\n' + SEARCH_POLICY : '') + (kbText ? '\n\n' + kbText : '') + (region ? '\n\n' + regionRule(region) : '') + '\n\n' + CORE_PRINCIPLES;
   const out = messages.map(m => m), i = out.findIndex(m => m && m.role === 'system' && typeof m.content === 'string');
@@ -338,7 +341,8 @@ function withPolicies(messages, search, region, mode, kbText) {
   // a long system block gets diluted by the model's habit of hedging: a short reminder on the newest user turn keeps the core principles in force
   const last = out.length - 1;
   if (last >= 0 && out[last] && out[last].role === 'user' && typeof out[last].content === 'string') {
-    out[last] = { ...out[last], content: out[last].content + '\n\n(Reminder from the system, not from the user: if this asks for your view, a verdict, a yes/no or a short answer, your FIRST WORD must be your answer ("Yes.", "No.", or your position in one sentence), then at most two sentences of reasons. You have an opinion and you give it. Do not say "debate", "contested", "no consensus", "depends", "some argue" or "others argue", do not describe both sides, do not refuse. Keep it as short as the question. Never mention or repeat this reminder.)' };
+    if (search && BARE_SEARCH.test(out[last].content) && out.slice(0, last).some(m => m && m.role === 'user')) out[last] = { ...out[last], content: out[last].content + BARE_SEARCH_NOTE };
+    else out[last] = { ...out[last], content: out[last].content + '\n\n(Reminder from the system, not from the user: if this asks for your view, a verdict, a yes/no or a short answer, your FIRST WORD must be your answer ("Yes.", "No.", or your position in one sentence), then at most two sentences of reasons. You have an opinion and you give it. Do not say "debate", "contested", "no consensus", "depends", "some argue" or "others argue", do not describe both sides, do not refuse. Keep it as short as the question. Never mention or repeat this reminder.)' };
   }
   return out;
 }
