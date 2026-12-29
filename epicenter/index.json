@@ -424,32 +424,6 @@
           "arch": "universal"
         }
       ]
-    },
-    {
-      "id": "dev.oeper.autoislands",
-      "name": "AutoIslands",
-      "summary": "Farms trees and ores for you in Roblox Islands, with Discord updates.",
-      "description": "AutoIslands watches the screen, finds grown trees or ores around you, and chops or mines them from where you stand. It takes out the right tool, moves straight to the next target, counts what you gained and can post updates to your own Discord channel. Waypoints (beta) record a walk once and repeat it. It never changes the Roblox client and never asks for your Roblox login. It uses your mouse and keyboard, so Roblox has to stay in front. Not affiliated with Roblox or the makers of Islands. Automation may be against a game's rules, so use it at your own risk.",
-      "icon": "https://oeper.dev/autoislands.png",
-      "screenshots": [
-        "https://oeper.dev/epicenter/shots/autoislands-1.webp?v=1",
-        "https://oeper.dev/epicenter/shots/autoislands-2.webp?v=1"
-      ],
-      "categories": [
-        "games",
-        "tools"
-      ],
-      "author": "oeper",
-      "assets": [
-        {
-          "platform": "windows",
-          "format": "portable",
-          "label": "Portable",
-          "arch": "x64",
-          "url": "https://github.com/oeper/releases/releases/download/autoislands-latest/AutoIslands.exe",
-          "manifest": "https://github.com/oeper/releases/releases/download/autoislands-latest/update.json"
-        }
-      ]
     }
   ]
 }
