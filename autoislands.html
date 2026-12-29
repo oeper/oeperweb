@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AutoIslands — oeper.dev</title>
+<meta name="description" content="Watch AutoIslands play a Roblox Islands farm by itself: it finds the ores, mines them, walks to the chests and empties them.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="https://oeper.dev/icon.svg" type="image/svg+xml">
+<script src="/shared/theme-boot.js?v=23" data-cfasync="false"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,300;8..144,400;8..144,500;8..144,600&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/shared/fonts.css?v=1">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root { --md-sys-color-background: #111318; --md-sys-color-surface: #1a1c22; --md-sys-color-surface-variant: #2f353d; --md-sys-color-primary: #a8c7fa; --md-sys-color-on-primary: #062e6f; --md-sys-color-secondary-container: #33485d; --md-sys-color-on-secondary-container: #d2e4ff; --md-sys-color-on-surface: #e2e2e6; --md-sys-color-on-surface-variant: #c4c7c5; --md-sys-color-outline: #43474e;
+    --clay: #ec5a43; --fall: #fab41c; --seen: #7dff7a; }
+  body { min-height: 100vh; background-color: var(--md-sys-color-background); background-image: var(--oe-bg-image, none); color: var(--md-sys-color-on-surface); font-family: var(--oe-font-override, 'Google Sans', 'Roboto Flex', system-ui, sans-serif); -webkit-font-smoothing: antialiased; }
+  :focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px; }
+  .page { max-width: 1080px; margin: 0 auto; padding: 48px 24px 110px; }
+  h1 { font-size: clamp(2.2rem, 6vw, 3.4rem); font-weight: 400; letter-spacing: -.5px; line-height: 1.1; }
+  h2 { font-size: clamp(1.4rem, 3vw, 1.75rem); font-weight: 500; line-height: 1.25; text-wrap: balance; }
+  p { font-size: 16px; line-height: 1.6; color: var(--md-sys-color-on-surface-variant); max-width: 62ch; text-wrap: pretty; }
+  .lead { font-size: 18px; margin: 12px 0 28px; }
+  section { margin-top: 84px; }
+  section > p { margin-top: 10px; }
+
+  .screen { position: relative; border-radius: 22px; overflow: hidden; background: #000; }
+  .screen video, .screen canvas { display: block; width: 100%; height: auto; }
+  .screen video, .screen canvas { transform: scale(1.035); transform-origin: 100% 100%; }
+  .screen canvas { position: absolute; inset: 0; height: 100%; pointer-events: none; }
+
+  .watch { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+  .side { display: flex; flex-direction: column; gap: 20px; }
+  .side h2 + p { margin-top: -10px; }
+
+  .btn { font: inherit; font-size: 15px; font-weight: 500; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 20px; border: 0; border-radius: 999px; cursor: pointer; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+  .btn[aria-pressed="true"] { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+  .btn .material-symbols-rounded { font-size: 20px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; }
+  .now { font-size: 15px; font-variant-numeric: tabular-nums; }
+  .now b { color: var(--md-sys-color-on-surface); font-weight: 600; }
+
+  .steps { list-style: none; display: flex; flex-direction: column; gap: 4px; min-height: 356px; }
+  .steps button { position: relative; font: inherit; text-align: left; width: 100%; min-height: 44px; padding: 11px 16px; border: 0; border-radius: 14px; background: none; color: var(--md-sys-color-on-surface-variant); cursor: pointer; overflow: hidden; }
+  .steps button:hover { background: var(--md-sys-color-surface); }
+  .steps b { display: block; font-size: 15.5px; font-weight: 500; color: var(--md-sys-color-on-surface); }
+  .steps span { display: none; font-size: 14px; line-height: 1.5; margin-top: 3px; }
+  .steps [aria-current="step"] { background: var(--md-sys-color-surface); }
+  .steps [aria-current="step"] span { display: block; }
+  .steps i { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; transform: scaleX(0); transform-origin: left; background: var(--md-sys-color-primary); }
+
+  .lay { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 32px; align-items: center; }
+  .lay .side p { margin: 0; }
+  #island { display: block; width: 100%; aspect-ratio: 13 / 9; border-radius: 22px; touch-action: manipulation; cursor: pointer; }
+  .key { display: inline-block; width: 13px; height: 13px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+
+  dl { margin-top: 24px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 40px; }
+  dt { font-size: 16.5px; font-weight: 500; }
+  dd { margin-top: 4px; font-size: 15px; line-height: 1.55; color: var(--md-sys-color-on-surface-variant); max-width: 48ch; }
+  .end { margin-top: 84px; padding-top: 24px; border-top: 1px solid var(--md-sys-color-outline); }
+  .end p { font-size: 14.5px; }
+
+  @media (max-width: 820px) {
+    .page { padding: 32px 16px 100px; }
+    section { margin-top: 64px; }
+    .watch, .lay { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+    .lay #island { order: -1; }
+    .screen, #island { border-radius: 16px; }
+    dl { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  }
+</style>
+<script type="module" src="/shared/motion-global.js?v=1"></script>
+</head>
+<body>
+<main class="page">
+  <h1>AutoIslands</h1>
+  <p class="lead">A Windows macro that plays a Roblox Islands farm by itself. It only looks at the screen and uses the mouse and keyboard, like you would.</p>
+
+  <div class="watch">
+    <div class="screen">
+      <video id="mine" src="/autoislands-media/mine.webm" poster="/autoislands-media/mine.jpg" width="688" height="528" muted loop playsinline preload="metadata" aria-label="Recording from above: the macro mines iron ores one after another"></video>
+      <canvas id="seen" width="688" height="528"></canvas>
+    </div>
+    <div class="side">
+      <h2>It sees the ores and mines them</h2>
+      <p>A real recording. The green lines are what the macro picks out in each picture. When a rock breaks, the cursor jumps straight to the next one without letting go of the mouse button. If a target turns out not to be an ore, it moves on after a few seconds.</p>
+      <p class="now" id="count" aria-hidden="true"></p>
+      <div class="row">
+        <button class="btn" id="look" aria-pressed="true"><span class="material-symbols-rounded" aria-hidden="true">visibility</span>What it sees</button>
+        <button class="btn" data-play="mine"></button>
+      </div>
+    </div>
+  </div>
+
+  <section>
+    <div class="watch">
+      <div class="screen">
+        <video id="round" src="/autoislands-media/round.webm" poster="/autoislands-media/round.jpg" width="688" height="528" muted loop playsinline preload="metadata" aria-label="Recording: the macro walks from the spawn to the chests and empties them"></video>
+      </div>
+      <div class="side">
+        <h2>Every 10 minutes it empties the chests</h2>
+        <ol class="steps" id="steps"></ol>
+        <div class="row"><button class="btn" data-play="round"></button></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="lay">
+    <div class="side">
+      <h2>Lay a path yourself</h2>
+      <p>Paths are just blocks in your world. It looks for the next one, walks there, and looks again. Tap the grass to put blocks down.</p>
+      <p><span class="key" style="background:var(--clay)"></span>Red is walked to. <span class="key" style="background:var(--fall);margin-left:10px"></span>Yellow means: keep walking and drop off.</p>
+      <div class="row">
+        <button class="btn" id="kind" aria-pressed="false">Yellow block</button>
+        <button class="btn" id="undo">Undo</button>
+        <button class="btn" id="clear">Clear</button>
+      </div>
+      <p class="now" id="says" role="status"></p>
+    </div>
+    <canvas id="island" role="img" aria-label="A small island. Tap to lay blocks and the character walks to them in order."></canvas>
+  </section>
+
+  <section>
+    <h2>What else it does</h2>
+    <dl>
+      <div><dt>Trees too</dt><dd>One key switches between ores and trees. Each keeps its own colours, tool slot and sizes.</dd></div>
+      <div><dt>Reports to Discord</dt><dd>What it collected and how much per hour, with a ping when crystallized iron drops.</dd></div>
+      <div><dt>Gets out of your way</dt><dd>Move the mouse while it farms and it lets go. It stops when Roblox isn't the window in front.</dd></div>
+      <div><dt>Learns your island</dt><dd>Walk a route once while it records, and it can walk it again. It works out your camera sensitivity itself.</dd></div>
+    </dl>
+  </section>
+
+  <div class="end"><p>AutoIslands is a private project, so there is nothing to download here. It isn't made by or connected to Roblox or Islands.</p></div>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ---- the two recordings: they play while they're on screen, unless you paused them
+  document.querySelectorAll('[data-play]').forEach(btn => {
+    const video = $(btn.dataset.play);
+    let held = still;
+    const show = () => btn.innerHTML = `<span class="material-symbols-rounded" aria-hidden="true">${video.paused ? 'play_arrow' : 'pause'}</span>${video.paused ? 'Play' : 'Pause'}`;
+    video.addEventListener('play', show); video.addEventListener('pause', show); show();
+    btn.onclick = () => { held = !video.paused; video.paused ? video.play() : video.pause(); };
+    new IntersectionObserver(([e]) => { if (e.isIntersecting && !held) video.play().catch(() => {}); else video.pause(); }, { threshold: .35 }).observe(video);
+  });
+
+  // ---- what it sees
+  const mine = $('mine'), seen = $('seen').getContext('2d'), FPS = 12;
+  let rocks = null, on = true;
+  fetch('/autoislands-media/mine.json').then(r => r.json()).then(d => { rocks = d; });
+  $('look').onclick = e => { on = !on; e.currentTarget.setAttribute('aria-pressed', on); outline(); };
+  function outline() {
+    seen.clearRect(0, 0, 688, 528);
+    if (!rocks) return;
+    const now = rocks[Math.min(rocks.length - 1, Math.floor(mine.currentTime * FPS + .3))] || [];
+    $('count').innerHTML = `<b>${now.length}</b> ${now.length === 1 ? 'target' : 'targets'} in sight`;
+    if (!on) return;
+    seen.strokeStyle = css('--seen'); seen.lineWidth = 3; seen.lineJoin = 'round';
+    for (const p of now) {
+      seen.beginPath();
+      for (let i = 0; i < p.length; i += 2) seen.lineTo(p[i], p[i + 1]);
+      seen.closePath(); seen.stroke();
+    }
+  }
+
+  // ---- the round, step by step
+  const STEPS = [                      // second, what, how
+    [0, 'Looks for the red block', 'It starts at the spawn and turns the camera until it finds the first block of the path.'],
+    [6.5, 'Walks to it', 'It steers by sight, and jumps if something is in the way.'],
+    [14, 'Drops off the edge', 'Yellow means: keep walking until it falls. It waits until it has landed.'],
+    [18.7, 'Finds the next block', 'It looks around again from where it landed, and takes the second drop.'],
+    [25, 'Stands at the chests', 'It gets into the same spot as last time, so it knows where each chest is.'],
+    [35.2, 'Empties them', 'Opens each chest and takes every stack. Shown at double speed.'],
+  ];
+  const round = $('round');
+  $('steps').innerHTML = STEPS.map(([, name, what]) => `<li><button type="button"><b>${name}</b><span>${what}</span><i></i></button></li>`).join('');
+  const buttons = [...$('steps').querySelectorAll('button')];
+  buttons.forEach((b, i) => b.onclick = () => { round.currentTime = STEPS[i][0] + .05; round.play().catch(() => {}); });
+  function step() {
+    const t = round.currentTime;
+    let at = 0;
+    STEPS.forEach((s, i) => { if (t >= s[0]) at = i; });
+    buttons.forEach((b, i) => {
+      if (i === at) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+      const end = STEPS[i + 1] ? STEPS[i + 1][0] : round.duration || 1e9;
+      b.lastElementChild.style.transform = `scaleX(${i === at ? Math.min(1, (t - STEPS[i][0]) / (end - STEPS[i][0])) : 0})`;
+    });
+  }
+
+  // ---- lay a path: 26 x 18 squares of grass with water around it
+  const island = $('island'), g = island.getContext('2d'), COLS = 26, ROWS = 18, HOME = { x: 4, y: 14 };
+  const start = () => [{ x: 9, y: 11 }, { x: 15, y: 13 }, { x: 19, y: 7 }, { x: 24, y: 5, fall: true }];
+  let blocks = start(), me = { x: HOME.x, y: HOME.y, face: 0 }, next = 0, pause = .6, drop = 0, yellow = false, size = 20;
+  const land = (x, y) => x > 0 && y > 0 && x < COLS - 1 && y < ROWS - 1 && !(x < 3 && y < 3) && !(x > 21 && y > 13);
+  const say = t => { if ($('says').textContent !== t) $('says').textContent = t; };
+  function again() { me = { x: HOME.x, y: HOME.y, face: me.face }; next = 0; drop = 0; pause = .5; }
+  function resize() {
+    const r = island.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2);
+    island.width = r.width * d; island.height = r.width * d * ROWS / COLS; size = island.width / COLS;
+    draw();
+  }
+  function square(x, y, colour, inset = 0) { g.fillStyle = colour; g.fillRect((x + inset) * size, (y + inset) * size, (1 - 2 * inset) * size + .5, (1 - 2 * inset) * size + .5); }
+  function draw() {
+    g.fillStyle = '#3f8fd0'; g.fillRect(0, 0, island.width, island.height);
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (land(x, y)) {
+      if (!land(x, y + 1)) { g.fillStyle = '#6b4a2c'; g.fillRect(x * size, (y + 1) * size, size + .5, size * .45); }
+      square(x, y, Math.abs(Math.sin(x * 127.1 + y * 311.7) * 43758.5) % 1 < .78 ? '#2f8a2b' : '#2b8228');
+    }
+    square(HOME.x, HOME.y, '#1d1f24'); square(HOME.x, HOME.y, '#d9dce2', .2);
+    blocks.forEach((b, i) => { square(b.x, b.y, b.fall ? css('--fall') : css('--clay')); if (i < next) { g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(b.x * size, b.y * size, size, size); } });
+    const goal = blocks[next], cx = (me.x + .5) * size, cy = (me.y + .5) * size;
+    if (goal && !drop) {
+      g.strokeStyle = css('--seen'); g.lineWidth = Math.max(2, size * .1);
+      g.strokeRect((goal.x - .15) * size, (goal.y - .15) * size, size * 1.3, size * 1.3);
+      g.setLineDash([size * .3, size * .3]); g.beginPath(); g.moveTo(cx, cy); g.lineTo((goal.x + .5) * size, (goal.y + .5) * size); g.stroke(); g.setLineDash([]);
+    }
+    const s = size * (drop ? Math.max(0, 1 - drop) : 1);
+    g.save(); g.translate(cx, cy); g.rotate(me.face); g.globalAlpha = drop ? Math.max(0, 1 - drop) : 1;
+    g.fillStyle = '#e9eaee'; g.fillRect(-s * .62, -s * .2, s * 1.24, s * .4);
+    g.fillStyle = '#17181c'; g.fillRect(-s * .36, -s * .36, s * .72, s * .72);
+    g.fillStyle = '#e9eaee'; g.fillRect(-s * .1, -s * .3, s * .2, s * .16);
+    g.restore();
+  }
+  function move(dt) {
+    if (drop) { drop += dt * 1.4; say('falling'); if (drop > 1.6) again(); return; }
+    if (pause > 0) { pause -= dt; return; }
+    const goal = blocks[next];
+    if (!goal) {
+      if (!blocks.length) return say('Tap the grass to lay the first block.');
+      const last = blocks[blocks.length - 1];
+      if (last.fall) {                                  // on over the edge, the way it was going
+        me.x += Math.sin(me.face) * dt * 6; me.y -= Math.cos(me.face) * dt * 6;
+        say('yellow: walking on until it falls');
+        if (!land(Math.round(me.x), Math.round(me.y))) drop = .01;
+        return;
+      }
+      say('arrived');
+      if ((me.rest = (me.rest || 0) + dt) > 2.5) again();
+      return;
+    }
+    const dx = goal.x - me.x, dy = goal.y - me.y, far = Math.hypot(dx, dy);
+    say(`walking to block ${next + 1} of ${blocks.length}`);
+    if (far < .12) { me.x = goal.x; me.y = goal.y; next++; pause = .25; return; }
+    const want = Math.atan2(dx, -dy), turn = Math.atan2(Math.sin(want - me.face), Math.cos(want - me.face));
+    me.face += turn * Math.min(1, dt * 12);
+    if (Math.abs(turn) > .5) return;
+    const go = Math.min(far, dt * 6); me.x += dx / far * go; me.y += dy / far * go;
+  }
+  island.addEventListener('pointerup', e => {
+    const r = island.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * COLS), y = Math.floor((e.clientY - r.top) / r.height * ROWS);
+    if (!land(x, y) || (x === HOME.x && y === HOME.y)) return;
+    if (blocks.length && blocks[blocks.length - 1].fall) return say('Nothing comes after a drop here. Undo the yellow block first.'), pause = 2;
+    if (blocks.some(b => b.x === x && b.y === y)) return;
+    blocks.push({ x, y, fall: yellow }); me.rest = 0;
+    if (still) { again(); draw(); }
+  });
+  $('kind').onclick = e => { yellow = !yellow; e.currentTarget.setAttribute('aria-pressed', yellow); };
+  $('undo').onclick = () => { blocks.pop(); next = Math.min(next, blocks.length); if (drop) again(); draw(); };
+  $('clear').onclick = () => { blocks = []; again(); draw(); };
+
+  let onScreen = false, last = 0;
+  new IntersectionObserver(([e]) => onScreen = e.isIntersecting).observe(island);
+  new ResizeObserver(resize).observe(island);
+  requestAnimationFrame(function tick(t) {
+    const dt = Math.min(.05, (t - last) / 1000); last = t;
+    if (!mine.paused || !mine.dataset.done) { outline(); if (rocks) mine.dataset.done = 1; }
+    step();
+    if (onScreen) { move(dt); draw(); }
+    requestAnimationFrame(tick);
+  });
+})();
+</script>
+<script type="module" data-cfasync="false">
+import { mountTopNav } from '/shared/topnav.js?v=61';
+import { mountFooter } from '/shared/footer.js?v=8';
+mountTopNav();
+mountFooter();
+</script>
+</body>
+</html>
