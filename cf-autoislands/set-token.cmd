@@ -1,0 +1,6 @@
+@echo off
+rem Copy the bot token in the Discord developer portal, then double-click this. It takes the token from the clipboard,
+rem gives it to the bot's worker, removes secrets that were named after a token by mistake, and empties the clipboard.
+cd /d "%~dp0"
+powershell -NoProfile -Command "$shape = '^[\w-]{20,}\.[\w-]{5,8}\.[\w-]{25,}$'; $t = ([string](Get-Clipboard -Raw)).Trim(); if ($t -notmatch $shape) { Write-Host 'The clipboard does not hold a bot token. Press Copy in the developer portal, then open this again.'; exit 1 }; $t | npx.cmd wrangler secret put DISCORD_BOT_TOKEN | Out-Null; if ($LASTEXITCODE) { Write-Host 'Cloudflare did not take it. Tell Claude.'; exit 1 }; Set-Clipboard -Value ' '; $all = (npx.cmd wrangler secret list | Out-String); foreach ($m in [regex]::Matches($all, '\x22name\x22:\s*\x22([^\x22]+)\x22')) { $n = $m.Groups[1].Value; if ($n -match $shape) { 'y' | npx.cmd wrangler secret delete $n | Out-Null; Write-Host 'Removed a secret that had a token as its name.' } }; Start-Sleep 3; $r = Invoke-RestMethod 'https://autoislands.oeper.workers.dev/ready'; if ($r.ready) { Write-Host 'Done, the bot is on.' } else { Write-Host ('The token is saved, but: ' + $r.why) }"
+pause

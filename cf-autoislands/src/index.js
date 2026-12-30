@@ -51,6 +51,12 @@ const lines = got => !got ? NONE : !got.length ? NONE : got.map(p => (got.length
 
 async function owner(env) { const app = await discord(env)('GET', '/applications/@me'); return app.team ? app.team.owner_user_id : app.owner && app.owner.id; }
 
+async function setup(env, guild) {
+  const r = await build(discord(env), guild, env.APP_ID);
+  await hub(env).put('server', guild); await hub(env).put('invite', r.invite);
+  return r;
+}
+
 export async function run(env, it) {
   const user = (it.member && it.member.user) || it.user, name = it.data.name, H = hub(env), D = discord(env);
   const opt = Object.fromEntries((it.data.options || []).map(o => [o.name, o.value]));
@@ -85,8 +91,7 @@ export async function run(env, it) {
   }
   if (name === 'setup') {
     if (user.id !== await owner(env)) return "Only the bot's owner can do that.";
-    const r = await build(D, it.guild_id, env.APP_ID);
-    await H.put('server', it.guild_id); await H.put('invite', r.invite);
+    const r = await setup(env, it.guild_id);
     return (r.made.length ? `Made ${r.made.length} channels.` : 'Every channel was already there.') + `\nInvite that never runs out: ${r.invite}\nServer ID: ${it.guild_id}`;
   }
   return lines(await H.ask(user.id, opt.account, { do: name, what: opt.what }));
@@ -152,7 +157,28 @@ async function ready(env, origin) {
     } catch (e) { return { ready: false, why: e.status === 401 ? 'Discord says the token is wrong' : e.message + (e.code ? ` (${e.code})` : '') }; }
     await H.put('commands', want);
   }
-  return { ready: true, server: await H.get('server'), invite: await H.get('invite'), add: `https://discord.com/oauth2/authorize?client_id=${env.APP_ID}&scope=bot+applications.commands&permissions=${PERMISSIONS}` };
+  // what Discord has right now, not what was sent once
+  let seen;
+  try {
+    const [commands, guilds] = [await D('GET', `/applications/${env.APP_ID}/commands`), await D('GET', '/users/@me/guilds')];
+    seen = { commands: commands.map(c => c.name), servers: guilds.length };
+    if (!await H.get('server') && guilds.length) {
+      // the owner's own server gets its channels without having to send /setup
+      const boss = await owner(env);
+      for (const g of guilds.slice(0, 20)) {
+        const guild = await D('GET', `/guilds/${g.id}`);
+        if (guild.owner_id !== boss) continue;
+        if (!await H.allow('build', 3, 600e3)) break;
+        await setup(env, g.id); break;
+      }
+    }
+  } catch (e) { return { ready: false, why: e.status === 401 ? 'Discord says the token is wrong' : `${e.message}${e.code ? ` (${e.code})` : ''}`, ...seen }; }
+  const home = await H.get('server');
+  if (home) {
+    seen.commandsAllowedThere = await D('GET', `/applications/${env.APP_ID}/guilds/${home}/commands`).then(() => true, e => e.code || e.status);
+    seen.channels = await D('GET', `/guilds/${home}/channels`).then(l => l.filter(c => c.type === 0).map(c => c.name), e => e.code || e.status);
+  }
+  return { ready: true, ...seen, server: await H.get('server'), invite: await H.get('invite'), add: `https://discord.com/oauth2/authorize?client_id=${env.APP_ID}&scope=bot+applications.commands&permissions=${PERMISSIONS}` };
 }
 
 export default {

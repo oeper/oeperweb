@@ -13,6 +13,9 @@ const fake = http.createServer((q, s) => {
     const send = (d, c = 200) => { s.writeHead(c, { 'Content-Type': 'application/json' }); s.end(JSON.stringify(d)); };
     if (refuse.has(q.url)) return send({ code: 50007 }, 403);
     if (q.url === '/applications/@me') return send({ id: APP, owner: { id: '1' } });
+    if (q.url.endsWith('/commands') && q.method === 'GET') return send([{ name: 'link' }]);
+    if (q.url === '/users/@me/guilds') return send([{ id: '8' }]);
+    if (q.url === '/guilds/8') return send({ id: '8', owner_id: '2' });
     if (q.url === '/users/@me/channels') return send({ id: 'dm' + body.recipient_id });
     if (/^\/guilds\/\d+\/channels$/.test(q.url)) { if (q.method === 'GET') return send(channels); const c = { ...body, id: String(n++) }; channels.push(c); return send(c); }
     if (/invites$/.test(q.url)) return send({ code: 'abc' });
