@@ -10,6 +10,6 @@ export function icon(text) {
   const own = text.match(/^<:(\w+):(\d+)> (.*)$/s); if (own) return { label: own[3], emoji: { name: own[1], id: own[2] } };
   const m = text.match(/^(\p{Extended_Pictographic}\uFE0F?) (.*)$/su); return m ? { label: m[2], emoji: { name: m[1] } } : { label: text };
 }
-const SUBJECTS = [[/crystal/i, E.crystal], [/slime/i, E.slime], [/chest|collect/i, E.chest], [/\bores?\b|mining/i, E.ore], [/\btrees?\b|wood|chopping/i, E.tree], [/server|reconnected/i, E.portal], [/problem|couldn't|lost/i, E.no]];
+const SUBJECTS = [[/^green sticky gear/i, '🟢'], [/^blue sticky gear/i, '🔵'], [/^pink sticky gear/i, '🌸'], [/crystal/i, E.crystal], [/slime/i, E.slime], [/chest|collect/i, E.chest], [/\bores?\b|mining/i, E.ore], [/\btrees?\b|wood|chopping/i, E.tree], [/server|reconnected/i, E.portal], [/problem|couldn't|lost/i, E.no]];
 /** Puts the fitting emoji in front, when there is one. */
 export const dressed = text => { const s = SUBJECTS.find(([what]) => what.test(text)); return s ? `${s[1]} ${text}` : text; };

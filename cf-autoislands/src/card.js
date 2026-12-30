@@ -59,7 +59,7 @@ export async function deliver(D, to, got, picture, old, now = Date.now()) {
   const at = `/channels/${to.channel}/messages`, away = id => D('DELETE', `${at}/${id}`).catch(() => { });
   const image = m => { if (picture) m.embeds[0].image = { url: 'attachment://items.png' }; return m; };
   const alone = () => D('POST', at, { ...image(shape(got, to.user, to.place)), components: underReport(to.pc, got.running !== false) }, picture);
-  if (/^(Test message|AutoIslands connected)/.test(got.title || '')) { await alone(); return old; }
+  if (/^(Test message|AutoIslands connected|Baker checked)/.test(got.title || '')) { await alone(); return old; }
   if (old && (old.channel !== to.channel || old.user !== to.user)) old = null;
 
   const c = merge(old, got, now), same = old && c.began === old.began, crystal = /^Crystallized iron/.test(got.title || '');
