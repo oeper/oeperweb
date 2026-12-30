@@ -6,7 +6,10 @@
 <title>AutoIslands — oeper.dev</title>
 <meta name="description" content="Watch AutoIslands play a Roblox Islands farm by itself: it finds the ores, mines them, walks to the chests and empties them.">
 <meta name="robots" content="noindex">
-<link rel="icon" href="https://oeper.dev/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/autoislands-media/logo.png?v=1" type="image/png">
+<meta property="og:title" content="AutoIslands">
+<meta property="og:description" content="Your Roblox Islands farm, on its own.">
+<meta property="og:image" content="https://oeper.dev/autoislands-media/logo.png">
 <script src="/shared/theme-boot.js?v=23" data-cfasync="false"></script>
 <script data-cfasync="false">/* this page has its own look (a sky) whatever theme is chosen; nothing is saved */ window.applyOeTheme && applyOeTheme('material-light', false);</script>
 <meta name="theme-color" content="#62b8f5">
@@ -15,6 +18,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,300;8..144,400;8..144,500;8..144,600&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/shared/fonts.css?v=1">
 <style>
+  .logo { width: 1.35em; height: 1.35em; margin: -.3em .18em -.1em -.12em; vertical-align: middle; image-rendering: pixelated; }
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   /* a daytime sky. !important because theme-boot writes the chosen theme on <html> itself; the bars, menus and footer read the same names */
   :root { color-scheme: light !important;
@@ -137,10 +141,10 @@
 <main class="page">
   <header class="hero">
     <div>
-      <h1>AutoIslands</h1>
+      <h1><img class="logo" src="/autoislands-media/logo.png?v=1" width="256" height="256" alt="">AutoIslands</h1>
       <p class="lead">Your Roblox Islands farm keeps going while you get a snack.</p>
       <button type="button" class="get" data-get><span class="material-symbols-rounded" aria-hidden="true">download</span>Download for Windows</button>
-      <p class="fine">Free, version 1.7.1, 51 MB.<br><span id="downloads" role="status"></span></p>
+      <p class="fine">Free, version 1.7.2, 51 MB.<br><span id="downloads" role="status"></span></p>
     </div>
     <div>
       <canvas id="farm" tabindex="0" role="button" aria-label="A floating island with rocks. The macro mines them one by one. Press Enter to hit a rock yourself."></canvas>

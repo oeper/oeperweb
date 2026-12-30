@@ -1,7 +1,7 @@
 // The AutoIslands Discord bot: slash commands come in from Discord (signed), go to the macro over its open connection,
 // and the macro's reports go out as DMs or into a channel. See README.md.
 import { Hub } from './hub.js';
-import { build, PERMISSIONS } from './server.js';
+import { LOOK, bare, build, dress, PERMISSIONS } from './server.js';
 import { BOARD, NONE, form, linkButton, openButton, panel, underReport, unlinked } from './panel.js';
 export { Hub };
 
@@ -31,7 +31,7 @@ const account = { type: 3, name: 'account', description: 'Only this one, if you 
 const pick = (...names) => names.map(([name, value]) => ({ name, value }));
 export const COMMANDS = [
   { name: 'link', description: 'Link AutoIslands on your PC to your Discord account', ...WHERE, options: [{ type: 3, name: 'code', description: 'The code AutoIslands shows after you press Link Discord', required: true, min_length: 8, max_length: 12 }] },
-  { name: 'start', description: 'Start AutoIslands on your PC', ...WHERE, options: [{ type: 3, name: 'what', description: 'What it should do', required: true, choices: pick(['Trees', 'trees'], ['Ores', 'ores'], ['Empty the chests', 'collect'], ['My sequence', 'sequence']) }, account] },
+  { name: 'start', description: 'Start AutoIslands on your PC', ...WHERE, options: [{ type: 3, name: 'what', description: 'What it should do', required: true, choices: pick(['Trees', 'trees'], ['Ores', 'ores'], ['Empty the chests', 'collect'], ['My sequence (the chosen preset)', 'sequence']) }, account] },
   { name: 'stop', description: 'Stop AutoIslands on your PC', ...WHERE, options: [account] },
   { name: 'controls', description: 'Buttons to start, stop and set up AutoIslands', ...WHERE },
   { name: 'status', description: 'What AutoIslands is doing right now', ...WHERE, options: [account] },
@@ -221,7 +221,12 @@ async function ready(env, origin) {
   const home = await H.get('server');
   if (home) {
     seen.commandsAllowedThere = await D('GET', `/applications/${env.APP_ID}/guilds/${home}/commands`).then(() => true, e => e.code || e.status);
-    const list = await D('GET', `/guilds/${home}/channels`).catch(() => []), there = list.find(c => c.type === 0 && c.name === 'commands');
+    if (await H.get('look') !== LOOK && await H.allow('look', 2, 900e3)) {
+      const failed = await dress(D, home, env.APP_ID).catch(e => [e.message]);
+      await H.put('look', LOOK); await H.put('look failed', failed.join(', '));
+    }
+    seen.lookFailed = await H.get('look failed') || undefined;
+    const list = await D('GET', `/guilds/${home}/channels`).catch(() => []), there = list.find(c => c.type === 0 && bare(c.name) === 'commands');
     seen.channels = list.filter(c => c.type === 0).map(c => c.name);
     if (there && !await H.get('board') && await H.allow('board', 2, 600e3)) { await D('POST', `/channels/${there.id}/messages`, BOARD); await H.put('board', '1'); }
     seen.board = !!await H.get('board');

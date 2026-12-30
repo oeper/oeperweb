@@ -12,6 +12,8 @@ function clean(s) {
   const out = {};
   for (const k of ['running', 'reports', 'crystal', 'problem']) if (typeof s[k] === 'boolean') out[k] = s[k];
   if (Number.isInteger(s.every)) out.every = s.every;
+  if (Array.isArray(s.presets)) out.presets = s.presets.filter(p => typeof p === 'string' && p).map(p => p.slice(0, 30)).slice(0, 20);
+  if (typeof s.preset === 'string') out.preset = s.preset.slice(0, 30);
   return out;
 }
 

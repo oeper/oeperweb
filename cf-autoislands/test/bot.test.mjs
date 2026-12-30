@@ -17,7 +17,10 @@ const fake = http.createServer((q, s) => {
     if (q.url === '/users/@me/guilds') return send([{ id: '8' }]);
     if (q.url === '/guilds/8') return send({ id: '8', owner_id: '2' });
     if (q.url === '/users/@me/channels') return send({ id: 'dm' + body.recipient_id });
-    if (/^\/guilds\/\d+\/channels$/.test(q.url)) { if (q.method === 'GET') return send(channels); const c = { ...body, id: String(n++) }; channels.push(c); return send(c); }
+    if (/^\/guilds\/\d+\/channels$/.test(q.url)) { if (q.method === 'GET') return send(channels); if (!body) return send({}); const c = { ...body, id: String(n++) }; channels.push(c); return send(c); }
+    if (/^\/channels\/\d+$/.test(q.url) && q.method === 'PATCH') { Object.assign(channels.find(c => c.id === q.url.split('/')[2]), body); return send({}); }
+    if (/messages\?limit/.test(q.url)) return send([{ id: '71', author: { id: '5' }, embeds: [{}] }, { id: '70', author: { id: APP }, embeds: [{}] }]);
+    if (q.url === '/guilds/9' && q.method === 'PATCH') return send({ code: 50013 }, 403);
     if (/invites$/.test(q.url)) return send({ code: 'abc' });
     send({ id: String(n++) });
   });
@@ -77,9 +80,11 @@ try {
   assert.match(await cmd('updates', { where: 'here', every: 10 }, { guild: '9', perms: '16' }), /this channel\. One every 10/); await until(() => last()[2] === '555', 'the new place');
   // the panel, the way a person would click through it
   let p = await press(has({ ids: reports[1].body.components[0].components.map(c => c.custom_id) }, 'r:open:')); assert.equal(p.how, 5);
-  assert(!p.ids.some(i => i.startsWith('p:start:')) && p.embeds[0].title === 'Alt 1', 'start is closed while it runs');
+  assert(!p.ids.some(i => i.startsWith('p:start:')) && /Alt 1$/.test(p.embeds[0].title), 'start is closed while it runs');
   p = await press(has(p, 'p:stop:')); assert.equal(p.how, 6); assert.match(p.content, /^did stop/); assert(!p.ids.some(i => i.startsWith('p:stop:')));
   p = await press(has(p, 'p:start:'), ['trees']); assert.match(p.content, /^did start trees/);
+  p = await press(has(p, 'p:stop:')); assert.deepEqual(p.components[0].components[0].options.slice(3).map(o => [o.label, o.value]), [['Day', 'preset:Day'], ['Night 🌙', 'preset:Night 🌙']]);
+  p = await press(has(p, 'p:start:'), ['preset:Night 🌙']); assert.match(p.content, /^did start preset:Night 🌙/);
   p = await press(has(p, 'p:settings:')); assert.equal(p.components.length, 4);
   assert(!p.components[0].components[0].options.some(o => o.value === 'here') || p.components[0].components[0].options.find(o => o.value === 'here').default);
   p = await press(has(p, 'p:every:'), ['15']); assert.match(p.content, /^did every 15/); p = await press(has(p, 'p:pings:'), []); assert.match(p.content, /^did set/);
@@ -90,6 +95,13 @@ try {
   console.log('panel: start, stop, settings, pings, places and going back, all by clicking; not for others');
   assert.match(await cmd('setup', {}, { guild: '9', perms: '8' }), /Only the bot's owner/); assert.match(await cmd('setup', {}, { guild: '9', user: '1' }), /Made 8 channels[^]*discord\.gg\/abc/);
   assert.equal(channels.filter(c => c.type === 4).length, 3); assert.match(await cmd('setup', {}, { guild: '9', user: '1' }), /already there/); assert.equal((await (await fetch(W + '/ready')).json()).server, '9');
+  // how the server looked before (/ready dressed it just now, so undo that), with a channel of the owner's own
+  assert(channels.some(c => c.name === '👋┃welcome') && log.some(e => e.p === '/users/@me' && e.m === 'PATCH' && e.body.avatar.startsWith('data:image/png')));
+  assert(log.some(e => e.m === 'PATCH' && /\/channels\/\d+\/messages\/70$/.test(e.p) && !JSON.stringify(e.body).includes('undefined')) && !log.some(e => /messages\/71$/.test(e.p)), 'only its own messages');
+  assert.match((await (await fetch(W + '/ready')).json()).lookFailed, /^server picture: 50013$/);
+  const { bare, dress } = await import('../src/server.js'), mock = [{ id: 'a', type: 4, name: 'Start here' }, { id: 'b', type: 0, name: 'show-your-island' }, { id: 'c', type: 0, name: 'my-own' }, { id: 'd', type: 0, name: '📜┃rules' }], did = [];
+  await dress(async (m, p, b) => { if (m === 'PATCH') did.push([p, b.name]); return /channels$/.test(p) ? mock : []; }, '9', APP);
+  assert.deepEqual(did.filter(d => d[1]), [['/channels/a', '━━ 🏝️ START HERE ━━'], ['/channels/b', '📸┃show-your-island']]); assert.equal(bare('📸┃show-your-island'), 'show-your-island');
   console.log('orders reach only your own PC, channel needs permission, server built once');
   await cmd('rejoin'); await until(() => py.exitCode !== null, 'the macro to close'); assert.equal(err, '');
   await wait(300); assert.match(await cmd('status'), /isn't running on that PC/); assert.match(await cmd('unlink'), /Unlinked/); assert.match(await cmd('status'), /No PC/);
