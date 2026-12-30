@@ -6,6 +6,15 @@ const hex = bytes => [...new Uint8Array(bytes)].map(b => b.toString(16).padStart
 const hash = async text => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
 const random = n => hex(crypto.getRandomValues(new Uint8Array(n)));
 
+/** What a macro says about itself: only these, and only plain values. */
+function clean(s) {
+  if (!s || typeof s !== 'object') return undefined;
+  const out = {};
+  for (const k of ['running', 'reports', 'crystal', 'problem']) if (typeof s[k] === 'boolean') out[k] = s[k];
+  if (Number.isInteger(s.every)) out.every = s.every;
+  return out;
+}
+
 export class Hub extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -77,7 +86,7 @@ export class Hub extends DurableObject {
 
   pcs(user, name) {
     const mine = this.all('SELECT id, name, place FROM pc WHERE user = ? ORDER BY created', user);
-    return name ? mine.filter(p => p.name.toLowerCase() === String(name).toLowerCase()) : mine;
+    return name ? mine.filter(p => p.id === name || p.name.toLowerCase() === String(name).toLowerCase()) : mine;
   }
   setPlace(user, name, place) { const pcs = this.pcs(user, name); for (const p of pcs) { this.sql.exec('UPDATE pc SET place = ? WHERE id = ?', place, p.id); this.tellState(p.id); } return pcs.length; }
 
@@ -87,7 +96,7 @@ export class Hub extends DurableObject {
     if (!pc) return { error: 'unknown', status: 401 };
     if (!pc.user) return { error: 'not linked', status: 409 };
     if (!this.allow('report:' + pc.id, 60, HOUR)) return { error: 'too many', status: 429 };
-    return { user: pc.user, place: pc.place, dm: this.get('dm:' + pc.user) };
+    return { pc: pc.id, user: pc.user, place: pc.place, dm: this.get('dm:' + pc.user) };
   }
 
   // ---- the open connections
@@ -110,7 +119,7 @@ export class Hub extends DurableObject {
     const id = socket.deserializeAttachment();
     if (typeof got.name === 'string') this.sql.exec('UPDATE pc SET name = ? WHERE id = ?', got.name.slice(0, 30), id);
     const wait = this.waiting.get(got.answer);
-    if (wait && wait.pc === id) { this.waiting.delete(got.answer); wait.done(String(got.text || 'Done.').slice(0, 1500)); }
+    if (wait && wait.pc === id) { this.waiting.delete(got.answer); wait.done(String(got.text || 'Done.').slice(0, 1500), got.state); }
   }
   webSocketClose(socket, code) { try { socket.close(code === 1006 || code === 1005 ? 1000 : code); } catch { /* already closed */ } }
 
@@ -120,14 +129,15 @@ export class Hub extends DurableObject {
     if (!pcs.length) return null;
     return Promise.all(pcs.map(async p => {
       const socket = this.ctx.getWebSockets(p.id).filter(s => s.readyState === WebSocket.OPEN).pop();
-      if (!socket) return { name: p.name, text: null };
+      if (!socket) return { ...p, text: null };
       const id = random(6);
-      const text = await new Promise(done => {
+      const heard = await new Promise(end => {
+        const done = (text, state) => end({ text, state: clean(state) });
         this.waiting.set(id, { pc: p.id, done });
         setTimeout(() => { if (this.waiting.delete(id)) done('No answer. Is AutoIslands frozen?'); }, 12000);
         try { socket.send(JSON.stringify({ ask: id, ...order })); } catch { this.waiting.delete(id); done(null); }
       });
-      return { name: p.name, text };
+      return { ...p, ...heard };
     }));
   }
 }

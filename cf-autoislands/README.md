@@ -7,3 +7,6 @@ A Cloudflare Worker (`autoislands`, https://autoislands.oeper.workers.dev) betwe
 - **Reports:** the macro posts to `/report`; they go to the person's DMs or to a channel they chose with `/updates` (needs Manage Channels there). Silent unless it is something the person wants a ping for.
 - **Secret:** `DISCORD_BOT_TOKEN`, set only by the owner: `npx wrangler secret put DISCORD_BOT_TOKEN`. After setting it, open `/ready` once: it registers the commands and the interactions address with Discord, and shows the link to add the bot.
 - **Test:** `node test/bot.test.mjs ../../tree-macro` (fake Discord, real worker and real `bot.py`, all local). **Deploy:** `npx wrangler deploy`.
+
+## Buttons
+`src/panel.js` draws the control panel, `press()` in `src/index.js` does what a button or dropdown asks. Ids are `<how>:<what>:<pc>` (p = change this panel, r = new panel, m = form). The hub only lets people reach their own PCs. `/ready` posts the board in #commands once (`board` in the hub).

@@ -4,12 +4,12 @@ import http from 'node:http'; import { spawn, spawnSync } from 'node:child_proce
 const macro = process.argv[2], W = 'http://127.0.0.1:8792', APP = '882957622683271199', wait = ms => new Promise(d => setTimeout(d, ms));
 const { publicKey, privateKey } = await wc.subtle.generateKey('Ed25519', true, ['sign', 'verify']);
 const pub = Buffer.from(await wc.subtle.exportKey('raw', publicKey)).toString('hex');
-const log = [], channels = [], refuse = new Set(); let n = 100;
+const wrong = [], log = [], channels = [], refuse = new Set(); let n = 100;
 const fake = http.createServer((q, s) => {
   const parts = []; q.on('data', d => parts.push(d)); q.on('end', () => {
     const raw = Buffer.concat(parts), t = q.headers['content-type'] || ''; let body = null, file = false;
     if (t.startsWith('multipart')) { const x = raw.toString('latin1'); body = JSON.parse(x.match(/\r\n\r\n(\{.*?\})\r\n--/s)[1]); file = x.includes('items.png'); } else if (raw.length) body = JSON.parse(raw);
-    const e = { m: q.method, p: q.url, body, file, auth: q.headers.authorization }; log.push(e);
+    const e = { m: q.method, p: q.url, body, file, auth: q.headers.authorization }; log.push(e); if (q.method !== 'GET' && /messages/.test(q.url)) try { legal(body); } catch (x) { wrong.push(x.message + ' in ' + JSON.stringify(body).slice(0, 400)); }
     const send = (d, c = 200) => { s.writeHead(c, { 'Content-Type': 'application/json' }); s.end(JSON.stringify(d)); };
     if (refuse.has(q.url)) return send({ code: 50007 }, 403);
     if (q.url === '/applications/@me') return send({ id: APP, owner: { id: '1' } });
@@ -26,17 +26,31 @@ const store = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-bot-'));
 const dev = spawn('npx', ['wrangler', 'dev', '--port', '8792', '--persist-to', store, '--var', 'PUBLIC_KEY:' + pub, '--var', 'DISCORD_API:http://127.0.0.1:8791', '--var', 'DISCORD_BOT_TOKEN:fake'], { shell: true });
 let out = ''; dev.stdout.on('data', d => out += d); dev.stderr.on('data', d => out += d);
 let py; const stop = () => { for (const p of [dev, py]) if (p) spawnSync('taskkill', ['/pid', p.pid, '/T', '/F']); fake.close(); fs.rmSync(store, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); };
+function legal(m) {
+  if (!m || !m.components) return; assert(m.components.length <= 5, 'rows'); const ids = [];
+  for (const line of m.components) { assert(line.type === 1 && line.components.length >= 1 && line.components.length <= 5);
+    for (const c of line.components) { if (c.custom_id) { ids.push(c.custom_id); assert(c.custom_id.length <= 100); } else assert(c.style === 5 && c.url);
+      if (c.type === 2) assert(c.label.length <= 80 && c.style >= 1 && c.style <= 5);
+      if (c.type === 3) { assert(line.components.length === 1 && c.options.length >= 1 && c.options.length <= 25 && c.placeholder.length <= 150); assert(new Set(c.options.map(o => o.value)).size === c.options.length); assert(c.options.every(o => o.label && o.label.length <= 100 && (o.description === undefined || o.description.length <= 100)));
+        const on = c.options.filter(o => o.default).length; assert(on <= (c.max_values ?? 1)); assert((c.max_values ?? 1) <= c.options.length); } } }
+  assert.equal(new Set(ids).size, ids.length, 'the same id twice'); assert(m.content || (m.embeds && m.embeds.length), 'empty message');
+}
 const until = async (f, what, ms = 15000) => { const end = Date.now() + ms; for (;;) { const r = await f(); if (r) return r; if (Date.now() > end) throw new Error('waited too long for ' + what); await wait(60); } };
 let turn = 0;
-async function cmd(name, options = {}, { user = '7', guild = null, perms = '0', bad = false } = {}) {
+/** Sends what Discord would send. Gives back the message the person then sees, and [how] it was opened. */
+async function send(it, { user = '7', guild = null, perms = '0', bad = false } = {}) {
   const token = 'tok' + ++turn, u = { id: user, username: 'tester', global_name: 'Tester' };
-  const body = JSON.stringify({ type: name ? 2 : 1, token, data: { name, options: Object.entries(options).map(([k, v]) => ({ name: k, value: v })) }, channel_id: '555', app_permissions: '8', ...(guild ? { guild_id: guild, member: { user: u, permissions: perms } } : { user: u }) });
+  const body = JSON.stringify({ token, channel_id: '555', app_permissions: '8', ...it, ...(guild ? { guild_id: guild, member: { user: u, permissions: perms } } : { user: u }) });
   const at = String(Math.floor(Date.now() / 1000)), sig = Buffer.from(await wc.subtle.sign('Ed25519', privateKey, Buffer.from(at + body + (bad ? 'x' : '')))).toString('hex');
   const r = await fetch(W + '/discord', { method: 'POST', body, headers: { 'X-Signature-Ed25519': sig, 'X-Signature-Timestamp': at } });
-  if (bad || !name) return bad ? r.status : r.json();
-  assert.deepEqual(await r.json(), { type: 5, data: { flags: 64 } });
-  return (await until(() => log.find(e => e.p.includes('/' + token + '/')), 'the answer to /' + name)).body.content;
+  if (bad) return r.status;
+  const first = await r.json(); if (first.type === 1 || first.type === 9) return first;
+  const m = (await until(() => log.find(e => e.p.includes('/' + token + '/')), 'the answer to ' + JSON.stringify(it))).body;
+  return { ...m, how: first.type, text: [m.content, ...(m.embeds || []).map(e => e.description)].filter(Boolean).join('\n'), ids: (m.components || []).flatMap(l => l.components.filter(c => !c.disabled).map(c => c.custom_id)) };
 }
+const cmd = async (name, options = {}, who = {}) => { const m = await send(name ? { type: 2, data: { name, options: Object.entries(options).map(([k, v]) => ({ name: k, value: v })) } } : { type: 1 }, who); return m.how ? (assert.equal(m.how, 5), m.text) : m; };
+const press = (id, values, who) => send({ type: 3, data: { custom_id: id, ...(values ? { values } : {}) } }, who);
+const has = (m, start) => { const id = m.ids.find(i => i && i.startsWith(start)); assert(id, start + ' missing in ' + m.ids); return id; };
 try {
   await until(() => fetch(W).then(r => r.ok, () => false), 'the worker', 40000);
   const r = await (await fetch(W + '/ready')).json(); assert(r.ready && r.add.includes(APP), JSON.stringify(r));
@@ -50,20 +64,35 @@ try {
   const last = () => { const l = said.trim().split('\n').pop(); return l ? JSON.parse(l) : []; };
   await until(() => last()[0] && last()[3], 'a code'); const code = last()[0];
   assert.match(await cmd('status'), /No PC is linked/);
-  assert.match(await cmd('link', { code: ' ' + code.toLowerCase() }), /^Linked!/); await until(() => last()[1] === 'Tester', 'the macro to hear it');
+  assert.match(await cmd('link', { code: 'x' }), /isn't right/);
+  assert.equal((await press('m:link:')).data.components[0].components[0].custom_id, 'code');
+  assert.match((await send({ type: 5, data: { custom_id: 'm:code:', components: [{ components: [{ custom_id: 'code', value: ' ' + code.toLowerCase() }] }] } })).text, /^Linked!/); await until(() => last()[1] === 'Tester', 'the macro to hear it');
   assert.match(await cmd('link', { code }, { user: '8' }), /isn't right/);
   const reports = await until(() => { const l = log.filter(e => e.p === '/channels/dm7/messages'); return l.length >= 3 && l; }, 'the reports');
   assert.equal(reports[1].body.flags, 4096); assert.equal(reports[1].body.embeds[0].author.name, 'Alt 1'); assert.deepEqual(reports[1].body.allowed_mentions, { parse: [] });
   assert(reports[2].file && !reports[2].body.flags && reports[2].body.embeds[0].image); console.log('linked with the code, reports by DM, picture too, quiet unless it pings');
-  assert.match(await cmd('start', { what: 'ores' }), /^did start ores \u2713x+$/); assert.match(await cmd('status', {}, { user: '8' }), /No PC is linked/);
-  assert.match(await cmd('status', { account: 'alt 1' }), /^did status/); assert.match(await cmd('status', { account: 'other' }), /No PC/);
+  assert.match(await cmd('start', { what: 'ores' }), /^did start ores \u2713x+/); assert.match(await cmd('status', {}, { user: '8' }), /No PC is linked/);
+  assert.match(await cmd('status', { account: 'alt 1' }), /^did status/); assert.match(await cmd('status', { account: 'other' }), /no PC with that/);
   assert.match(await cmd('updates', { where: 'here' }, { guild: '9' }), /Only someone who can manage/);
   assert.match(await cmd('updates', { where: 'here', every: 10 }, { guild: '9', perms: '16' }), /this channel\. One every 10/); await until(() => last()[2] === '555', 'the new place');
+  // the panel, the way a person would click through it
+  let p = await press(has({ ids: reports[1].body.components[0].components.map(c => c.custom_id) }, 'r:open:')); assert.equal(p.how, 5);
+  assert(!p.ids.some(i => i.startsWith('p:start:')) && p.embeds[0].title === 'Alt 1', 'start is closed while it runs');
+  p = await press(has(p, 'p:stop:')); assert.equal(p.how, 6); assert.match(p.content, /^did stop/); assert(!p.ids.some(i => i.startsWith('p:stop:')));
+  p = await press(has(p, 'p:start:'), ['trees']); assert.match(p.content, /^did start trees/);
+  p = await press(has(p, 'p:settings:')); assert.equal(p.components.length, 4);
+  assert(!p.components[0].components[0].options.some(o => o.value === 'here') || p.components[0].components[0].options.find(o => o.value === 'here').default);
+  p = await press(has(p, 'p:every:'), ['15']); assert.match(p.content, /^did every 15/); p = await press(has(p, 'p:pings:'), []); assert.match(p.content, /^did set/);
+  p = await press(has(p, 'p:place:'), ['dm']); assert.match(p.content, /your DMs/); await until(() => last()[2] === 'dm', 'reports back in DMs');
+  p = await press(has(p, 'p:unlink:')); assert.match(p.text, /Forget this PC/); p = await press(has(p, 'p:settings:'));
+  const theirs = await press(p.ids[0].replace('p:place', 'r:stop'), undefined, { user: '8' }); assert.match(theirs.text, /No PC is linked/); assert.equal(theirs.ids[0], 'm:link:');
+  assert.match(await cmd('controls'), /^did status/);
+  console.log('panel: start, stop, settings, pings, places and going back, all by clicking; not for others');
   assert.match(await cmd('setup', {}, { guild: '9', perms: '8' }), /Only the bot's owner/); assert.match(await cmd('setup', {}, { guild: '9', user: '1' }), /Made 8 channels[^]*discord\.gg\/abc/);
   assert.equal(channels.filter(c => c.type === 4).length, 3); assert.match(await cmd('setup', {}, { guild: '9', user: '1' }), /already there/); assert.equal((await (await fetch(W + '/ready')).json()).server, '9');
   console.log('orders reach only your own PC, channel needs permission, server built once');
-  assert.match(await cmd('stop'), /^did stop/); await until(() => py.exitCode !== null, 'the macro to close'); assert.equal(err, '');
+  await cmd('rejoin'); await until(() => py.exitCode !== null, 'the macro to close'); assert.equal(err, '');
   await wait(300); assert.match(await cmd('status'), /isn't running on that PC/); assert.match(await cmd('unlink'), /Unlinked/); assert.match(await cmd('status'), /No PC/);
   let codes = 0; for (let i = 0; i < 12; i++) if (/Too many/.test(await cmd('link', { code: 'AAAAAAAA' }))) codes++; assert(codes >= 2);
-  console.log('says when the PC is off, unlinks, stops people guessing codes\nall fine');
+  assert.deepEqual(wrong, []); console.log('says when the PC is off, unlinks, stops people guessing codes\nall fine');
 } catch (e) { console.error(e, '\n--- worker\n' + out.slice(-2500)); process.exitCode = 1; } finally { stop(); }

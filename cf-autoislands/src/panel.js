@@ -1,0 +1,43 @@
+// The control panel: what the buttons and dropdowns look like. index.js does what they ask for.
+// Every id is "<how>:<what>:<pc>". how: p = change the panel it sits on, r = answer with a new panel, m = open a small form.
+const row = (...components) => ({ type: 1, components });
+const LOOK = { blue: 1, grey: 2, green: 3, red: 4 };
+const button = (id, label, look = 'grey', disabled = false) => ({ type: 2, custom_id: id, label, style: LOOK[look], disabled });
+const select = (id, placeholder, options, more = {}) => row({ type: 3, custom_id: id, placeholder, options: options.map(([label, value, description, chosen]) => ({ label, value, ...(description ? { description } : {}), ...(chosen ? { default: true } : {}) })), ...more });
+
+export const NONE = 'No PC is linked to you yet. In AutoIslands press **F2**, then **Discord settings** and **Link Discord**, and enter the code it shows here.';
+export const linkButton = () => button('m:link:', 'Enter the code', 'green');
+export const openButton = (label = 'Open my controls', pc = '') => button(`r:open:${pc}`, label, 'blue');
+export const BOARD = { embeds: [{ title: 'Your controls', color: 0x2f8a2b, description: 'Start, stop and check AutoIslands with buttons. Only you see your panel, and it only reaches your own PC.\n\nFirst time? In AutoIslands press **F2**, then **Discord settings** and **Link Discord**. Then press **Enter the code** here.' }],
+  components: [row(openButton(), linkButton(), { type: 2, style: 5, label: 'Get AutoIslands', url: 'https://oeper.dev/autoislands' })] };
+
+export const form = () => ({ type: 9, data: { custom_id: 'm:code:', title: 'Link AutoIslands', components: [row({ type: 4, custom_id: 'code', style: 1, label: 'The code AutoIslands shows', placeholder: 'ABCD-EFGH', min_length: 8, max_length: 12, required: true })] } });
+
+/** Under a report: straight to stopping it, or to the panel. */
+export const underReport = (pc, running) => [row(...(running ? [button(`r:stop:${pc}`, 'Stop', 'red')] : []), button(`r:open:${pc}`, running ? 'Controls' : 'Start again or change something'))];
+
+export const unlinked = () => ({ content: NONE, components: [row(linkButton())] });
+
+/** pcs: all of this person's, pc: the one shown, got: { text, state } from it, or text null when it's off. */
+export function panel({ pcs, pc, got, note = '', view = 'main', inServer = false }) {
+  const on = got.text !== null, s = got.state || {}, id = pc.id, all = [];
+  const place = s.reports === false ? 'off' : pc.place === 'dm' || pc.place === 'off' ? pc.place : 'here';
+  const where = { dm: 'your DMs', off: 'nowhere', here: `<#${pc.place}>` }[place];
+  const embed = { title: pc.name || 'AutoIslands', color: !on ? 0xe5534b : s.running ? 0x3fb950 : 0x8a9099,
+    description: on ? got.text : "AutoIslands isn't running on that PC, or it has no internet.",
+    fields: [{ name: 'Reports', value: where + (s.every && place !== 'off' ? `, every ${s.every} min` : ''), inline: true }] };
+  if (view === 'unlink') {
+    embed.description = 'Forget this PC? You can link it again with a new code.';
+    all.push(row(button(`p:unlinkyes:${id}`, 'Yes, unlink it', 'red'), button(`p:settings:${id}`, 'Back')));
+  } else if (view === 'settings') {
+    all.push(select(`p:place:${id}`, 'Where reports go', [['Reports in my DMs', 'dm', '', place === 'dm'], ...(inServer || place === 'here' ? [[inServer ? 'Reports in this channel' : 'Reports in a server channel', 'here', inServer ? 'You need to manage channels here' : '', place === 'here']] : []), ['No reports', 'off', '', place === 'off']]));
+    all.push(select(`p:every:${id}`, 'How often', [5, 10, 15, 30, 60].map(n => [`A report every ${n} minutes`, String(n), '', s.every === n]), { disabled: !on }));
+    all.push(select(`p:pings:${id}`, 'No pings', [['Ping me for crystallized iron', 'crystal', '', s.crystal], ['Ping me when something goes wrong', 'problem', '', s.problem]], { min_values: 0, max_values: 2, disabled: !on || s.crystal === undefined }));
+    all.push(row(button(`p:open:${id}`, 'Back', 'blue'), button(`p:unlink:${id}`, 'Unlink this PC', 'red')));
+  } else {
+    all.push(select(`p:start:${id}`, s.running ? "It's running, stop it first" : 'Start...', [['Ores', 'ores', 'Mine every ore around you'], ['Trees', 'trees', 'Chop every grown tree around you'], ['Empty the chests', 'collect', 'Round after round'], ['My sequence', 'sequence', 'Your steps, over and over']], { disabled: !on || !!s.running }));
+    all.push(row(button(`p:stop:${id}`, 'Stop', 'red', !on || s.running === false), button(`p:open:${id}`, 'Refresh', 'blue'), button(`p:rejoin:${id}`, 'Rejoin server', 'grey', !on), button(`p:settings:${id}`, 'Settings')));
+    if (pcs.length > 1) all.push(select('p:pc:', 'Which PC', pcs.map((p, n) => [p.name || `PC ${n + 1}`, p.id, '', p.id === id])));
+  }
+  return { content: note, embeds: [embed], components: all };
+}

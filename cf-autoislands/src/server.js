@@ -1,4 +1,6 @@
 // What /setup builds in the owner's Discord server. Channels that already exist (same name) are left alone.
+import { BOARD } from './panel.js';
+
 const P = n => 1n << BigInt(n);
 const VIEW = P(10), SEND = P(11), THREADS = P(35) | P(36);
 // what the bot asks for when it is added: invites, manage channels + roles (for read-only channels), and writing
@@ -16,7 +18,7 @@ export const PLAN = [
     ['ideas', 'What should AutoIslands do next?'],
     ['show-your-island', 'Pictures of your farm']]],
   ['AutoIslands', [
-    ['commands', 'Use /start, /stop and /status here. Only you see the answers', false, embed('Commands', '`/link code` links your PC (press **Link Discord** in the macro for the code)\n`/start` trees, ores, chests or your sequence\n`/stop` lets go of everything\n`/status` what it is doing right now\n`/rejoin` joins your private server again\n`/updates` where reports go: your DMs, a channel, or nowhere\n`/unlink` forgets your PC')]]],
+    ['commands', 'Press Open my controls. Only you see your panel', false, BOARD]]],
 ];
 
 export async function build(discord, guild, me) {
