@@ -1,30 +1,16 @@
 // The AutoIslands Discord bot: slash commands come in from Discord (signed), go to the macro over its open connection,
 // and the macro's reports go out as DMs or into a channel. See README.md.
 import { Hub } from './hub.js';
+import { Online } from './online.js';
+import { api, discord } from './api.js';
+import { ROLES_MADE, give, makeRoles, take } from './roles.js';
 import { LOOK, bare, build, dress, PERMISSIONS } from './server.js';
 import { BOARD, NONE, form, linkButton, openButton, panel, underReport, unlinked } from './panel.js';
-export { Hub };
+export { Hub, Online };
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } });
 const row = (...components) => ({ type: 1, components });
 const hub = env => env.HUB.get(env.HUB.idFromName('main'));
-const api = env => env.DISCORD_API || 'https://discord.com/api/v10';
-
-function discord(env) {
-  return async (method, path, body, picture) => {
-    const headers = { Authorization: 'Bot ' + env.DISCORD_BOT_TOKEN, 'User-Agent': 'DiscordBot (https://oeper.dev/autoislands, 1.0)' };
-    let data;
-    if (picture) { data = new FormData(); data.append('payload_json', JSON.stringify(body)); data.append('files[0]', new Blob([picture], { type: 'image/png' }), 'items.png'); }
-    else if (body) { data = JSON.stringify(body); headers['Content-Type'] = 'application/json'; }
-    for (let go = 0; ; go++) {
-      const r = await fetch(api(env) + path, { method, headers, body: data });
-      if (r.status === 429 && go < 3) { const w = Number((await r.json().catch(() => ({}))).retry_after) || 1; if (w < 8) { await new Promise(d => setTimeout(d, w * 1000 + 100)); continue; } }
-      if (!r.ok) { const e = new Error(`Discord said ${r.status}`); e.status = r.status; e.code = (await r.json().catch(() => ({}))).code; throw e; }
-      return r.status === 204 ? null : r.json();
-    }
-  };
-}
-
 // ---- slash commands ---------------------------------------------------------------
 const WHERE = { contexts: [0, 1], integration_types: [0] };        // in servers and in DMs with the bot
 const account = { type: 3, name: 'account', description: 'Only this one, if you linked more PCs (the account name in its settings)', max_length: 30 };
@@ -60,6 +46,25 @@ async function setup(env, guild) {
   return r;
 }
 
+const online = env => env.LIVE.get(env.LIVE.idFromName('main'));
+
+/** The Linked role in the owner's server comes and goes with the link. Not being in that server is fine. */
+async function badge(env, user) {
+  const H = hub(env), home = await H.get('server'), role = JSON.parse(await H.get('roles') || '{}').linked;
+  if (home && role) await ((await H.pcs(user)).length ? give : take)(discord(env), home, user, role).catch(() => { });
+}
+
+/** Makes the roles once, and asks Discord to be told about people who join. */
+async function roles(env, home) {
+  const H = hub(env), D = discord(env);
+  if (await H.get('roles made') === ROLES_MADE || !await H.allow('roles', 3, 900e3)) return;
+  const app = await D('GET', '/applications/@me');
+  if (!(app.flags & (1 << 14 | 1 << 15))) await D('PATCH', '/applications/@me', { flags: (app.flags & (1 << 13 | 1 << 19)) | 1 << 15 });
+  await H.put('roles', JSON.stringify(await makeRoles(D, home))); await H.put('roles made', ROLES_MADE);
+  for (const user of (await H.users()).slice(0, 25)) await badge(env, user);
+  await online(env).again();
+}
+
 const person = it => (it.member && it.member.user) || it.user;
 
 /** The panel for one of this person's PCs, with fresh news from it. */
@@ -73,6 +78,7 @@ async function show(env, it, pc, more = {}) {
 async function link(env, it, code) {
   const user = person(it), r = await hub(env).link(user.id, user.global_name || user.username, code);
   if (r.error) return { content: r.error, components: [row(linkButton())] };
+  await badge(env, user.id);
   const controls = [row(openButton('Open my controls', r.pc))];
   try {
     await say(env, user.id, 'dm', null, { embeds: [{ title: 'AutoIslands is linked', description: 'Reports show up here. The button opens your controls, any time.', color: 0x3fb950 }], components: controls });
@@ -111,6 +117,7 @@ export async function run(env, it) {
   if (!which.length) return opt.account && (await H.pcs(user.id)).length ? { content: 'You have no PC with that account name.', components: [row(openButton())] } : unlinked();
   if (name === 'unlink') {
     for (const p of which) await H.unlink(user.id, p.id);
+    await badge(env, user.id);
     return { content: which.length > 1 ? `Unlinked ${which.length} PCs.` : 'Unlinked.' };
   }
   if (name === 'controls' || name === 'status' && which.length === 1) return show(env, it, which[0].id);
@@ -131,7 +138,7 @@ export async function press(env, it) {
   if (pc && !mine.some(p => p.id === pc)) return show(env, it, null, { note: what === 'open' ? '' : "That button belongs to someone else's PC, so nothing happened. This is yours." });
   const ask = order => H.ask(user, pc, order).then(lines);
   if (what === 'settings' || what === 'unlink') return show(env, it, pc, { view: what });
-  if (what === 'unlinkyes') { await H.unlink(user, pc); return { content: 'Unlinked.', components: [row(linkButton())] }; }
+  if (what === 'unlinkyes') { await H.unlink(user, pc); await badge(env, user); return { content: 'Unlinked.', components: [row(linkButton())] }; }
   if (what === 'start') return show(env, it, pc, { note: await ask({ do: 'start', what: chosen[0] }) });
   if (what === 'stop' || what === 'rejoin') return show(env, it, pc, { note: await ask({ do: what }) });
   if (what === 'place') return show(env, it, pc, { view: 'settings', note: await place(env, it, pc, chosen[0]) });
@@ -225,16 +232,22 @@ async function ready(env, origin) {
       const failed = await dress(D, home, env.APP_ID).catch(e => [e.message]);
       await H.put('look', LOOK); await H.put('look failed', failed.join(', '));
     }
+    seen.rolesFailed = await roles(env, home).then(() => undefined, e => `${e.message}${e.code ? ` (${e.code})` : ''}`);
+    // how many people have each role
+    const counts = await D('GET', `/guilds/${home}/roles/member-counts`).catch(() => ({}));
+    seen.roles = Object.fromEntries(Object.entries(JSON.parse(await H.get('roles') || '{}')).map(([key, id]) => [key, counts[id] ?? null]));
     seen.lookFailed = await H.get('look failed') || undefined;
     const list = await D('GET', `/guilds/${home}/channels`).catch(() => []), there = list.find(c => c.type === 0 && bare(c.name) === 'commands');
     seen.channels = list.filter(c => c.type === 0).map(c => c.name);
     if (there && !await H.get('board') && await H.allow('board', 2, 600e3)) { await D('POST', `/channels/${there.id}/messages`, BOARD); await H.put('board', '1'); }
     seen.board = !!await H.get('board');
   }
+  Object.assign(seen, await online(env).wake().catch(e => ({ bot: e.message })));
   return { ready: true, ...seen, server: await H.get('server'), invite: await H.get('invite'), add: `https://discord.com/oauth2/authorize?client_id=${env.APP_ID}&scope=bot+applications.commands&permissions=${PERMISSIONS}` };
 }
 
 export default {
+  scheduled: (_, env) => online(env).wake(),         // in case its own alarm ever stops
   async fetch(request, env, ctx) {
     const url = new URL(request.url), at = request.method + ' ' + url.pathname;
     const key = (request.headers.get('Authorization') || '').replace(/^Bearer /, '');

@@ -4,6 +4,8 @@ main = "src/index.js"
 compatibility_date = "2026-01-01"
 
 [vars]
+# "off" = the bot no longer stays connected (shows as offline, no Member role for people who join)
+ONLINE = "on"
 APP_ID = "882957622683271199"
 # not secret: Discord signs every command, this checks the signature
 PUBLIC_KEY = "e299d20dd71ca108d136061f5edfb70d877f95b26278e46851cf4dc3edbcaddf"
@@ -13,6 +15,17 @@ PUBLIC_KEY = "e299d20dd71ca108d136061f5edfb70d877f95b26278e46851cf4dc3edbcaddf"
 name = "HUB"
 class_name = "Hub"
 
+[[durable_objects.bindings]]
+name = "LIVE"
+class_name = "Online"
+
+[triggers]
+crons = ["*/15 * * * *"]
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Hub"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Online"]

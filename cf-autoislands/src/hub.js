@@ -90,6 +90,7 @@ export class Hub extends DurableObject {
     const mine = this.all('SELECT id, name, place FROM pc WHERE user = ? ORDER BY created', user);
     return name ? mine.filter(p => p.id === name || p.name.toLowerCase() === String(name).toLowerCase()) : mine;
   }
+  users() { return this.all('SELECT DISTINCT user FROM pc WHERE user IS NOT NULL').map(r => r.user); }
   setPlace(user, name, place) { const pcs = this.pcs(user, name); for (const p of pcs) { this.sql.exec('UPDATE pc SET place = ? WHERE id = ?', place, p.id); this.tellState(p.id); } return pcs.length; }
 
   /** Where a report from this PC goes, or why it goes nowhere. */

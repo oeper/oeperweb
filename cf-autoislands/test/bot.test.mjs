@@ -1,6 +1,7 @@
 // The whole chain on this PC: a fake Discord that signs commands, the real worker (wrangler dev), and the macro's real bot.py.
 // Run: node test/bot.test.mjs <folder of the macro>
-import http from 'node:http'; import { spawn, spawnSync } from 'node:child_process'; import assert from 'node:assert'; import { webcrypto as wc } from 'node:crypto'; import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os';
+import http from 'node:http'; import { spawn, spawnSync } from 'node:child_process'; import assert from 'node:assert'; import { webcrypto as wc } from 'node:crypto'; import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os'; import { createRequire } from 'node:module';
+const { WebSocketServer } = createRequire(import.meta.url)('../../cf-ai-worker/node_modules/ws');
 const macro = process.argv[2], W = 'http://127.0.0.1:8792', APP = '882957622683271199', wait = ms => new Promise(d => setTimeout(d, ms));
 const { publicKey, privateKey } = await wc.subtle.generateKey('Ed25519', true, ['sign', 'verify']);
 const pub = Buffer.from(await wc.subtle.exportKey('raw', publicKey)).toString('hex');
@@ -12,7 +13,11 @@ const fake = http.createServer((q, s) => {
     const e = { m: q.method, p: q.url, body, file, auth: q.headers.authorization }; log.push(e); if (q.method !== 'GET' && /messages/.test(q.url)) try { legal(body); } catch (x) { wrong.push(x.message + ' in ' + JSON.stringify(body).slice(0, 400)); }
     const send = (d, c = 200) => { s.writeHead(c, { 'Content-Type': 'application/json' }); s.end(JSON.stringify(d)); };
     if (refuse.has(q.url)) return send({ code: 50007 }, 403);
-    if (q.url === '/applications/@me') return send({ id: APP, owner: { id: '1' } });
+    if (q.url === '/applications/@me') { if (q.method === 'PATCH' && body.flags) flags = body.flags; return send({ id: APP, owner: { id: '1' }, flags }); }
+    const role = q.url.match(/^\/guilds\/9\/members\/(\w+)\/roles\/(\d+)$/); if (role) { const name = roles.find(x => x.id === role[2]).name + ' ' + role[1]; if (q.method === 'PUT') given.add(name); else given.delete(name); return send(null, 200); }
+    if (q.url === '/guilds/9/roles') { if (q.method === 'GET') return send(roles); const x = { ...body, id: String(n++) }; roles.push(x); return send(x); }
+    if (q.url.startsWith('/guilds/9/members?')) return send(people);
+    if (q.url === '/guilds/9' && q.method === 'GET') return send({ id: '9', owner_id: '1' });
     if (q.url.endsWith('/commands') && q.method === 'GET') return send([{ name: 'link' }]);
     if (q.url === '/users/@me/guilds') return send([{ id: '8' }]);
     if (q.url === '/guilds/8') return send({ id: '8', owner_id: '2' });
@@ -25,10 +30,19 @@ const fake = http.createServer((q, s) => {
     send({ id: String(n++) });
   });
 }).listen(8791);
+// Discord's gateway: says hello, wants to be told who it is, and tells about people who join
+const roles = [], given = new Set(), came = [], people = [{ user: { id: '1' }, roles: [] }, { user: { id: '21' }, roles: [] }, { user: { id: '22', bot: true }, roles: [] }]; let line = null, flags = 1 << 19, beats = 0;
+const gate = new WebSocketServer({ port: 8793 }); gate.on('connection', ws => {
+  line = ws; ws.send(JSON.stringify({ op: 10, d: { heartbeat_interval: 1000 } }));
+  ws.on('message', m => { const { op, d } = JSON.parse(m); if (op === 1) { beats++; return ws.send(JSON.stringify({ op: 11 })); } came.push([op, d]);
+    if (op === 2 && d.intents & 2 && !(flags & 1 << 15)) return ws.close(4014);
+    if (op === 2) ws.send(JSON.stringify({ op: 0, s: 1, t: 'READY', d: { session_id: 'S', resume_gateway_url: 'ws://127.0.0.1:8793' } })); if (op === 6) ws.send(JSON.stringify({ op: 0, s: 9, t: 'RESUMED', d: {} })); });
+});
+const joins = (id, guild = '9', bot = false) => line.send(JSON.stringify({ op: 0, s: 5, t: 'GUILD_MEMBER_ADD', d: { guild_id: guild, user: { id, bot } } }));
 const store = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-bot-'));
-const dev = spawn('npx', ['wrangler', 'dev', '--port', '8792', '--persist-to', store, '--var', 'PUBLIC_KEY:' + pub, '--var', 'DISCORD_API:http://127.0.0.1:8791', '--var', 'DISCORD_BOT_TOKEN:fake'], { shell: true });
+const dev = spawn('npx', ['wrangler', 'dev', '--port', '8792', '--persist-to', store, '--var', 'PUBLIC_KEY:' + pub, '--var', 'DISCORD_API:http://127.0.0.1:8791', '--var', 'DISCORD_GATEWAY:ws://127.0.0.1:8793', '--var', 'DISCORD_BOT_TOKEN:fake'], { shell: true });
 let out = ''; dev.stdout.on('data', d => out += d); dev.stderr.on('data', d => out += d);
-let py; const stop = () => { for (const p of [dev, py]) if (p) spawnSync('taskkill', ['/pid', p.pid, '/T', '/F']); fake.close(); fs.rmSync(store, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); };
+let py; const stop = () => { for (const p of [dev, py]) if (p) spawnSync('taskkill', ['/pid', p.pid, '/T', '/F']); fake.close(); gate.close(); for (const c of gate.clients) c.terminate(); fs.rmSync(store, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); };
 function legal(m) {
   if (!m || !m.components) return; assert(m.components.length <= 5, 'rows'); const ids = [];
   for (const line of m.components) { assert(line.type === 1 && line.components.length >= 1 && line.components.length <= 5);
@@ -103,8 +117,18 @@ try {
   await dress(async (m, p, b) => { if (m === 'PATCH') did.push([p, b.name]); return /channels$/.test(p) ? mock : []; }, '9', APP);
   assert.deepEqual(did.filter(d => d[1]), [['/channels/a', '━━ 🏝️ START HERE ━━'], ['/channels/b', '📸┃show-your-island']]); assert.equal(bare('📸┃show-your-island'), 'show-your-island');
   console.log('orders reach only your own PC, channel needs permission, server built once');
+  // roles, online, and people who join
+  const now = await (await fetch(W + '/ready')).json();
+  assert.deepEqual(roles.map(x => x.name), ['👑 Owner', '🛡️ Moderator', '🧪 Tester', '🌴 Member', '🔗 Linked'], JSON.stringify(now)); assert(roles.every(x => x.permissions === '0')); assert.equal(flags, 1 << 19 | 1 << 15);
+  await until(async () => (await (await fetch(W + '/ready')).json()).bot === 'online', 'the bot to be online');
+  const hi = came.filter(c => c[0] === 2).pop()[1]; assert.equal(hi.presence.status, 'online'); assert.equal(hi.intents, 3); assert.equal(hi.token, 'fake');
+  await until(() => given.has('🌴 Member 1') && given.has('🌴 Member 21'), 'the people who were there already'); assert(given.has('👑 Owner 1') && given.has('🔗 Linked 7') && !given.has('🌴 Member 22'), [...given].join());
+  joins('31'); await until(() => given.has('🌴 Member 31'), 'the new person'); joins('32', '8'); joins('33', '9', true);
+  line.close(4000); const before = came.length; await until(() => came.slice(before).some(c => c[0] === 6 && c[1].session_id === 'S' && c[1].seq === 5), 'it to come back', 20000); joins('34'); await until(() => given.has('🌴 Member 34'), 'someone after it came back');
+  await until(() => beats > 2, 'heartbeats'); assert(!given.has('🌴 Member 32') && !given.has('🌴 Member 33')); assert.equal(roles.length, 5); assert.equal((await (await fetch(W + '/ready')).json()).hearsJoins, true);
+  console.log('five roles, online, Member for everyone who joins, comes back after a dropped connection');
   await cmd('rejoin'); await until(() => py.exitCode !== null, 'the macro to close'); assert.equal(err, '');
-  await wait(300); assert.match(await cmd('status'), /isn't running on that PC/); assert.match(await cmd('unlink'), /Unlinked/); assert.match(await cmd('status'), /No PC/);
+  await wait(300); assert.match(await cmd('status'), /isn't running on that PC/); assert.match(await cmd('unlink'), /Unlinked/); assert(!given.has('🔗 Linked 7')); assert.match(await cmd('status'), /No PC/);
   let codes = 0; for (let i = 0; i < 12; i++) if (/Too many/.test(await cmd('link', { code: 'AAAAAAAA' }))) codes++; assert(codes >= 2);
   assert.deepEqual(wrong, []); console.log('says when the PC is off, unlinks, stops people guessing codes\nall fine');
 } catch (e) { console.error(e, '\n--- worker\n' + out.slice(-2500)); process.exitCode = 1; } finally { stop(); }
