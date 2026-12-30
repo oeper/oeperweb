@@ -2,48 +2,54 @@
 import logo from './logo.js';
 import EMOJIS from './emojis.js';
 import { BOARD } from './panel.js';
+import { E, icon } from './icons.js';
+import { FEEDBACK } from './feedback.js';
 
 const P = n => 1n << BigInt(n);
 const VIEW = P(10), SEND = P(11), THREADS = P(35) | P(36), REACT = P(6), IN_THREADS = P(38);
-// what the bot asks for when it is added: invites, manage channels + roles (for read-only channels), writing, and emojis
-export const PERMISSIONS = String(P(0) | P(4) | VIEW | SEND | P(14) | P(15) | P(16) | P(28) | P(30) | THREADS);
+// what the bot asks for when it is added: invites, manage channels + roles (for read-only channels), writing, emojis, votes and tickets
+export const PERMISSIONS = String(P(0) | P(4) | VIEW | SEND | P(14) | P(15) | P(16) | P(28) | P(30) | P(6) | P(34) | IN_THREADS | THREADS);
 
 const LOGO = 'https://oeper.dev/autoislands-media/logo.png';
 const embed = (title, description, color = 0x23b14d, more = {}, components) => ({ embeds: [{ title, description, color, ...more }], ...(components ? { components } : {}) });
 /** The name without emoji and symbols: that is how a channel is recognised, whatever it looks like. */
 export const bare = name => name.normalize('NFKD').toLowerCase().replace(/[^a-z\- ]/g, '').trim().replace(/^-+|-+$/g, '');
 
-/** Who may do what in a channel. quiet: true = only the bot writes, 'locked' = no reactions either. The server's owner and
+/** Who may do what in a channel. quiet: true = only the bot writes, 'locked' = no reactions either, 'team' = only moderators see it. The server's owner and
  *  admins always can; Discord has no way around that. */
-const rights = (guild, me, quiet) => [{ id: guild, type: 0, deny: String(SEND | THREADS | (quiet === 'locked' ? REACT | IN_THREADS : 0n)) }, { id: me, type: 1, allow: String(VIEW | SEND) }];
+const rights = (guild, me, quiet, team) => quiet === 'team' ? [{ id: guild, type: 0, deny: String(VIEW) }, { id: me, type: 1, allow: String(VIEW | SEND) }, ...(team ? [{ id: team, type: 0, allow: String(VIEW | SEND) }] : [])] : [{ id: guild, type: 0, deny: String(SEND | THREADS | (quiet === 'locked' ? REACT | IN_THREADS : 0n)) }, { id: me, type: 1, allow: String(VIEW | SEND) }];
 
 // [name, topic, read-only (see rights), message]. A message can be made from the ids of all channels, by bare name.
 export const PLAN = [
   ['━━ 🏝️ START HERE ━━', [
-    ['👋┃welcome', 'What this is and where to go', true, at => embed('🌴 Welcome to AutoIslands!', `Your **Islands Reborn** farm on Roblox, on its own. AutoIslands finds the ⛏️ ores and 🌳 trees by looking at the screen, walks to your 📦 chests and empties them.\n\n**✦ 1. Get it**\nhttps://oeper.dev/autoislands\n\n**✦ 2. Link it**\nPress **Link Discord** in the macro, then **Enter the code** in <#${at.commands}>.\n\n**✦ 3. Sit back**\nStart, stop and check it with buttons, even from your phone.\n\n💬 Say hi in <#${at.chat}>  ·  🆘 Stuck? <#${at.help}>  ·  💡 Wishes? <#${at.ideas}>`, 0x23b14d, { thumbnail: { url: LOGO }, footer: { text: 'Made by @oeper2 on Roblox, @oeper on Discord' } })],
-    ['📜┃rules', 'Short and simple', 'locked', () => embed('📜 Rules', '🤝 **Be nice** to each other.\n\n🚫 **No spam**, ads or scams.\n\n🔒 **Keep secrets secret:** never post your private server link, a webhook link or a password.\n\n✅ **Only download** AutoIslands from oeper.dev.\n\n⚠️ **Macros can be against a game\'s rules.** Using one is your own choice.', 0xfab41c)],
-    ['📥┃download', 'Get AutoIslands here, nowhere else', 'locked', () => embed('📥 Download AutoIslands', 'For **Islands Reborn** on Roblox. Free, for Windows, always the newest version.\n\nhttps://oeper.dev/autoislands\n\n🔒 This is the **only** real download. Never run an AutoIslands file someone sends you.', 0x23b14d, { thumbnail: { url: LOGO } }, [{ type: 1, components: [{ type: 2, style: 5, label: 'Download', emoji: { name: '📥' }, url: 'https://oeper.dev/autoislands' }] }])],
+    ['👋┃welcome', 'What this is and where to go', true, at => embed(`${E.logo} Welcome to AutoIslands!`, `Your **Islands Reborn** farm on Roblox, on its own. AutoIslands finds the ${E.ore} ores and ${E.tree} trees by looking at the screen, walks to your ${E.chest} chests and empties them.\n\n${E.island} **1. Get it**\nhttps://oeper.dev/autoislands\n\n${E.portal} **2. Link it**\nPress **Link Discord** in the macro, then **Enter the code** in <#${at.commands}>.\n\n${E.pickaxe} **3. Sit back**\nStart, stop and check it with buttons, even from your phone.\n\n💬 Say hi in <#${at.chat}>  ·  📮 Stuck, or an idea? <#${at.feedback}>`, 0x23b14d, { thumbnail: { url: LOGO }, footer: { text: 'Made by @oeper2 on Roblox, @oeper on Discord' } })],
+    ['📜┃rules', 'Short and simple', 'locked', () => embed('📜 Rules', `${E.heart} **Be nice** to each other.\n\n${E.no} **No spam**, ads or scams.\n\n🔒 **Keep secrets secret:** never post your private server link, a webhook link or a password.\n\n${E.yes} **Only download** AutoIslands from oeper.dev.\n\n⚠️ **Macros can be against a game's rules.** Using one is your own choice.`, 0xfab41c)],
+    ['📥┃download', 'Get AutoIslands here, nowhere else', 'locked', () => embed(`${E.logo} Download AutoIslands`, 'For **Islands Reborn** on Roblox. Free, for Windows, always the newest version.\n\nhttps://oeper.dev/autoislands\n\n🔒 This is the **only** real download. Never run an AutoIslands file someone sends you.', 0x23b14d, { thumbnail: { url: LOGO } }, [{ type: 1, components: [{ type: 2, style: 5, ...icon(`${E.pickaxe} Download`), url: 'https://oeper.dev/autoislands' }] }])],
     ['📢┃announcements', 'New versions and news', true]]],
   ['━━ 💬 COMMUNITY ━━', [
     ['💬┃chat', 'Anything goes, within the rules'],
-    ['🆘┃help', 'Say what you did, what happened, and which version you have'],
-    ['💡┃ideas', 'What should AutoIslands do next?'],
+    ['📮┃feedback', 'Ideas, help and feedback, by button', 'locked', () => FEEDBACK],
+    ['🆘┃help', 'Say what you did, what happened, and which version you have. Private help: the button in feedback'],
+    ['💡┃ideas', 'What should AutoIslands do next? Suggest something with the button in feedback, vote here'],
     ['📸┃show-your-island', 'Pictures of your farm']]],
   ['━━ ⛏️ AUTOISLANDS ━━', [
-    ['🎮┃commands', 'Press Open my controls. Only you see your panel', false, () => BOARD]]],
+    ['🎮┃commands', 'Press Open my controls. Only you see your panel', false, () => BOARD],
+    ['📬┃inbox', 'Feedback from people. Only the team sees this', 'team']]],
 ];
 const all = () => PLAN.flatMap(([, channels]) => channels);
 const ids = have => Object.fromEntries(all().map(([name]) => [bare(name), (have.find(c => c.type === 0 && bare(c.name) === bare(name)) || {}).id]));
 
 export async function build(discord, guild, me) {
   const have = await discord('GET', `/guilds/${guild}/channels`), made = [], fresh = [];
+  let team;
   for (const [title, channels] of PLAN) {
     let group = have.find(c => c.type === 4 && bare(c.name) === bare(title));
     for (const [name, topic, quiet, message] of channels) {
       if (have.some(c => c.type === 0 && bare(c.name) === bare(name))) continue;
       group = group || await discord('POST', `/guilds/${guild}/channels`, { name: title, type: 4 });
+      if (quiet === 'team' && team === undefined) team = ((await discord('GET', `/guilds/${guild}/roles`)).find(r => bare(r.name) === 'moderator') || {}).id || null;
       const c = await discord('POST', `/guilds/${guild}/channels`, { name, type: 0, topic, parent_id: group.id,
-        ...(quiet ? { permission_overwrites: rights(guild, me, quiet) } : {}) });
+        ...(quiet ? { permission_overwrites: rights(guild, me, quiet, team) } : {}) });
       have.push({ type: 0, name, id: c.id }); made.push(c.id);
       if (message) fresh.push([c.id, message]);
     }
@@ -62,9 +68,15 @@ export async function addEmojis(discord, guild) {
   for (const [name, image] of todo) await discord('POST', `/guilds/${guild}/emojis`, { name, image });
   return todo.length;
 }
+/** The bot's own copy of them, for its messages: unlike a server's, those work in DMs and in every server. Returns name: id. */
+export async function ownEmojis(discord, app) {
+  const at = `/applications/${app}/emojis`, ids = Object.fromEntries((await discord('GET', at)).items.map(e => [e.name, e.id]));
+  for (const [name, image] of Object.entries(EMOJIS)) ids[name] = ids[name] || (await discord('POST', at, { name, image })).id;
+  return ids;
+}
 
 /** Bumped when the look below changes: /ready then dresses the owner's server once more. */
-export const LOOK = '3';
+export const LOOK = '4';
 /** Gives channels and messages the bot made earlier today's look, and the pictures. Channels it doesn't know are
  *  left alone, and so are messages someone else wrote. Returns what didn't work. */
 export async function dress(discord, guild, me) {

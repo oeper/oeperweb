@@ -3,9 +3,12 @@
 import { Hub } from './hub.js';
 import { Online } from './online.js';
 import { api, discord } from './api.js';
+import { E } from './icons.js';
+import { FEEDBACK_IDS, feedback, feedbackForm } from './feedback.js';
+import { deliver } from './card.js';
 import { ROLES_MADE, give, makeRoles, take } from './roles.js';
-import { EMOJIS_MADE, LOOK, addEmojis, bare, build, dress, PERMISSIONS } from './server.js';
-import { BOARD, NONE, form, linkButton, openButton, panel, underReport, unlinked } from './panel.js';
+import { EMOJIS_MADE, LOOK, addEmojis, ownEmojis, bare, build, dress, PERMISSIONS } from './server.js';
+import { BOARD, NONE, form, linkButton, openButton, panel, unlinked } from './panel.js';
 export { Hub, Online };
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } });
@@ -24,6 +27,7 @@ export const COMMANDS = [
   { name: 'rejoin', description: 'Join your private server again (its link has to be in the settings)', ...WHERE, options: [account] },
   { name: 'updates', description: 'Where the reports go', ...WHERE, options: [{ type: 3, name: 'where', description: 'Your DMs, this channel, or nowhere', required: true, choices: pick(['My DMs', 'dm'], ['This channel', 'here'], ['Nowhere', 'off']) }, { type: 4, name: 'every', description: 'Minutes between them', min_value: 5, max_value: 60 }, account] },
   { name: 'unlink', description: 'Forget your PC', ...WHERE, options: [account] },
+  { name: 'feedback', description: 'Suggest an idea, get help or say what you think', contexts: [0, 1], integration_types: [0] },
   { name: 'setup', description: "Build this server's channels (only for the bot's owner)", contexts: [0], integration_types: [0], default_member_permissions: '8' },
 ];
 
@@ -79,10 +83,10 @@ async function link(env, it, code) {
   const user = person(it), r = await hub(env).link(user.id, user.global_name || user.username, code);
   if (r.error) return { content: r.error, components: [row(linkButton())] };
   await badge(env, user.id);
-  const controls = [row(openButton('Open my controls', r.pc))];
+  const controls = [row(openButton(undefined, r.pc))];
   try {
-    await say(env, user.id, 'dm', null, { embeds: [{ title: 'AutoIslands is linked', description: 'Reports show up here. The button opens your controls, any time.', color: 0x3fb950 }], components: controls });
-    return { content: 'Linked! Reports will show up in your DMs.', components: controls };
+    await say(env, user.id, 'dm', null, { embeds: [{ title: `${E.yes} AutoIslands is linked`, description: 'Reports show up here. The button opens your controls, any time.', color: 0x3fb950 }], components: controls });
+    return { content: `${E.yes} Linked! Reports will show up in your DMs.`, components: controls };
   } catch { return { content: "Linked, but I can't send you DMs. Allow DMs from this server in its privacy settings, or let reports go to a channel in the settings.", components: controls }; }
 }
 
@@ -103,10 +107,18 @@ async function place(env, it, pc, where) {
     + (to !== 'off' && said.some(p => /^This version/.test(p.text || '')) ? ' Also tick **Send updates** in AutoIslands, or update it.' : '');
 }
 
+/** Ideas, tickets and feedback. */
+async function talk(env, it, what, extra) {
+  const H = hub(env);
+  let boss = await H.get('boss'); if (!boss) { boss = await owner(env); if (boss) await H.put('boss', boss); }
+  return feedback({ D: discord(env), H, it, boss, home: await H.get('server'), invite: await H.get('invite') }, what, extra);
+}
+
 /** A slash command. */
 export async function run(env, it) {
   const user = person(it), name = it.data.name, H = hub(env);
   const opt = Object.fromEntries((it.data.options || []).map(o => [o.name, o.value]));
+  if (name === 'feedback') return talk(env, it, 'menu');
   if (name === 'link') return link(env, it, opt.code);
   if (name === 'setup') {
     if (user.id !== await owner(env)) return { content: "Only the bot's owner can do that." };
@@ -132,6 +144,7 @@ export async function run(env, it) {
 /** A button or a dropdown. */
 export async function press(env, it) {
   const [, what, pc] = it.data.custom_id.split(':'), user = person(it).id, H = hub(env), chosen = it.data.values || [];
+  if (FEEDBACK_IDS.includes(what)) return talk(env, it, what, pc);
   if (what === 'pc') return show(env, it, chosen[0]);
   const mine = await H.pcs(user);
   if (!mine.length) return unlinked();
@@ -149,33 +162,19 @@ export async function press(env, it) {
 
 async function answer(env, it, work) {
   let m;
-  try { m = await work(); } catch (e) { console.error(it.data.name || it.data.custom_id, e.message, e.code || ''); m = { content: e.code === 50013 ? "I'm missing a permission for that. Add me again with the link from the owner's setup steps." : "That didn't work. Try again in a moment.", components: [row(openButton())] }; }
+  try { m = await work(); } catch (e) { console.error(it.data.name || it.data.custom_id, e.message, e.code || ''); m = { content: e.code === 50013 ? "I'm missing a permission for that. Add me again with the link from the owner's setup steps." : `${E.no} That didn't work. Try again in a moment.`, components: [row(openButton())] }; }
   const r = await fetch(`${api(env)}/webhooks/${env.APP_ID}/${it.token}/messages/@original`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ embeds: [], components: [], ...m, content: (m.content || '').slice(0, 1900), allowed_mentions: { parse: [] } }) });
   if (!r.ok) console.error('answer refused', r.status, (await r.text()).slice(0, 300));
 }
 
 // ---- reports ----------------------------------------------------------------------
-async function say(env, user, place, dm, message, picture) {
-  const D = discord(env);
-  if (place === 'dm') {
-    if (!dm) { dm = (await D('POST', '/users/@me/channels', { recipient_id: user })).id; await hub(env).put('dm:' + user, dm); }
-    place = dm;
-  }
-  return D('POST', `/channels/${place}/messages`, message, picture);
+/** The channel for a place: 'dm' or a channel's id. */
+async function channel(env, user, place, dm) {
+  if (place !== 'dm') return place;
+  if (!dm) { dm = (await discord(env)('POST', '/users/@me/channels', { recipient_id: user })).id; await hub(env).put('dm:' + user, dm); }
+  return dm;
 }
-
-const cut = (v, n) => String(v ?? '').slice(0, n);
-/** Only these parts of what a PC sends are used, so a changed macro can't post just anything. */
-export function shape(got, user, place) {
-  const e = { title: cut(got.title, 256) || 'AutoIslands', color: Number.isInteger(got.colour) ? got.colour & 0xffffff : 0x8a9099, footer: { text: 'AutoIslands' }, timestamp: new Date().toISOString() };
-  if (got.text) e.description = cut(got.text, 2000);
-  if (got.name) e.author = { name: cut(got.name, 30) };
-  if (Array.isArray(got.fields) && got.fields.length) e.fields = got.fields.slice(0, 12).filter(Array.isArray).map(([n, v]) => ({ name: cut(n, 100) || '-', value: cut(v, 1000) || '-', inline: true }));
-  const m = { embeds: [e], allowed_mentions: { parse: [] } };
-  if (!got.ping) m.flags = 4096;                                   // arrives without a sound
-  else if (place !== 'dm') { m.content = `<@${user}>`; m.allowed_mentions.users = [user]; }
-  return m;
-}
+const say = async (env, user, place, dm, message) => discord(env)('POST', `/channels/${await channel(env, user, place, dm)}/messages`, message);
 
 async function report(env, key, request) {
   if (Number(request.headers.get('content-length')) > 1.5e6) return json({ error: 'too big' }, 413);
@@ -183,14 +182,17 @@ async function report(env, key, request) {
   if (to.error) return json({ error: to.error }, to.status);
   if (to.place === 'off') return json({ ok: true });
   let got; try { got = await request.json(); } catch { return json({ error: 'unreadable' }, 400); }
-  const m = shape(got, to.user, to.place);
-  m.components = underReport(to.pc, got.running !== false);
   let picture = null;
   if (typeof got.picture === 'string' && got.picture.length < 1.2e6) try {
     picture = Uint8Array.from(atob(got.picture), c => c.charCodeAt(0));
-    if (picture[0] !== 0x89 || picture[1] !== 0x50) picture = null; else m.embeds[0].image = { url: 'attachment://items.png' };
+    if (picture[0] !== 0x89 || picture[1] !== 0x50) picture = null;
   } catch { picture = null; }
-  try { await say(env, to.user, to.place, to.dm, m, picture); return json({ ok: true }); }
+  const H = hub(env), at = 'card:' + to.pc;
+  try {
+    const old = JSON.parse(await H.get(at) || 'null'), card = await deliver(discord(env), { ...to, channel: await channel(env, to.user, to.place, to.dm) }, got, picture, old);
+    if (card) await H.put(at, JSON.stringify(card));
+    return json({ ok: true });
+  }
   catch (e) { return json({ error: e.code === 50007 ? "The bot can't send you DMs" : e.status === 403 || e.status === 404 ? "The bot can't write in that channel" : 'Discord is not answering' }, 502); }
 }
 
@@ -225,6 +227,11 @@ async function ready(env, origin) {
       }
     }
   } catch (e) { return { ready: false, why: e.status === 401 ? 'Discord says the token is wrong' : `${e.message}${e.code ? ` (${e.code})` : ''}`, ...seen }; }
+  // new pictures get an id here; src/icons.js needs it
+  if (await H.get('own emojis made') !== EMOJIS_MADE && await H.allow('own emojis', 3, 900e3)) try {
+    await H.put('own emojis', JSON.stringify(await ownEmojis(D, env.APP_ID))); await H.put('own emojis made', EMOJIS_MADE);
+  } catch (e) { seen.ownEmojisFailed = `${e.message}${e.code ? ` (${e.code})` : ''}`; }
+  seen.ownEmojis = JSON.parse(await H.get('own emojis') || '{}');
   const home = await H.get('server');
   if (home) {
     seen.commandsAllowedThere = await D('GET', `/applications/${env.APP_ID}/guilds/${home}/commands`).then(() => true, e => e.code || e.status);
@@ -244,6 +251,8 @@ async function ready(env, origin) {
     if (own && await H.get('own role') !== own) seen.ownRoleFailed = await give(D, home, env.APP_ID, own).then(async () => { await H.put('own role', own); }, e => `${e.message}${e.code ? ` (${e.code})` : ''}`);
     // the counts leave bots out, so look at this one itself
     seen.botRoles = await Promise.all([D('GET', `/guilds/${home}/members/${env.APP_ID}`), D('GET', `/guilds/${home}/roles`)]).then(([me, all]) => all.filter(r => me.roles.includes(r.id)).map(r => r.name), e => e.code || e.status);
+    const can = await D('GET', '/users/@me/guilds').then(l => BigInt(l.find(g => g.id === home).permissions)).catch(() => null);
+    seen.missesPermissions = can === null || can & 8n ? undefined : [...Array(50).keys()].filter(n => (BigInt(PERMISSIONS) & ~can) >> BigInt(n) & 1n).join() || undefined;    // the numbers of the bits
     seen.lookFailed = await H.get('look failed') || undefined;
     const list = await D('GET', `/guilds/${home}/channels`).catch(() => []), there = list.find(c => c.type === 0 && bare(c.name) === 'commands');
     seen.channels = list.filter(c => c.type === 0).map(c => c.name);
@@ -266,12 +275,12 @@ export default {
       if (it.type === 1) return json({ type: 1 });
       const how = String((it.data && it.data.custom_id) || '').split(':');
       if (it.type === 3) {
-        if (how[0] === 'm') return json(form());
+        if (how[0] === 'm') return json(feedbackForm(how[1], how[2]) || form());
         ctx.waitUntil(answer(env, it, () => press(env, it)));
         return json(how[0] === 'p' ? { type: 6 } : { type: 5, data: { flags: 64 } });   // change that panel, or open a new one
       }
       if (it.type === 5) {
-        ctx.waitUntil(answer(env, it, () => link(env, it, it.data.components[0].components[0].value)));
+        ctx.waitUntil(answer(env, it, () => how[1] === 'code' ? link(env, it, it.data.components[0].components[0].value) : talk(env, it, how[1], how[2])));
         return json({ type: 5, data: { flags: 64 } });
       }
       if (it.type !== 2) return json({ error: 'unknown' }, 400);

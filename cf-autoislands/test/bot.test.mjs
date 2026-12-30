@@ -17,6 +17,7 @@ const fake = http.createServer((q, s) => {
     const role = q.url.match(/^\/guilds\/9\/members\/(\w+)\/roles\/(\d+)$/); if (role) { const name = roles.find(x => x.id === role[2]).name + ' ' + role[1]; if (q.method === 'PUT') given.add(name); else given.delete(name); return send(null, 200); }
     if (q.url === '/guilds/9/members/' + APP) return send({ user: { id: APP, bot: true }, roles: roles.filter(r => given.has(r.name + ' ' + APP)).map(r => r.id) });
     if (q.url === '/guilds/9/roles') { if (q.method === 'GET') return send(roles); const x = { ...body, id: String(n++) }; roles.push(x); return send(x); }
+    if (q.url.endsWith('/emojis') && q.url.startsWith('/applications')) return send(q.method === 'GET' ? { items: [] } : { id: String(n++) });
     if (q.url === '/guilds/9/emojis') { if (q.method === 'GET') return send(emojis); assert.match(body.image, /^data:image\/png;base64,/); emojis.push({ name: body.name }); return send({}); }
     if (q.url.startsWith('/guilds/9/members?')) return send(people);
     if (q.url === '/guilds/9' && q.method === 'GET') return send({ id: '9', owner_id: '1' });
@@ -85,7 +86,7 @@ try {
   assert.match(await cmd('status'), /No PC is linked/);
   assert.match(await cmd('link', { code: 'x' }), /isn't right/);
   assert.equal((await press('m:link:')).data.components[0].components[0].custom_id, 'code');
-  assert.match((await send({ type: 5, data: { custom_id: 'm:code:', components: [{ components: [{ custom_id: 'code', value: ' ' + code.toLowerCase() }] }] } })).text, /^Linked!/); await until(() => last()[1] === 'Tester', 'the macro to hear it');
+  assert.match((await send({ type: 5, data: { custom_id: 'm:code:', components: [{ components: [{ custom_id: 'code', value: ' ' + code.toLowerCase() }] }] } })).text, /Linked! Reports/); await until(() => last()[1] === 'Tester', 'the macro to hear it');
   assert.match(await cmd('link', { code }, { user: '8' }), /isn't right/);
   const reports = await until(() => { const l = log.filter(e => e.p === '/channels/dm7/messages'); return l.length >= 3 && l; }, 'the reports');
   assert.equal(reports[1].body.flags, 4096); assert.equal(reports[1].body.embeds[0].author.name, 'Alt 1'); assert.deepEqual(reports[1].body.allowed_mentions, { parse: [] });
@@ -109,7 +110,7 @@ try {
   const theirs = await press(p.ids[0].replace('p:place', 'r:stop'), undefined, { user: '8' }); assert.match(theirs.text, /No PC is linked/); assert.equal(theirs.ids[0], 'm:link:');
   assert.match(await cmd('controls'), /^did status/);
   console.log('panel: start, stop, settings, pings, places and going back, all by clicking; not for others');
-  assert.match(await cmd('setup', {}, { guild: '9', perms: '8' }), /Only the bot's owner/); assert.match(await cmd('setup', {}, { guild: '9', user: '1' }), /Made 9 channels[^]*discord\.gg\/abc/);
+  assert.match(await cmd('setup', {}, { guild: '9', perms: '8' }), /Only the bot's owner/); assert.match(await cmd('setup', {}, { guild: '9', user: '1' }), /Made 11 channels[^]*discord\.gg\/abc/);
   assert.equal(channels.filter(c => c.type === 4).length, 3); assert.match(await cmd('setup', {}, { guild: '9', user: '1' }), /already there/); assert.equal((await (await fetch(W + '/ready')).json()).server, '9');
   // how the server looked before (/ready dressed it just now, so undo that), with a channel of the owner's own
   assert(channels.some(c => c.name === '👋┃welcome') && log.some(e => e.p === '/users/@me' && e.m === 'PATCH' && e.body.avatar.startsWith('data:image/png')));
@@ -121,6 +122,13 @@ try {
   const lock = name => channels.find(c => c.name === name).permission_overwrites; assert.deepEqual(['📜┃rules', '📥┃download'].map(c => [6n, 11n, 35n, 36n, 38n].every(b => BigInt(lock(c)[0].deny) >> b & 1n)), [true, true]); assert.equal(BigInt(lock('👋┃welcome')[0].deny) >> 6n & 1n, 0n); assert(!channels.find(c => c.name === '💬┃chat').permission_overwrites);
   assert(log.filter(e => e.m === 'PUT' && /\/channels\/\d+\/permissions\/9$/.test(e.p) && BigInt(e.body.deny) >> 6n & 1n).length >= 2, 'channels that were there are locked too');
   console.log('orders reach only your own PC, channel needs permission, server built once');
+  // ideas and feedback, by button
+  assert.equal(channels.find(c => c.name === '📬┃inbox').permission_overwrites[0].deny, String(1n << 10n));
+  const idea = await press('m:idea:'); assert.equal(idea.data.custom_id, 'm:idea:'); const fill = (id, said, who) => send({ type: 5, data: { custom_id: id, components: Object.entries(said).map(([custom_id, value]) => ({ components: [{ custom_id, value }] })) } }, who);
+  assert.match((await fill('m:idea:', { title: 'More potatoes', text: '' })).text, /Posted in <#/); assert(log.some(e => /threads$/.test(e.p) && e.body.name === 'More potatoes'));
+  assert.equal((await cmd('feedback', {}, { user: '44' })).includes('Suggest an idea'), true); const stars = await press('r:rate:'); assert.equal((await press(stars.ids[4])).data.custom_id, 'm:feedback:5'); assert.match((await fill('m:feedback:5', { text: 'nice' })).text, /Thank you/);
+  const help = await fill('m:ticket:', { title: 'Broken', text: 'x', version: '1.0.2' }, { user: '44' }); assert.match(help.text, /Your ticket/); assert(log.some(e => /threads$/.test(e.p) && e.body.type === 12));
+  console.log('ideas, tickets and feedback reach the server');
   // roles, online, and people who join
   const now = await (await fetch(W + '/ready')).json();
   assert.deepEqual(roles.map(x => x.name), ['👑 Owner', '🛡️ Moderator', '🧪 Tester', '🌴 Member', '🔗 Linked', '🤖 Bot'], JSON.stringify(now)); assert(roles.every(x => x.permissions === '0')); assert.equal(flags, 1 << 19 | 1 << 15);

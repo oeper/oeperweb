@@ -14,5 +14,14 @@ A Cloudflare Worker (`autoislands`, https://autoislands.oeper.workers.dev) betwe
 
 - `emoji/make.py` draws the server's emojis (`ai_*`) into `src/emojis.js`; `/ready` adds the missing ones once. Bump `EMOJIS_MADE` after adding any. The bot needs Discord's permission to manage expressions (`emojisFailed` in `/ready` says when it doesn't have it).
 
+## One card per run
+`src/card.js`: a PC's reports edit one message (`card:<pc>` in the hub) instead of piling up. A report the person wants a ping for is also a message of its own; crystallized iron pings replace the one before. When a run ends the card is posted again at the bottom and the old one deleted. A start within 3 minutes of a stop goes on in the same card. Test: `node test/card.test.mjs`.
+
+## Ideas, tickets, feedback
+`src/feedback.js`, the board in #feedback and `/feedback`. Ideas go to #ideas with votes, a thread and a Status button (owner and Moderator role). Tickets are private threads in #help, one open per person. Feedback goes to #inbox, which only the owner and Moderators see. Test: `node test/feedback.test.mjs`.
+
+## Emojis in messages
+`src/icons.js` holds the ids of the bot's own copies (application emojis: they work in DMs and every server). `/ready` uploads new ones and shows their ids as `ownEmojis`.
+
 ## Buttons
 `src/panel.js` draws the control panel, `press()` in `src/index.js` does what a button or dropdown asks. Ids are `<how>:<what>:<pc>` (p = change this panel, r = new panel, m = form). The hub only lets people reach their own PCs. `/ready` posts the board in #commands once (`board` in the hub).

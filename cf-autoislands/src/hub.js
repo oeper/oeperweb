@@ -98,7 +98,7 @@ export class Hub extends DurableObject {
     const pc = await this.known(key);
     if (!pc) return { error: 'unknown', status: 401 };
     if (!pc.user) return { error: 'not linked', status: 409 };
-    if (!this.allow('report:' + pc.id, 60, HOUR)) return { error: 'too many', status: 429 };
+    if (!this.allow('report:' + pc.id, 240, HOUR)) return { error: 'too many', status: 429 };
     return { pc: pc.id, user: pc.user, place: pc.place, dm: this.get('dm:' + pc.user) };
   }
 
