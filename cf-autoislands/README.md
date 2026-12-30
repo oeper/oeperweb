@@ -1,0 +1,9 @@
+# AutoIslands Discord bot
+
+A Cloudflare Worker (`autoislands`, https://autoislands.oeper.workers.dev) between Discord and the AutoIslands macro (`Downloads/tree-macro`, `bot.py`).
+
+- **Linking:** the macro asks `POST /pair` for a code, the person sends `/link CODE` to the bot. The PC keeps a key (`discord.txt`, secret); only its hash is stored here.
+- **Commands:** Discord posts signed commands to `/discord`; they go to that person's own macros over a WebSocket (`/socket`, held by the `Hub` Durable Object, hibernating) and the answer is shown only to them. `/link /start /stop /status /rejoin /updates /unlink`, and `/setup` (bot owner only: builds the channels in `src/server.js`, makes the invite).
+- **Reports:** the macro posts to `/report`; they go to the person's DMs or to a channel they chose with `/updates` (needs Manage Channels there). Silent unless it is something the person wants a ping for.
+- **Secret:** `DISCORD_BOT_TOKEN`, set only by the owner: `npx wrangler secret put DISCORD_BOT_TOKEN`. After setting it, open `/ready` once: it registers the commands and the interactions address with Discord, and shows the link to add the bot.
+- **Test:** `node test/bot.test.mjs ../../tree-macro` (fake Discord, real worker and real `bot.py`, all local). **Deploy:** `npx wrangler deploy`.

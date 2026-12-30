@@ -1,0 +1,18 @@
+# The AutoIslands Discord bot (README.md). Deploy: npx wrangler deploy
+name = "autoislands"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+APP_ID = "882957622683271199"
+# not secret: Discord signs every command, this checks the signature
+PUBLIC_KEY = "e299d20dd71ca108d136061f5edfb70d877f95b26278e46851cf4dc3edbcaddf"
+# The bot token is a secret, only the owner sets it: npx wrangler secret put DISCORD_BOT_TOKEN
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]
