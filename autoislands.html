@@ -4,11 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AutoIslands — oeper.dev</title>
-<meta name="description" content="Watch AutoIslands play a Roblox Islands farm by itself: it finds the ores, mines them, walks to the chests and empties them.">
+<meta name="description" content="Watch AutoIslands play an Islands Reborn farm on Roblox by itself: it finds the ores, mines them, walks to the chests and empties them.">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/autoislands-media/logo.png?v=1" type="image/png">
 <meta property="og:title" content="AutoIslands">
-<meta property="og:description" content="Your Roblox Islands farm, on its own.">
+<meta property="og:description" content="Your Islands Reborn farm, on its own.">
 <meta property="og:image" content="https://oeper.dev/autoislands-media/logo.png">
 <script src="/shared/theme-boot.js?v=23" data-cfasync="false"></script>
 <script data-cfasync="false">/* this page has its own look (a sky) whatever theme is chosen; nothing is saved */ window.applyOeTheme && applyOeTheme('material-light', false);</script>
@@ -142,9 +142,9 @@
   <header class="hero">
     <div>
       <h1><img class="logo" src="/autoislands-media/logo.png?v=1" width="256" height="256" alt="">AutoIslands</h1>
-      <p class="lead">Your Roblox Islands farm keeps going while you get a snack.</p>
+      <p class="lead">Your Islands Reborn farm keeps going while you get a snack.</p>
       <button type="button" class="get" data-get><span class="material-symbols-rounded" aria-hidden="true">download</span>Download for Windows</button>
-      <p class="fine">Free, version 1.7.5, 51 MB.<br><span id="downloads" role="status"></span></p>
+      <p class="fine">Free, version 1.0.1, 51 MB.<br><span id="downloads" role="status"></span></p>
     </div>
     <div>
       <canvas id="farm" tabindex="0" role="button" aria-label="A floating island with rocks. The macro mines them one by one. Press Enter to hit a rock yourself."></canvas>
@@ -190,9 +190,9 @@
     <div class="side">
       <h2>Lay a path yourself</h2>
       <p>Paths are just blocks in your world. It looks for the next one, walks there, and looks again. Tap the grass to put blocks down.</p>
-      <p><span class="key" style="background:var(--clay)"></span>Red is walked to. <span class="key" style="background:var(--fall);margin-left:10px"></span>Yellow means: keep walking and drop off.</p>
+      <p><span class="key" style="background:var(--clay)"></span>Red clay is walked to. <span class="key" style="background:var(--fall);margin-left:10px"></span>Yellow clay means: keep walking and drop off.</p>
       <div class="row">
-        <button class="btn" id="kind" aria-pressed="false">Yellow block</button>
+        <button class="btn" id="kind" aria-pressed="false">Yellow clay</button>
         <button class="btn" id="undo">Undo</button>
         <button class="btn" id="clear">Clear</button>
       </div>
@@ -204,7 +204,7 @@
   <section>
     <h2>What else it does</h2>
     <dl>
-      <div><dt>Trees too</dt><dd>One key switches between ores and trees. Each keeps its own colours, tool slot and sizes.</dd></div>
+      <div><dt>Trees too</dt><dd>Switch between ores and trees in its window. Each keeps its own colours, tool slot and sizes.</dd></div>
       <div><dt>In your Discord</dt><dd>Link it to the bot for reports in your DMs. Send /start, /stop or /status from your phone.</dd></div>
       <div><dt>Gets out of your way</dt><dd>Move the mouse while it farms and it lets go. It stops when Roblox isn't the window in front.</dd></div>
       <div><dt>Learns your island</dt><dd>Walk a route once while it records, and it can walk it again. It works out your camera sensitivity itself.</dd></div>
@@ -219,12 +219,12 @@
       <li>Press <kbd>F1</kbd> and let go of the mouse. <kbd>F1</kbd> stops it again.</li>
     </ol>
     <button type="button" class="get" data-get><span class="material-symbols-rounded" aria-hidden="true">download</span>Download for Windows</button>
-    <p class="fine">Windows may say it doesn't know this app, because it isn't signed. Macros can be against a game's rules, so check them before you use it.</p>
+    <p class="fine">Windows may say it doesn't know this app, because it isn't signed.</p>
   </section>
 
   <div class="end">
     <p class="by">Made by <b>@oeper2</b> on Roblox, <b>@oeper</b> on Discord, <a href="/">oeper.dev</a></p>
-    <p>AutoIslands isn't made by or connected to Roblox or Islands.</p>
+    <p>AutoIslands isn't made by or connected to Roblox or Islands Reborn.</p>
   </div>
 </main>
 
@@ -275,7 +275,7 @@
 
   // ---- the round, step by step
   const STEPS = [                      // second, what, how
-    [0, 'Looks for the red block', 'It starts at the spawn and turns the camera until it finds the first block of the path.'],
+    [0, 'Looks for the red clay', 'It starts at the spawn and turns the camera until it finds the first block of the path.'],
     [6.5, 'Walks to it', 'It steers by sight, and jumps if something is in the way.'],
     [14, 'Drops off the edge', 'Yellow means: keep walking until it falls. It waits until it has landed.'],
     [18.7, 'Finds the next block', 'It looks around again from where it landed, and takes the second drop.'],
@@ -340,7 +340,7 @@
       const last = blocks[blocks.length - 1];
       if (last.fall) {                                  // on over the edge, the way it was going
         me.x += Math.sin(me.face) * dt * 6; me.y -= Math.cos(me.face) * dt * 6;
-        say('yellow: walking on until it falls');
+        say('yellow clay: walking on until it falls');
         if (!land(Math.round(me.x), Math.round(me.y))) drop = .01;
         return;
       }
@@ -359,7 +359,7 @@
   island.addEventListener('pointerup', e => {
     const r = island.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * COLS), y = Math.floor((e.clientY - r.top) / r.height * ROWS);
     if (!land(x, y) || (x === HOME.x && y === HOME.y)) return;
-    if (blocks.length && blocks[blocks.length - 1].fall) return say('Nothing comes after a drop here. Undo the yellow block first.'), pause = 2;
+    if (blocks.length && blocks[blocks.length - 1].fall) return say('Nothing comes after a drop here. Undo the yellow clay first.'), pause = 2;
     if (blocks.some(b => b.x === x && b.y === y)) return;
     blocks.push({ x, y, fall: yellow }); me.rest = 0;
     if (still) { again(); draw(); }

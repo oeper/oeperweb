@@ -204,7 +204,7 @@ async function ready(env, origin) {
       const app = await D('GET', '/applications/@me');
       if (app.id !== env.APP_ID) return { ready: false, why: 'That token belongs to another app' };
       await D('PUT', `/applications/${env.APP_ID}/commands`, COMMANDS);
-      await D('PATCH', '/applications/@me', { interactions_endpoint_url: origin + '/discord', description: 'Controls the AutoIslands macro on your PC and tells you how it is doing. oeper.dev/autoislands',
+      await D('PATCH', '/applications/@me', { interactions_endpoint_url: origin + '/discord', description: 'Controls AutoIslands, the macro for Islands Reborn, on your PC and tells you how it is doing. oeper.dev/autoislands',
         integration_types_config: { 0: { oauth2_install_params: { scopes: ['bot', 'applications.commands'], permissions: PERMISSIONS } } } });
     } catch (e) { return { ready: false, why: e.status === 401 ? 'Discord says the token is wrong' : e.message + (e.code ? ` (${e.code})` : '') }; }
     await H.put('commands', want);
@@ -229,6 +229,7 @@ async function ready(env, origin) {
   if (home) {
     seen.commandsAllowedThere = await D('GET', `/applications/${env.APP_ID}/guilds/${home}/commands`).then(() => true, e => e.code || e.status);
     if (await H.get('look') !== LOOK && await H.allow('look', 2, 900e3)) {
+      await setup(env, home);                    // channels that are new since then
       const failed = await dress(D, home, env.APP_ID).catch(e => [e.message]);
       await H.put('look', LOOK); await H.put('look failed', failed.join(', '));
     }

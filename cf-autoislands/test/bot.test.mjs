@@ -107,7 +107,7 @@ try {
   const theirs = await press(p.ids[0].replace('p:place', 'r:stop'), undefined, { user: '8' }); assert.match(theirs.text, /No PC is linked/); assert.equal(theirs.ids[0], 'm:link:');
   assert.match(await cmd('controls'), /^did status/);
   console.log('panel: start, stop, settings, pings, places and going back, all by clicking; not for others');
-  assert.match(await cmd('setup', {}, { guild: '9', perms: '8' }), /Only the bot's owner/); assert.match(await cmd('setup', {}, { guild: '9', user: '1' }), /Made 8 channels[^]*discord\.gg\/abc/);
+  assert.match(await cmd('setup', {}, { guild: '9', perms: '8' }), /Only the bot's owner/); assert.match(await cmd('setup', {}, { guild: '9', user: '1' }), /Made 9 channels[^]*discord\.gg\/abc/);
   assert.equal(channels.filter(c => c.type === 4).length, 3); assert.match(await cmd('setup', {}, { guild: '9', user: '1' }), /already there/); assert.equal((await (await fetch(W + '/ready')).json()).server, '9');
   // how the server looked before (/ready dressed it just now, so undo that), with a channel of the owner's own
   assert(channels.some(c => c.name === '👋┃welcome') && log.some(e => e.p === '/users/@me' && e.m === 'PATCH' && e.body.avatar.startsWith('data:image/png')));
@@ -116,6 +116,8 @@ try {
   const { bare, dress } = await import('../src/server.js'), mock = [{ id: 'a', type: 4, name: 'Start here' }, { id: 'b', type: 0, name: 'show-your-island' }, { id: 'c', type: 0, name: 'my-own' }, { id: 'd', type: 0, name: '📜┃rules' }], did = [];
   await dress(async (m, p, b) => { if (m === 'PATCH') did.push([p, b.name]); return /channels$/.test(p) ? mock : []; }, '9', APP);
   assert.deepEqual(did.filter(d => d[1]), [['/channels/a', '━━ 🏝️ START HERE ━━'], ['/channels/b', '📸┃show-your-island']]); assert.equal(bare('📸┃show-your-island'), 'show-your-island');
+  const lock = name => channels.find(c => c.name === name).permission_overwrites; assert.deepEqual(['📜┃rules', '📥┃download'].map(c => [6n, 11n, 35n, 36n, 38n].every(b => BigInt(lock(c)[0].deny) >> b & 1n)), [true, true]); assert.equal(BigInt(lock('👋┃welcome')[0].deny) >> 6n & 1n, 0n); assert(!channels.find(c => c.name === '💬┃chat').permission_overwrites);
+  assert(log.filter(e => e.m === 'PUT' && /\/channels\/\d+\/permissions\/9$/.test(e.p) && BigInt(e.body.deny) >> 6n & 1n).length >= 2, 'channels that were there are locked too');
   console.log('orders reach only your own PC, channel needs permission, server built once');
   // roles, online, and people who join
   const now = await (await fetch(W + '/ready')).json();
