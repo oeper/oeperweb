@@ -4,7 +4,7 @@ import { Hub } from './hub.js';
 import { Online } from './online.js';
 import { api, discord } from './api.js';
 import { ROLES_MADE, give, makeRoles, take } from './roles.js';
-import { LOOK, bare, build, dress, PERMISSIONS } from './server.js';
+import { EMOJIS_MADE, LOOK, addEmojis, bare, build, dress, PERMISSIONS } from './server.js';
 import { BOARD, NONE, form, linkButton, openButton, panel, underReport, unlinked } from './panel.js';
 export { Hub, Online };
 
@@ -234,9 +234,16 @@ async function ready(env, origin) {
       await H.put('look', LOOK); await H.put('look failed', failed.join(', '));
     }
     seen.rolesFailed = await roles(env, home).then(() => undefined, e => `${e.message}${e.code ? ` (${e.code})` : ''}`);
+    if (await H.get('emojis made') !== EMOJIS_MADE && await H.allow('emojis', 3, 900e3))
+      seen.emojisFailed = await addEmojis(D, home).then(async () => { await H.put('emojis made', EMOJIS_MADE); }, e => `${e.message}${e.code ? ` (${e.code})` : ''}`);
+    seen.emojis = await D('GET', `/guilds/${home}/emojis`).then(l => l.map(e => e.name), () => undefined);
     // how many people have each role
     const counts = await D('GET', `/guilds/${home}/roles/member-counts`).catch(() => ({}));
     seen.roles = Object.fromEntries(Object.entries(JSON.parse(await H.get('roles') || '{}')).map(([key, id]) => [key, counts[id] ?? null]));
+    const own = JSON.parse(await H.get('roles') || '{}').bot;
+    if (own && await H.get('own role') !== own) seen.ownRoleFailed = await give(D, home, env.APP_ID, own).then(async () => { await H.put('own role', own); }, e => `${e.message}${e.code ? ` (${e.code})` : ''}`);
+    // the counts leave bots out, so look at this one itself
+    seen.botRoles = await Promise.all([D('GET', `/guilds/${home}/members/${env.APP_ID}`), D('GET', `/guilds/${home}/roles`)]).then(([me, all]) => all.filter(r => me.roles.includes(r.id)).map(r => r.name), e => e.code || e.status);
     seen.lookFailed = await H.get('look failed') || undefined;
     const list = await D('GET', `/guilds/${home}/channels`).catch(() => []), there = list.find(c => c.type === 0 && bare(c.name) === 'commands');
     seen.channels = list.filter(c => c.type === 0).map(c => c.name);

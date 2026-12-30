@@ -3,9 +3,10 @@
 // Objects (epic AI's ledger included, which only counts while it works). ONLINE = "off" in wrangler.toml ends it.
 import { DurableObject } from 'cloudflare:workers';
 import { discord } from './api.js';
-import { give, sweep } from './roles.js';
+import { ROLES_MADE, give, sweep } from './roles.js';
 
 const MEMBERS = 1 << 1, GUILDS = 1 << 0, CHECK = 60e3;
+const SWEEP = 'sweep ' + ROLES_MADE;       // new roles: look at everyone again, also when old code did so just before a deploy
 const PRESENCE = { status: 'online', since: null, afk: false, activities: [{ name: 'Custom Status', type: 4, state: '⛏️ Farming · /controls' }] };
 
 export class Online extends DurableObject {
@@ -20,12 +21,12 @@ export class Online extends DurableObject {
       this.opening = this.open().catch(e => { console.error('connecting to Discord:', e.message); this.later(60e3); }).finally(() => { this.opening = null; });
       await this.opening;
     }
-    if (this.live && Date.now() > (this.kv.get('sweep') || 0)) await this.everyone();
+    if (this.live && Date.now() > (this.kv.get(SWEEP) || 0)) await this.everyone();
     return this.state();
   }
   state() { return { bot: this.live ? 'online' : this.socket ? 'connecting' : this.kv.get('why') || 'waiting', hearsJoins: !this.kv.get('no members') }; }
   /** The roles or what the bot may hear changed. */
-  again() { this.kv.delete('no members'); this.forget(); this.kv.delete('sweep'); this.end(); return this.wake(); }
+  again() { this.kv.delete('no members'); this.forget(); this.kv.delete(SWEEP); this.end(); return this.wake(); }
   alarm() { return this.wake(); }
   later(ms) { this.kv.put('not before', Date.now() + ms); }
 
@@ -79,19 +80,19 @@ export class Online extends DurableObject {
   keep() { if (this.session) this.kv.put('session', { ...this.session, seq: this.seq }); }
 
   async welcome(d) {
-    if (!d.user || d.user.bot) return;
-    const { home, member } = await this.home();
-    if (member && d.guild_id === home) await give(discord(this.env), home, d.user.id, member).catch(e => { console.error('member role:', e.message); this.kv.delete('sweep'); });
+    if (!d.user) return;
+    const { home, member, bot } = await this.home(), role = d.user.bot ? bot : member;
+    if (role && d.guild_id === home) await give(discord(this.env), home, d.user.id, role).catch(e => { console.error('member role:', e.message); this.kv.delete(SWEEP); });
   }
-  async home() { const H = this.env.HUB.get(this.env.HUB.idFromName('main')); return { home: await H.get('server'), member: JSON.parse(await H.get('roles') || '{}').member }; }
+  async home() { const H = this.env.HUB.get(this.env.HUB.idFromName('main')); const { member, bot } = JSON.parse(await H.get('roles') || '{}'); return { home: await H.get('server'), member, bot }; }
 
   /** For people who joined while it wasn't connected, or before there were roles. Every 6 hours, and after connecting. */
   async everyone() {
     if (this.kv.get('no members')) return;
-    this.kv.put('sweep', Date.now() + 10 * 60e3);            // when it fails, not again right away
-    const { home, member } = await this.home();
+    this.kv.put(SWEEP, Date.now() + 10 * 60e3);            // when it fails, not again right away
+    const { home, member, bot } = await this.home();
     if (!home || !member) return;
-    try { this.kv.put('sweep', Date.now() + (await sweep(discord(this.env), home, member) ? CHECK / 2 : 6 * 3600e3)); }
+    try { this.kv.put(SWEEP, Date.now() + (await sweep(discord(this.env), home, member, bot) ? CHECK / 2 : 6 * 3600e3)); }
     catch (e) { console.error('member roles:', e.message, e.code || ''); }
   }
 }

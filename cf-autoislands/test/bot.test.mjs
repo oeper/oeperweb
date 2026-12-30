@@ -16,6 +16,7 @@ const fake = http.createServer((q, s) => {
     if (q.url === '/applications/@me') { if (q.method === 'PATCH' && body.flags) flags = body.flags; return send({ id: APP, owner: { id: '1' }, flags }); }
     const role = q.url.match(/^\/guilds\/9\/members\/(\w+)\/roles\/(\d+)$/); if (role) { const name = roles.find(x => x.id === role[2]).name + ' ' + role[1]; if (q.method === 'PUT') given.add(name); else given.delete(name); return send(null, 200); }
     if (q.url === '/guilds/9/roles') { if (q.method === 'GET') return send(roles); const x = { ...body, id: String(n++) }; roles.push(x); return send(x); }
+    if (q.url === '/guilds/9/emojis') { if (q.method === 'GET') return send(emojis); assert.match(body.image, /^data:image\/png;base64,/); emojis.push({ name: body.name }); return send({}); }
     if (q.url.startsWith('/guilds/9/members?')) return send(people);
     if (q.url === '/guilds/9' && q.method === 'GET') return send({ id: '9', owner_id: '1' });
     if (q.url.endsWith('/commands') && q.method === 'GET') return send([{ name: 'link' }]);
@@ -31,7 +32,7 @@ const fake = http.createServer((q, s) => {
   });
 }).listen(8791);
 // Discord's gateway: says hello, wants to be told who it is, and tells about people who join
-const roles = [], given = new Set(), came = [], people = [{ user: { id: '1' }, roles: [] }, { user: { id: '21' }, roles: [] }, { user: { id: '22', bot: true }, roles: [] }]; let line = null, flags = 1 << 19, beats = 0;
+const emojis = [{ name: 'ai_tree' }, { name: 'mine' }], roles = [], given = new Set(), came = [], people = [{ user: { id: '1' }, roles: [] }, { user: { id: '21' }, roles: [] }, { user: { id: '22', bot: true }, roles: [] }]; let line = null, flags = 1 << 19, beats = 0;
 const gate = new WebSocketServer({ port: 8793 }); gate.on('connection', ws => {
   line = ws; ws.send(JSON.stringify({ op: 10, d: { heartbeat_interval: 1000 } }));
   ws.on('message', m => { const { op, d } = JSON.parse(m); if (op === 1) { beats++; return ws.send(JSON.stringify({ op: 11 })); } came.push([op, d]);
@@ -121,14 +122,15 @@ try {
   console.log('orders reach only your own PC, channel needs permission, server built once');
   // roles, online, and people who join
   const now = await (await fetch(W + '/ready')).json();
-  assert.deepEqual(roles.map(x => x.name), ['👑 Owner', '🛡️ Moderator', '🧪 Tester', '🌴 Member', '🔗 Linked'], JSON.stringify(now)); assert(roles.every(x => x.permissions === '0')); assert.equal(flags, 1 << 19 | 1 << 15);
+  assert.deepEqual(roles.map(x => x.name), ['👑 Owner', '🛡️ Moderator', '🧪 Tester', '🌴 Member', '🔗 Linked', '🤖 Bot'], JSON.stringify(now)); assert(roles.every(x => x.permissions === '0')); assert.equal(flags, 1 << 19 | 1 << 15);
   await until(async () => (await (await fetch(W + '/ready')).json()).bot === 'online', 'the bot to be online');
   const hi = came.filter(c => c[0] === 2).pop()[1]; assert.equal(hi.presence.status, 'online'); assert.equal(hi.intents, 3); assert.equal(hi.token, 'fake');
   await until(() => given.has('🌴 Member 1') && given.has('🌴 Member 21'), 'the people who were there already'); assert(given.has('👑 Owner 1') && given.has('🔗 Linked 7') && !given.has('🌴 Member 22'), [...given].join());
+  await until(() => given.has('🤖 Bot 22'), 'the bot role'); assert.equal(emojis.length, 18); assert.equal(new Set(emojis.map(e => e.name)).size, 18); assert(emojis.every(e => /^\w{2,32}$/.test(e.name)));
   joins('31'); await until(() => given.has('🌴 Member 31'), 'the new person'); joins('32', '8'); joins('33', '9', true);
-  line.close(4000); const before = came.length; await until(() => came.slice(before).some(c => c[0] === 6 && c[1].session_id === 'S' && c[1].seq === 5), 'it to come back', 20000); joins('34'); await until(() => given.has('🌴 Member 34'), 'someone after it came back');
-  await until(() => beats > 2, 'heartbeats'); assert(!given.has('🌴 Member 32') && !given.has('🌴 Member 33')); assert.equal(roles.length, 5); assert.equal((await (await fetch(W + '/ready')).json()).hearsJoins, true);
-  console.log('five roles, online, Member for everyone who joins, comes back after a dropped connection');
+  line.close(4000); const before = came.length; await until(() => came.slice(before).some(c => c[0] === 6 && c[1].session_id === 'S' && c[1].seq === 5), 'it to come back', 20000); joins('34'); await until(() => given.has('🌴 Member 34'), 'someone after it came back'); await until(() => given.has('🤖 Bot 33'), 'a bot that joins');
+  await until(() => beats > 2, 'heartbeats'); assert(!given.has('🌴 Member 32') && !given.has('🌴 Member 33')); assert.equal(roles.length, 6); assert.equal((await (await fetch(W + '/ready')).json()).hearsJoins, true);
+  console.log('six roles, 17 emojis, online, Member for everyone who joins and Bot for bots, comes back after a dropped connection');
   await cmd('rejoin'); await until(() => py.exitCode !== null, 'the macro to close'); assert.equal(err, '');
   await wait(300); assert.match(await cmd('status'), /isn't running on that PC/); assert.match(await cmd('unlink'), /Unlinked/); assert(!given.has('🔗 Linked 7')); assert.match(await cmd('status'), /No PC/);
   let codes = 0; for (let i = 0; i < 12; i++) if (/Too many/.test(await cmd('link', { code: 'AAAAAAAA' }))) codes++; assert(codes >= 2);

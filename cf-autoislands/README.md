@@ -10,7 +10,9 @@ A Cloudflare Worker (`autoislands`, https://autoislands.oeper.workers.dev) betwe
 
 ## Online and roles
 - `src/online.js` = the `Online` Durable Object: one open connection to Discord's gateway, all day, so the bot shows as online and hears who joins. It never hibernates: about 10,800 GB-s a day of the 13,000 the free account has for ALL its Durable Objects (epic AI's ledger too). If either ever runs into that limit, set `ONLINE = "off"` in `wrangler.toml` and deploy. `/ready` says `"bot": "online"`.
-- `src/roles.js` = the roles: Owner, Moderator, Tester, Member (green, given to everyone who joins; checked again every 6 hours), Linked (comes and goes with the link). None has permissions. Bump `ROLES_MADE` to have `/ready` make new ones. The bot turned on its own "server members" switch (`flags` bit 15).
+- `src/roles.js` = the roles: Owner, Moderator, Tester, Member (green, given to everyone who joins; checked again every 6 hours), Linked (comes and goes with the link), Bot (every bot). None has permissions. Bump `ROLES_MADE` to have `/ready` make new ones. The bot turned on its own "server members" switch (`flags` bit 15).
+
+- `emoji/make.py` draws the server's emojis (`ai_*`) into `src/emojis.js`; `/ready` adds the missing ones once. Bump `EMOJIS_MADE` after adding any. The bot needs Discord's permission to manage expressions (`emojisFailed` in `/ready` says when it doesn't have it).
 
 ## Buttons
 `src/panel.js` draws the control panel, `press()` in `src/index.js` does what a button or dropdown asks. Ids are `<how>:<what>:<pc>` (p = change this panel, r = new panel, m = form). The hub only lets people reach their own PCs. `/ready` posts the board in #commands once (`board` in the hub).

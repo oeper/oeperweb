@@ -1,11 +1,12 @@
 // What /setup builds in the owner's Discord server. Channels that already exist (same name) are left alone.
 import logo from './logo.js';
+import EMOJIS from './emojis.js';
 import { BOARD } from './panel.js';
 
 const P = n => 1n << BigInt(n);
 const VIEW = P(10), SEND = P(11), THREADS = P(35) | P(36), REACT = P(6), IN_THREADS = P(38);
-// what the bot asks for when it is added: invites, manage channels + roles (for read-only channels), and writing
-export const PERMISSIONS = String(P(0) | P(4) | VIEW | SEND | P(14) | P(15) | P(16) | P(28) | THREADS);
+// what the bot asks for when it is added: invites, manage channels + roles (for read-only channels), writing, and emojis
+export const PERMISSIONS = String(P(0) | P(4) | VIEW | SEND | P(14) | P(15) | P(16) | P(28) | P(30) | THREADS);
 
 const LOGO = 'https://oeper.dev/autoislands-media/logo.png';
 const embed = (title, description, color = 0x23b14d, more = {}, components) => ({ embeds: [{ title, description, color, ...more }], ...(components ? { components } : {}) });
@@ -51,6 +52,15 @@ export async function build(discord, guild, me) {
   for (const [id, message] of fresh) await discord('POST', `/channels/${id}/messages`, message(at));
   const invite = await discord('POST', `/channels/${at.welcome}/invites`, { max_age: 0, max_uses: 0, unique: false });
   return { made, invite: 'https://discord.gg/' + invite.code };
+}
+
+/** Bumped when src/emojis.js has new ones: /ready then adds what is missing. */
+export const EMOJIS_MADE = '1';
+/** Adds the emojis that aren't there yet (known by name; nothing is replaced or removed). Returns how many. */
+export async function addEmojis(discord, guild) {
+  const have = new Set((await discord('GET', `/guilds/${guild}/emojis`)).map(e => e.name)), todo = Object.entries(EMOJIS).filter(([name]) => !have.has(name));
+  for (const [name, image] of todo) await discord('POST', `/guilds/${guild}/emojis`, { name, image });
+  return todo.length;
 }
 
 /** Bumped when the look below changes: /ready then dresses the owner's server once more. */

@@ -8,9 +8,10 @@ export const ROLES = [
   { key: 'tester', name: '🧪 Tester', color: 0xb57bff, hoist: true },
   { key: 'member', name: '🌴 Member', color: 0x2ecc71, hoist: true },     // everyone who joins
   { key: 'linked', name: '🔗 Linked', color: 0, hoist: false },           // has linked AutoIslands
+  { key: 'bot', name: '🤖 Bot', color: 0x35d0ba, hoist: true },            // every bot, this one too
 ];
 /** Bumped when the list above changes: /ready then makes what is missing. */
-export const ROLES_MADE = '1';
+export const ROLES_MADE = '2';
 
 /** Makes the roles that aren't there yet and gives the owner theirs. Returns the ids by key. */
 export async function makeRoles(discord, guild) {
@@ -27,13 +28,14 @@ export async function makeRoles(discord, guild) {
 export const give = (discord, guild, user, role) => discord('PUT', `/guilds/${guild}/members/${user}/roles/${role}`);
 export const take = (discord, guild, user, role) => discord('DELETE', `/guilds/${guild}/members/${user}/roles/${role}`);
 
-/** Gives Member to the people who don't have it. At most 35 at once (Cloudflare allows 50 requests a go); true = more to do. */
-export async function sweep(discord, guild, role) {
+/** Gives Member to the people who don't have it, and Bot to the bots. At most 35 at once (Cloudflare allows 50 requests a go); true = more to do. */
+export async function sweep(discord, guild, member, bot) {
   let after = '0', given = 0;
   for (let page = 0; page < 5; page++) {
     const people = await discord('GET', `/guilds/${guild}/members?limit=1000&after=${after}`);
     for (const p of people) {
-      if (p.user.bot || p.roles.includes(role)) continue;
+      const role = p.user.bot ? bot : member;
+      if (!role || p.roles.includes(role)) continue;
       if (given++ >= 35) return true;
       await give(discord, guild, p.user.id, role);
     }
