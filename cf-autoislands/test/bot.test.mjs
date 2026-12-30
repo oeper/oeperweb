@@ -100,7 +100,7 @@ try {
   assert(!p.ids.some(i => i.startsWith('p:start:')) && /Alt 1$/.test(p.embeds[0].title), 'start is closed while it runs');
   p = await press(has(p, 'p:stop:')); assert.equal(p.how, 6); assert.match(p.content, /^did stop/); assert(!p.ids.some(i => i.startsWith('p:stop:')));
   p = await press(has(p, 'p:start:'), ['trees']); assert.match(p.content, /^did start trees/);
-  p = await press(has(p, 'p:stop:')); assert.deepEqual(p.components[0].components[0].options.slice(3).map(o => [o.label, o.value]), [['Day', 'preset:Day'], ['Night 🌙', 'preset:Night 🌙']]);
+  p = await press(has(p, 'p:stop:')); assert.deepEqual(p.components[0].components[0].options.slice(6).map(o => [o.label, o.value]), [['Day', 'preset:Day'], ['Night 🌙', 'preset:Night 🌙']]);
   p = await press(has(p, 'p:start:'), ['preset:Night 🌙']); assert.match(p.content, /^did start preset:Night 🌙/);
   p = await press(has(p, 'p:settings:')); assert.equal(p.components.length, 4);
   assert(!p.components[0].components[0].options.some(o => o.value === 'here') || p.components[0].components[0].options.find(o => o.value === 'here').default);

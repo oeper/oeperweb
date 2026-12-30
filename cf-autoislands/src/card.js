@@ -19,7 +19,7 @@ export function shape(got, user, place) {
   return m;
 }
 
-const DOING = { ores: 'Mining ores', trees: 'Chopping trees' };
+const DOING = { ores: 'Mining ores', trees: 'Chopping trees', slimes: 'Fighting slimes' };
 /** The card after this report. */
 export function merge(card, got, now) {
   const title = cut(got.title, 200), found = title.match(/^Crystallized iron obtained! \+(\d+)/), running = got.running !== false, start = title.match(/^Started(?: on (\w+)|: (.+)| (.+))?/);

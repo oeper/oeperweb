@@ -20,7 +20,7 @@ const account = { type: 3, name: 'account', description: 'Only this one, if you 
 const pick = (...names) => names.map(([name, value]) => ({ name, value }));
 export const COMMANDS = [
   { name: 'link', description: 'Link AutoIslands on your PC to your Discord account', ...WHERE, options: [{ type: 3, name: 'code', description: 'The code AutoIslands shows after you press Link Discord', required: true, min_length: 8, max_length: 12 }] },
-  { name: 'start', description: 'Start AutoIslands on your PC', ...WHERE, options: [{ type: 3, name: 'what', description: 'What it should do', required: true, choices: pick(['Trees', 'trees'], ['Ores', 'ores'], ['Empty the chests', 'collect'], ['My sequence (the chosen preset)', 'sequence']) }, account] },
+  { name: 'start', description: 'Start AutoIslands on your PC', ...WHERE, options: [{ type: 3, name: 'what', description: 'What it should do', required: true, choices: pick(['Trees', 'trees'], ['Ores', 'ores'], ['Slimes, safe spot', 'safe'], ['Slimes, greedy spot', 'greedy'], ['Slimes around you', 'slimes'], ['Empty the chests', 'collect'], ['My sequence (the chosen preset)', 'sequence']) }, account] },
   { name: 'stop', description: 'Stop AutoIslands on your PC', ...WHERE, options: [account] },
   { name: 'controls', description: 'Buttons to start, stop and set up AutoIslands', ...WHERE },
   { name: 'status', description: 'What AutoIslands is doing right now', ...WHERE, options: [account] },
