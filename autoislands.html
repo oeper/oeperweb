@@ -140,7 +140,7 @@
       <h1>AutoIslands</h1>
       <p class="lead">Your Roblox Islands farm keeps going while you get a snack.</p>
       <button type="button" class="get" data-get><span class="material-symbols-rounded" aria-hidden="true">download</span>Download for Windows</button>
-      <p class="fine">Free, version 1.6.1, 51 MB.<br><span id="downloads" role="status"></span></p>
+      <p class="fine">Free, version 1.7.0, 51 MB.<br><span id="downloads" role="status"></span></p>
     </div>
     <div>
       <canvas id="farm" tabindex="0" role="button" aria-label="A floating island with rocks. The macro mines them one by one. Press Enter to hit a rock yourself."></canvas>
@@ -201,7 +201,7 @@
     <h2>What else it does</h2>
     <dl>
       <div><dt>Trees too</dt><dd>One key switches between ores and trees. Each keeps its own colours, tool slot and sizes.</dd></div>
-      <div><dt>Reports to Discord</dt><dd>What it collected and how much per hour, with a ping when crystallized iron drops.</dd></div>
+      <div><dt>In your Discord</dt><dd>Link it to the bot for reports in your DMs. Send /start, /stop or /status from your phone.</dd></div>
       <div><dt>Gets out of your way</dt><dd>Move the mouse while it farms and it lets go. It stops when Roblox isn't the window in front.</dd></div>
       <div><dt>Learns your island</dt><dd>Walk a route once while it records, and it can walk it again. It works out your camera sensitivity itself.</dd></div>
     </dl>
@@ -477,7 +477,7 @@
 
   // ---- before the download: link Discord, follow, join. Everything happens between this browser and Discord, nothing is sent to oeper.dev.
   // client = the application on discord.com/developers (not secret; redirect https://oeper.dev/autoislands). While one of the three is empty the download stays shut.
-  const DISCORD = { client: '', server: '', invite: '' }, API = 'https://discord.com/api/v10', READY = Object.values(DISCORD).every(Boolean);
+  const DISCORD = { client: '882957622683271199', server: '1587715064788689019', invite: 'https://discord.gg/FRNdZz9Vn8' }, API = 'https://discord.com/api/v10', READY = Object.values(DISCORD).every(Boolean);
   const keep = { get: k => { try { return sessionStorage.getItem('ai-' + k); } catch { return null; } }, set: (k, v) => { try { v === null ? sessionStorage.removeItem('ai-' + k) : sessionStorage.setItem('ai-' + k, v); } catch {} } };
   const gate = $('gate'), done = { link: false, follow: keep.get('follow') === '1', join: false }, SOON = 'Not open yet. Come back soon.';
   const part = (id, what) => $('s-' + id).querySelector(what);
