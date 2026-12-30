@@ -42,6 +42,11 @@
   .now { font-size: 15px; font-variant-numeric: tabular-nums; }
   .now b { color: var(--md-sys-color-on-surface); font-weight: 600; }
 
+  .seq { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; counter-reset: n; }
+  .seq li { counter-increment: n; font-size: 14.5px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--md-sys-color-outline); color: var(--md-sys-color-on-surface-variant); }
+  .seq li::before { content: counter(n) ". "; }
+  .seq li.on { border-color: transparent; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); font-weight: 500; }
+
   .steps { list-style: none; display: flex; flex-direction: column; gap: 4px; min-height: 356px; }
   .steps button { position: relative; font: inherit; text-align: left; width: 100%; min-height: 44px; padding: 11px 16px; border: 0; border-radius: 14px; background: none; color: var(--md-sys-color-on-surface-variant); cursor: pointer; overflow: hidden; }
   .steps button:hover { background: var(--md-sys-color-surface); }
@@ -61,6 +66,9 @@
   dd { margin-top: 4px; font-size: 15px; line-height: 1.55; color: var(--md-sys-color-on-surface-variant); max-width: 48ch; }
   .end { margin-top: 84px; padding-top: 24px; border-top: 1px solid var(--md-sys-color-outline); }
   .end p { font-size: 14.5px; }
+  .end .by { font-size: 16px; margin-bottom: 8px; }
+  .end b { color: var(--md-sys-color-on-surface); font-weight: 500; }
+  .end a { color: var(--md-sys-color-primary); }
 
   @media (max-width: 820px) {
     .page { padding: 32px 16px 100px; }
@@ -100,7 +108,9 @@
         <video id="round" src="/autoislands-media/round.webm" poster="/autoislands-media/round.jpg" width="688" height="528" muted loop playsinline preload="metadata" aria-label="Recording: the macro walks from the spawn to the chests and empties them"></video>
       </div>
       <div class="side">
-        <h2>Every 10 minutes it empties the chests</h2>
+        <h2>You put the steps in order</h2>
+        <p>The sequencer does them one after the other and starts over. This is step 1 of the sequence, up close.</p>
+        <ol class="seq"><li class="on">Empty the chests</li><li>Mine ores, 8 min</li></ol>
         <ol class="steps" id="steps"></ol>
         <div class="row"><button class="btn" data-play="round"></button></div>
       </div>
@@ -132,7 +142,10 @@
     </dl>
   </section>
 
-  <div class="end"><p>AutoIslands is a private project, so there is nothing to download here. It isn't made by or connected to Roblox or Islands.</p></div>
+  <div class="end">
+    <p class="by">Made by <b>@oeper2</b> on Roblox, <b>@oeper</b> on Discord, <a href="/">oeper.dev</a></p>
+    <p><b>Downloaded 3 times</b> while it was public. AutoIslands is private now, so there is nothing to download here. It isn't made by or connected to Roblox or Islands.</p>
+  </div>
 </main>
 
 <script>
