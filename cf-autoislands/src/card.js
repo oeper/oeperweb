@@ -4,6 +4,7 @@ import { E, dressed } from './icons.js';
 import { sellButtons, underReport } from './panel.js';
 
 const cut = (v, n) => String(v ?? '').slice(0, n), GREEN = 0x3fb950, GREY = 0x8a9099, AGAIN = 3 * 60e3, OLD = 12 * 3600e3;
+const num = v => Number(String(v).replace(/\D/g, ''));
 const colour = got => Number.isInteger(got.colour) ? got.colour & 0xffffff : GREY;
 const fieldsOf = got => (Array.isArray(got.fields) ? got.fields : []).slice(0, 12).filter(Array.isArray).map(([n, v]) => [cut(n, 90) || '-', cut(v, 1000) || '-']);
 const base = got => ({ ...(got.name ? { author: { name: cut(got.name, 30) } } : {}), footer: { text: 'AutoIslands' }, timestamp: new Date().toISOString() });
@@ -22,11 +23,13 @@ export function shape(got, user, place) {
 const DOING = { ores: 'Mining ores', trees: 'Chopping trees', slimes: 'Fighting slimes' };
 /** The card after this report. */
 export function merge(card, got, now) {
-  const title = cut(got.title, 200), found = title.match(/^Crystallized iron obtained! \+(\d+)/), running = got.running !== false, start = title.match(/^Started(?: on (\w+)|: (.+)| (.+))?/);
+  const title = cut(got.title, 200), found = title.match(/^(.+) obtained! \+([\d,]+)/), running = got.running !== false, start = title.match(/^Started(?: on (\w+)|: (.+)| (.+))?/);
   const fresh = !card || now - card.at > OLD || (!card.running && running && now - card.at > AGAIN);
   const c = fresh ? { began: now, title: 'Running', fields: {}, iron: null } : { ...card, fields: { ...card.fields } };
   const iron = () => c.iron = { have: '', before: 0, now: 0, rate: '', last: 0, ...c.iron };
-  if (found) { const i = iron(), f = Object.fromEntries(fieldsOf(got)); i.now += Number(found[1]); i.have = f['You have'] || i.have; i.rate = f['An hour'] || i.rate; i.last = now; }
+  const f = Object.fromEntries(fieldsOf(got)), run = f['This run'];                 // sent since 1.0.6; before that the finds are added up here
+  if (found && found[1] !== 'Crystallized iron') c.fields[found[1] + 's'] = [f['You have'], run && (f['You have'] ? `(${run})` : run)].filter(Boolean).join(' ') || '+' + found[2];
+  else if (found) { const i = iron(); i.now = run ? num(run) : i.now + num(found[2]); i.have = f['You have'] || i.have; i.rate = f['An hour'] || i.rate; i.last = now; }
   else {
     for (const [n, v] of fieldsOf(got)) {
       if (n !== 'Crystallized iron') { delete c.fields[n]; c.fields[n] = v; continue; }
@@ -62,17 +65,18 @@ export async function deliver(D, to, got, picture, old, now = Date.now()) {
   if (/^(Test message|AutoIslands connected|Baker checked|The baker pays )/.test(got.title || '')) { await alone(); return old; }
   if (old && (old.channel !== to.channel || old.user !== to.user)) old = null;
 
-  const c = merge(old, got, now), same = old && c.began === old.began, crystal = /^Crystallized iron/.test(got.title || '');
-  Object.assign(c, { channel: to.channel, user: to.user, id: same ? old.id : null, ping: same ? old.ping : null });
+  const c = merge(old, got, now), same = old && c.began === old.began, find = (got.title || '').match(/^(.+) obtained! (\+[\d,]+)/);
+  Object.assign(c, { channel: to.channel, user: to.user, id: same ? old.id : null, ping: same ? old.ping : null, finds: same ? { ...old.finds } : {} });
   const m = image(draw(c, to.pc)), stopped = same && old.running && !c.running && !got.ping;
   // an edit doesn't show up as something new, so when a run ends the card moves down. Also when it was deleted or can't be edited any more
   const edited = c.id && !stopped && await D('PATCH', `${at}/${c.id}`, { ...m, attachments: picture ? [{ id: 0, filename: 'items.png' }] : [] }, picture).then(() => true, e => { if (e.status >= 500 || e.status === 429) throw e; return false; });
   if (!edited) { const before = c.id; c.id = (await D('POST', at, { ...m, flags: 4096 }, picture)).id; if (before) await away(before); }
   if (got.ping) try {
-    if (!crystal) await alone();
+    if (!find) await alone();
     else {
-      const before = c.ping, i = c.iron, dm = to.place === 'dm';
-      c.ping = (await D('POST', at, { content: `${dm ? '' : `<@${to.user}> `}${E.crystal} **Crystallized iron +${got.title.match(/\+(\d+)/)?.[1] ?? 1}**${i && i.have ? `, you have ${i.have}` : ''}`, allowed_mentions: { parse: [], ...(dm ? {} : { users: [to.user] }) } })).id;
+      const what = find[1], iron = what === 'Crystallized iron', before = iron ? c.ping : c.finds[what], have = Object.fromEntries(fieldsOf(got))['You have'], dm = to.place === 'dm';
+      const id = (await D('POST', at, { content: `${dm ? '' : `<@${to.user}> `}${dressed(what)} **${find[2]}**${have ? `, you have ${have}` : ''}`, allowed_mentions: { parse: [], ...(dm ? {} : { users: [to.user] }) } })).id;
+      if (iron) c.ping = id; else c.finds[what] = id;
       if (before) await away(before);                              // only the newest find, not a pile of them
     }
   } catch (e) { c.pingFailed = e.code || e.status || e.message; }

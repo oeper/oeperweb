@@ -1,4 +1,5 @@
 // Remembers which PC belongs to which Discord account, and holds the open connection to every running macro.
+import { PINGS } from './panel.js';
 import { DurableObject } from 'cloudflare:workers';
 
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', HOUR = 3600e3, MAX_PCS = 5;
@@ -11,6 +12,7 @@ function clean(s) {
   if (!s || typeof s !== 'object') return undefined;
   const out = {};
   for (const k of ['running', 'reports', 'crystal', 'problem']) if (typeof s[k] === 'boolean') out[k] = s[k];
+  if (s.pings && typeof s.pings === 'object') out.pings = Object.fromEntries(Object.keys(PINGS).map(k => [k, Number.isInteger(s.pings[k]) && s.pings[k] > 0 ? s.pings[k] : 0]));
   if (Number.isInteger(s.every)) out.every = s.every;
   if (Array.isArray(s.presets)) out.presets = s.presets.filter(p => typeof p === 'string' && p).map(p => p.slice(0, 30)).slice(0, 20);
   if (Array.isArray(s.spots)) out.spots = s.spots.filter(p => typeof p === 'string' && p).map(p => p.slice(0, 30)).slice(0, 6);

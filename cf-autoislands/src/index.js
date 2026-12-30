@@ -185,7 +185,7 @@ export async function press(env, it) {
   if (what === 'stop' || what === 'rejoin') return show(env, it, pc, { note: await ask({ do: what }) });
   if (what === 'place') return show(env, it, pc, { view: 'settings', note: await place(env, it, pc, chosen[0]) });
   if (what === 'every') return show(env, it, pc, { view: 'settings', note: await ask({ do: 'every', minutes: Number(chosen[0]) }) });
-  if (what === 'pings') return show(env, it, pc, { view: 'settings', note: await ask({ do: 'set', crystal: chosen.includes('crystal'), problem: chosen.includes('problem') }) });
+  if (what === 'pings') return show(env, it, pc, { view: 'settings', note: await ask({ do: 'set', pings: chosen, crystal: chosen.includes('crystal'), problem: chosen.includes('problem') }) });
   return show(env, it, pc);
 }
 

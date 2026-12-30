@@ -23,7 +23,12 @@ m = await got('Stopped', [], { running: true, colour: 0x8a9099 }); assert.match(
 await got('Started on ores', [['Crystallized iron', '2']]); m = await got('Crystallized iron obtained! +2', [['You have', '4']]); assert.equal(there.size, 1); assert.match(field(m, 'Crystallized'), /^4 \(\+5 this run\)/); assert.deepEqual(m.attachments, []);
 // iron with a ping: the card changes, and one small message that replaces the one before
 await got('Crystallized iron obtained! +1', [['You have', '5']], { ping: true }); await got('Crystallized iron obtained! +1', [['You have', '6']], { ping: true });
-assert.equal(there.size, 2); const small = there.get(card.ping); assert.match(small.content, /^<:ai_crystal:\d+> \*\*Crystallized iron \+1\*\*, you have 6$/); assert(!small.components && !small.flags);
+assert.equal(there.size, 2); const small = there.get(card.ping); assert.match(small.content, /^<:ai_crystal:\d+> Crystallized iron \*\*\+1\*\*, you have 6$/); assert(!small.components && !small.flags);
+// every ten: the number of this run comes along. Gears get their own small message and a place on the card
+{ const n = there.size; m = await got('Crystallized iron obtained! +10', [['You have', '1,016'], ['This run', '+12']], { ping: true }); assert.match(field(card.id ? there.get(card.id) : m, 'Crystallized'), /^1,016 \(\+15 this run\)/); assert.equal(there.size, n);
+  await got('Pink sticky gear obtained! +1', [['You have', '5'], ['This run', '+2']], { ping: true }); await got('Pink sticky gear obtained! +1', [['This run', '+3']], { ping: true });
+  assert.equal(there.size, n + 1); assert.match(field(there.get(card.id), 'Pink sticky gears'), /^\+3$/); assert.match(there.get(card.finds['Pink sticky gear']).content, /^🌸 Pink sticky gear \*\*\+1\*\*$/);
+  const gear = card.finds['Pink sticky gear']; there.delete(gear); card.finds = {}; }
 // a problem with a ping keeps its own message
 await got('Lost the connection', [], { ping: true, text: 'Pressing Reconnect.', colour: 0xe5534b }); assert.equal(there.size, 3); assert.equal(log.at(-1)[0], 'POST'); assert(!log.at(-1)[2].flags);
 // stopping: the card moves down (an edit wouldn't show as new)

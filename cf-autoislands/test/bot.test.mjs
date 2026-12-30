@@ -119,7 +119,8 @@ try {
   p = await press(has(p, 'p:open:'));
   p = await press(has(p, 'p:settings:')); assert.equal(p.components.length, 4);
   assert(!p.components[0].components[0].options.some(o => o.value === 'here') || p.components[0].components[0].options.find(o => o.value === 'here').default);
-  p = await press(has(p, 'p:every:'), ['15']); assert.match(p.content, /^did every 15/); p = await press(has(p, 'p:pings:'), []); assert.match(p.content, /^did set/);
+  p = await press(has(p, 'p:every:'), ['15']); assert.match(p.content, /^did every 15/); { const o = p.components.flatMap(l => l.components).find(c => c.custom_id?.startsWith('p:pings:')).options; assert.deepEqual([o.length, o.filter(x => x.default).map(x => x.value + x.description)], [8, ['ironEvery 10']]); }
+  p = await press(has(p, 'p:pings:'), []); assert.match(p.content, /^did set/);
   p = await press(has(p, 'p:place:'), ['dm']); assert.match(p.content, /your DMs/); await until(() => last()[2] === 'dm', 'reports back in DMs');
   p = await press(has(p, 'p:unlink:')); assert.match(p.text, /Forget this PC/); p = await press(has(p, 'p:settings:'));
   const theirs = await press(p.ids[0].replace('p:place', 'r:stop'), undefined, { user: '8' }); assert.match(theirs.text, /No PC is linked/); assert.equal(theirs.ids[0], 'm:link:');
