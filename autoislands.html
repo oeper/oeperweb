@@ -225,10 +225,10 @@
 </main>
 
 <dialog id="gate" aria-labelledby="gateTitle">
-  <h2 id="gateTitle">Three things first</h2>
+  <h2 id="gateTitle">Before you download</h2>
   <ol>
     <li id="s-link"><span class="num">1</span><b>Link your Discord</b><p></p><div class="row"><button type="button" class="btn">Link Discord</button></div></li>
-    <li id="s-follow"><span class="num">2</span><b>Follow @sanhackerman on Instagram</b><p></p><div class="row"><a class="btn" href="https://instagram.com/sanhackerman" target="_blank" rel="noopener">Open Instagram</a><button type="button" class="btn" disabled>I follow</button></div></li>
+    <li id="s-follow"><span class="num">2</span><b>Follow @sanhackerman on Instagram (optional)</b><p></p><div class="row"><a class="btn" href="https://instagram.com/sanhackerman" target="_blank" rel="noopener">Open Instagram</a><button type="button" class="btn" disabled>I follow</button></div></li>
     <li id="s-join"><span class="num">3</span><b>Join the Discord server</b><p></p><div class="row"><a class="btn" target="_blank" rel="noopener">Join the server</a><button type="button" class="btn">Check</button></div></li>
   </ol>
   <div class="foot"><button type="button" class="get" id="take" disabled><span class="material-symbols-rounded" aria-hidden="true">lock</span>Download</button><button type="button" class="btn" id="later">Close</button></div>
@@ -475,7 +475,7 @@
   count(); setInterval(count, 60000);
   const counted = () => fetch(COUNT + 'download', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: APP }), keepalive: true }).then(r => r.json()).then(j => { if (j.downloads) total(j.downloads); }).catch(() => {});
 
-  // ---- before the download: link Discord, follow, join. Everything happens between this browser and Discord, nothing is sent to oeper.dev.
+  // ---- before the download: link Discord and join; following is optional. Everything happens between this browser and Discord, nothing is sent to oeper.dev.
   // client = the application on discord.com/developers (not secret; redirect https://oeper.dev/autoislands). While one of the three is empty the download stays shut.
   const DISCORD = { client: '882957622683271199', server: '1587715064788689019', invite: 'https://discord.gg/FRNdZz9Vn8' }, API = 'https://discord.com/api/v10', READY = Object.values(DISCORD).every(Boolean);
   const keep = { get: k => { try { return sessionStorage.getItem('ai-' + k); } catch { return null; } }, set: (k, v) => { try { v === null ? sessionStorage.removeItem('ai-' + k) : sessionStorage.setItem('ai-' + k, v); } catch {} } };
@@ -485,7 +485,7 @@
   let who = '';
   function gateDraw() {
     for (const id in done) { $('s-' + id).classList.toggle('done', done[id]); part(id, '.num').textContent = done[id] ? '\u2713' : { link: 1, follow: 2, join: 3 }[id]; part(id, '.row').hidden = done[id]; part(id, '.row').style.display = done[id] ? 'none' : ''; }
-    const all = READY && done.link && done.follow && done.join;
+    const all = READY && done.link && done.join;
     $('take').disabled = !all; $('take').firstElementChild.textContent = all ? 'download' : 'lock';
     if (done.link) note('link', `Linked as ${who}.`);
     if (done.follow) note('follow', 'Thanks!');
@@ -512,7 +512,7 @@
     gateDraw();
   }
   note('link', READY ? 'Only your name, and whether you are in the server. It stays in this tab.' : SOON);
-  note('follow', "Instagram doesn't let websites check this, so it goes by your word.");
+  note('follow', 'Not needed for the download, but it helps.');
   note('join', READY ? 'Come back here afterwards.' : SOON);
   if (READY) part('join', 'a').href = DISCORD.invite; else gate.querySelectorAll('#s-link .row, #s-join .row').forEach(r => { r.style.visibility = 'hidden'; r.style.height = 0; });
   part('link', 'button').onclick = () => {
