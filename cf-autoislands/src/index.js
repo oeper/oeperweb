@@ -8,7 +8,7 @@ import { FEEDBACK_IDS, feedback, feedbackForm } from './feedback.js';
 import { deliver } from './card.js';
 import { ROLES_MADE, give, makeRoles, take } from './roles.js';
 import { EMOJIS_MADE, LOOK, addEmojis, ownEmojis, bare, build, dress, PERMISSIONS } from './server.js';
-import { BOARD, NONE, form, linkButton, openButton, panel, unlinked } from './panel.js';
+import { BOARD, NONE, form, linkButton, openButton, panel, priceForm, unlinked } from './panel.js';
 export { Hub, Online };
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } });
@@ -23,6 +23,7 @@ export const COMMANDS = [
   { name: 'start', description: 'Start AutoIslands on your PC', ...WHERE, options: [{ type: 3, name: 'what', description: 'What it should do', required: true, choices: pick(['Trees', 'trees'], ['Ores', 'ores'], ['Slimes, safe spot', 'safe'], ['Slimes, greedy spot', 'greedy'], ['Slimes around you', 'slimes'], ['Empty the chests', 'collect'], ['My sequence (the chosen preset)', 'sequence']) }, account] },
   { name: 'stop', description: 'Stop AutoIslands on your PC', ...WHERE, options: [account] },
   { name: 'controls', description: 'Buttons to start, stop and set up AutoIslands', ...WHERE },
+  { name: 'baker', description: 'What the baker pays, and from which price it tells you or sells', ...WHERE, options: [account] },
   { name: 'status', description: 'What AutoIslands is doing right now', ...WHERE, options: [account] },
   { name: 'rejoin', description: 'Join your private server again (its link has to be in the settings)', ...WHERE, options: [account] },
   { name: 'updates', description: 'Where the reports go', ...WHERE, options: [{ type: 3, name: 'where', description: 'Your DMs, this channel, or nowhere', required: true, choices: pick(['My DMs', 'dm'], ['This channel', 'here'], ['Nowhere', 'off']) }, { type: 4, name: 'every', description: 'Minutes between them', min_value: 5, max_value: 60 }, account] },
@@ -132,6 +133,7 @@ export async function run(env, it) {
     await badge(env, user.id);
     return { content: which.length > 1 ? `Unlinked ${which.length} PCs.` : 'Unlinked.' };
   }
+  if (name === 'baker') { const m = await show(env, it, which[0].id, { view: 'baker' }); return m.embeds[0].title.startsWith('🍞') ? m : { ...m, content: 'Open AutoIslands 1.0.5 or newer on your PC for this.' }; }
   if (name === 'controls' || name === 'status' && which.length === 1) return show(env, it, which[0].id);
   let said;
   if (name === 'updates') {
@@ -141,15 +143,42 @@ export async function run(env, it) {
   return which.length === 1 ? show(env, it, which[0].id, { note: said }) : { content: said, components: [row(openButton())] };
 }
 
+/** The answer to "Sell it?". The question goes away once the PC heard it; until then the buttons stay. */
+async function sell(env, it) {
+  const [, what, pc, price, item] = it.data.custom_id.split(':'), user = person(it).id, H = hub(env);
+  const old = { embeds: it.message.embeds || [], components: it.message.components || [] };
+  if (!(await H.pcs(user)).some(p => p.id === pc)) return { ...old, content: it.message.content || '' };       // someone else's
+  const [got] = await H.ask(user, pc, { do: 'sell', item, price: Number(price), yes: what === 'sellyes' });
+  if (got.text === null) return { ...old, content: "AutoIslands isn't running on that PC, or it has no internet. Press again once it is." };
+  return { content: '', embeds: [{ ...(old.embeds[0] || {}), footer: undefined, description: got.text, color: what === 'sellyes' && /^OK/.test(got.text) ? 0x3fb950 : 0x8a9099 }], components: [row(openButton(undefined, pc))] };
+}
+
+/** The price form was sent. */
+async function priced(env, it) {
+  const [, , pc, known] = it.data.custom_id.split(':'), user = person(it).id, H = hub(env);
+  const typed = Object.fromEntries(it.data.components.map(c => [c.components[0].custom_id, c.components[0].value]));
+  if (!(await H.pcs(user)).some(p => p.id === pc)) return unlinked();
+  const item = (known || typed.item || '').replace(/:/g, ' ').trim(), text = (typed.price || '').replace(/[\s,.]/g, '');
+  const note = /^\d{1,9}$/.test(text) ? lines(await H.ask(user, pc, { do: 'baker', item, price: Number(text) })) : 'Write the price as a number, like 120.';
+  return show(env, it, pc, { view: 'baker', item, note });
+}
+
 /** A button or a dropdown. */
 export async function press(env, it) {
   const [, what, pc] = it.data.custom_id.split(':'), user = person(it).id, H = hub(env), chosen = it.data.values || [];
   if (FEEDBACK_IDS.includes(what)) return talk(env, it, what, pc);
+  if (what === 'sellyes' || what === 'sellno') return sell(env, it);
   if (what === 'pc') return show(env, it, chosen[0]);
   const mine = await H.pcs(user);
   if (!mine.length) return unlinked();
   if (pc && !mine.some(p => p.id === pc)) return show(env, it, null, { note: what === 'open' ? '' : "That button belongs to someone else's PC, so nothing happened. This is yours." });
   const ask = order => H.ask(user, pc, order).then(lines);
+  if (what === 'baker') return show(env, it, pc, { view: 'baker' });
+  if (what === 'bitem') return show(env, it, pc, { view: 'baker', item: chosen[0] });
+  const rest = it.data.custom_id.split(':').slice(3);
+  if (what === 'bsell') return show(env, it, pc, { view: 'baker', item: rest[0], note: await ask({ do: 'baker', item: rest[0], sell: chosen[0] === 'off' ? '' : chosen[0] }) });
+  if (what === 'btell') return show(env, it, pc, { view: 'baker', item: rest[1], note: await ask({ do: 'baker', item: rest[1], notify: rest[0] === '1' }) });
+  if (what === 'bgone') return show(env, it, pc, { view: 'baker', note: await ask({ do: 'baker', item: rest[0], remove: true }) });
   if (what === 'settings' || what === 'unlink') return show(env, it, pc, { view: what });
   if (what === 'unlinkyes') { await H.unlink(user, pc); await badge(env, user); return { content: 'Unlinked.', components: [row(linkButton())] }; }
   if (what === 'start') return show(env, it, pc, { note: await ask({ do: 'start', what: chosen[0] }) });
@@ -275,9 +304,14 @@ export default {
       if (it.type === 1) return json({ type: 1 });
       const how = String((it.data && it.data.custom_id) || '').split(':');
       if (it.type === 3) {
+        if (how[0] === 'm' && how[1] === 'price') return json(priceForm(how[2], how[3]));
         if (how[0] === 'm') return json(feedbackForm(how[1], how[2]) || form());
         ctx.waitUntil(answer(env, it, () => press(env, it)));
         return json(how[0] === 'p' ? { type: 6 } : { type: 5, data: { flags: 64 } });   // change that panel, or open a new one
+      }
+      if (it.type === 5 && how[1] === 'price') {
+        ctx.waitUntil(answer(env, it, () => priced(env, it)));
+        return json({ type: 6 });                                    // changes the panel the form came from
       }
       if (it.type === 5) {
         ctx.waitUntil(answer(env, it, () => how[1] === 'code' ? link(env, it, it.data.components[0].components[0].value) : talk(env, it, how[1], how[2])));

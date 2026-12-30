@@ -18,10 +18,38 @@ export const form = () => ({ type: 9, data: { custom_id: 'm:code:', title: 'Link
 /** Under a report: straight to stopping it, or to the panel. */
 export const underReport = (pc, running) => [row(...(running ? [button(`r:stop:${pc}`, '🛑 Stop', 'red')] : []), button(`r:open:${pc}`, running ? `${E.logo} Controls` : `${E.pickaxe} Start again or change something`))];
 
+/** "Sell it?" under a report. ask = { item, price } from the macro. */
+export function sellButtons(pc, ask) {
+  if (!ask || typeof ask.item !== 'string' || !ask.item || !Number.isInteger(ask.price) || ask.price < 1) return [];
+  const tail = `${pc}:${ask.price}:${ask.item.replace(/:/g, ' ').slice(0, 40)}`;
+  return [row(button(`p:sellyes:${tail}`, `${E.yes} Sell all`, 'green'), button(`p:sellno:${tail}`, `${E.no} No, keep it`))];
+}
+
+/** The form for a price. Without an item it asks for its name too. */
+export const priceForm = (pc, item) => ({ type: 9, data: { custom_id: `m:price:${pc}:${item || ''}`, title: item ? cutTo(item, 45) : 'Add an item', components: [
+  ...(item ? [] : [row({ type: 4, custom_id: 'item', style: 1, label: 'Its name, as the baker writes it', placeholder: 'Honey Toast', min_length: 2, max_length: 40, required: true })]),
+  row({ type: 4, custom_id: 'price', style: 1, label: 'Tell me from how many coins each', placeholder: '120', min_length: 1, max_length: 9, required: true })] } });
+const cutTo = (text, n) => text.slice(0, n), coins = n => n.toLocaleString('en-US');
+
+function bakerView(id, s, on, item) {
+  const list = s.baker || [], now = list.find(b => b.name === item), all = [];
+  const does = b => !b.price ? 'no price set' : `from **${coins(b.price)}**: ` + ([b.tell && 'tells you', { ask: 'asks before selling', auto: 'sells by itself' }[b.sell]].filter(Boolean).join(', ') || 'nothing');
+  const say = b => `${b.today ? '🍞' : '▫️'} **${b.name}** ${b.last ? (b.today ? 'pays ' : 'paid ') + coins(b.last) : ''} · ${does(b)}`;
+  const description = !list.length ? "Nothing yet. Add the step **Baker** to your sequence and its items show up here after the first visit. Or add one yourself." :
+    list.map(say).join('\n').slice(0, 3500) + (s.until && s.until * 1000 > Date.now() ? `\n\nNew offers <t:${s.until}:R>. 🍞 = what it wants today.` : '');
+  if (list.length) all.push(select(`p:bitem:${id}`, 'Choose an item to change', list.map(b => [b.name, b.name, b.last ? `${b.today ? 'Pays' : 'Paid'} ${coins(b.last)}` : '', b.name === item]), { disabled: !on }));
+  if (now) {
+    all.push(select(`p:bsell:${id}:${item}`, 'Sell it?', [["🚫 Don't sell it", 'off', '', !now.sell], ['❓ Ask me before selling', 'ask', 'I send you a message with a Sell button', now.sell === 'ask'], ['💰 Sell all by itself', 'auto', 'Whenever it pays your price or more', now.sell === 'auto']], { disabled: !on }));
+    all.push(row(button(`m:price:${id}:${item}`, now.price ? `My price: ${coins(now.price)}` : 'Set my price', now.price ? 'grey' : 'green', !on), button(`p:btell:${id}:${now.tell ? 0 : 1}:${item}`, now.tell ? '🔔 Tells me' : '🔕 Silent', 'grey', !on), button(`p:bgone:${id}:${item}`, 'Remove', 'red', !on)));
+  }
+  all.push(row(button(`m:price:${id}:`, '➕ Add an item', 'grey', !on), button(`p:baker:${id}`, '🔄 Refresh', 'grey'), button(`p:open:${id}`, 'Back', 'blue')));
+  return { description, all };
+}
+
 export const unlinked = () => ({ content: NONE, components: [row(linkButton())] });
 
 /** pcs: all of this person's, pc: the one shown, got: { text, state } from it, or text null when it's off. */
-export function panel({ pcs, pc, got, note = '', view = 'main', inServer = false }) {
+export function panel({ pcs, pc, got, note = '', view = 'main', item = '', inServer = false }) {
   const on = got.text !== null, s = got.state || {}, id = pc.id, all = [];
   const place = s.reports === false ? 'off' : pc.place === 'dm' || pc.place === 'off' ? pc.place : 'here';
   const where = { dm: 'your DMs', off: 'nowhere', here: `<#${pc.place}>` }[place];
@@ -31,6 +59,9 @@ export function panel({ pcs, pc, got, note = '', view = 'main', inServer = false
   if (view === 'unlink') {
     embed.description = 'Forget this PC? You can link it again with a new code.';
     all.push(row(button(`p:unlinkyes:${id}`, `${E.yes} Yes, unlink it`, 'red'), button(`p:settings:${id}`, 'Back')));
+  } else if (view === 'baker' && s.baker) {
+    const b = bakerView(id, s, on, item);
+    embed.title = '🍞 What the baker pays'; embed.description = b.description; delete embed.fields; all.push(...b.all);
   } else if (view === 'settings') {
     all.push(select(`p:place:${id}`, 'Where reports go', [['✉️ Reports in my DMs', 'dm', '', place === 'dm'], ...(inServer || place === 'here' ? [[inServer ? '📢 Reports in this channel' : '📢 Reports in a server channel', 'here', inServer ? 'You need to manage channels here' : '', place === 'here']] : []), ['🔕 No reports', 'off', '', place === 'off']]));
     all.push(select(`p:every:${id}`, 'How often', [5, 10, 15, 30, 60].map(n => [`A report every ${n} minutes`, String(n), '', s.every === n]), { disabled: !on }));
@@ -38,7 +69,7 @@ export function panel({ pcs, pc, got, note = '', view = 'main', inServer = false
     all.push(row(button(`p:open:${id}`, 'Back', 'blue'), button(`p:unlink:${id}`, 'Unlink this PC', 'red')));
   } else {
     all.push(select(`p:start:${id}`, s.running ? "It's running, stop it first" : 'Start...', [[`${E.ore} Ores`, 'ores', 'Mine every ore around you'], [`${E.tree} Trees`, 'trees', 'Chop every grown tree around you'], ...(s.spots ? s.spots.map(p => [`${E.slime} ${p}`, 'spot:' + p, 'One of your mob spots']) : [[`${E.slime} Slimes, safe spot`, 'safe', 'Needs AutoIslands 1.0.3 and a recorded spot'], [`${E.slime} Slimes, greedy spot`, 'greedy', 'More slimes, more hits. Put food in its slot']]), [`${E.slime} Slimes around you`, 'slimes', 'Fights where you stand'], [`${E.chest} Empty the chests`, 'collect', 'Round after round'], ...((s.presets || []).length ? s.presets.map(p => [`${E.island} ${p}`, 'preset:' + p, p === s.preset ? 'Chosen in AutoIslands now' : 'One of your presets']) : [[`${E.island} My sequence`, 'sequence', 'Your steps, over and over']])], { disabled: !on || !!s.running }));
-    all.push(row(button(`p:stop:${id}`, '🛑 Stop', 'red', !on || s.running === false), button(`p:open:${id}`, '🔄 Refresh', 'blue'), button(`p:rejoin:${id}`, `${E.portal} Rejoin server`, 'grey', !on), button(`p:settings:${id}`, '⚙️ Settings')));
+    all.push(row(button(`p:stop:${id}`, '🛑 Stop', 'red', !on || s.running === false), button(`p:open:${id}`, '🔄 Refresh', 'blue'), button(`p:rejoin:${id}`, `${E.portal} Rejoin server`, 'grey', !on), button(`p:settings:${id}`, '⚙️ Settings'), ...(s.baker ? [button(`p:baker:${id}`, '🍞 Baker')] : [])));
     if (pcs.length > 1) all.push(select('p:pc:', 'Which PC', pcs.map((p, n) => [p.name || `PC ${n + 1}`, p.id, '', p.id === id])));
   }
   return { content: note, embeds: [embed], components: all };

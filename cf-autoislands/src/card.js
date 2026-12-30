@@ -1,7 +1,7 @@
 // Reports from a PC. Instead of a message for everything that happens there is one card per run, which is edited: what it's
 // doing, the counts, the iron. Only things the person wants a ping for are messages of their own (an edit can't ping).
 import { E, dressed } from './icons.js';
-import { underReport } from './panel.js';
+import { sellButtons, underReport } from './panel.js';
 
 const cut = (v, n) => String(v ?? '').slice(0, n), GREEN = 0x3fb950, GREY = 0x8a9099, AGAIN = 3 * 60e3, OLD = 12 * 3600e3;
 const colour = got => Number.isInteger(got.colour) ? got.colour & 0xffffff : GREY;
@@ -58,8 +58,8 @@ export function draw(c, pc) {
 export async function deliver(D, to, got, picture, old, now = Date.now()) {
   const at = `/channels/${to.channel}/messages`, away = id => D('DELETE', `${at}/${id}`).catch(() => { });
   const image = m => { if (picture) m.embeds[0].image = { url: 'attachment://items.png' }; return m; };
-  const alone = () => D('POST', at, { ...image(shape(got, to.user, to.place)), components: underReport(to.pc, got.running !== false) }, picture);
-  if (/^(Test message|AutoIslands connected|Baker checked)/.test(got.title || '')) { await alone(); return old; }
+  const alone = () => D('POST', at, { ...image(shape(got, to.user, to.place)), components: [...sellButtons(to.pc, got.ask), ...underReport(to.pc, got.running !== false)] }, picture);
+  if (/^(Test message|AutoIslands connected|Baker checked|The baker pays )/.test(got.title || '')) { await alone(); return old; }
   if (old && (old.channel !== to.channel || old.user !== to.user)) old = null;
 
   const c = merge(old, got, now), same = old && c.began === old.began, crystal = /^Crystallized iron/.test(got.title || '');

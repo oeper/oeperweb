@@ -69,7 +69,7 @@ async function send(it, { user = '7', guild = null, perms = '0', bad = false } =
   return { ...m, how: first.type, text: [m.content, ...(m.embeds || []).map(e => e.description)].filter(Boolean).join('\n'), ids: (m.components || []).flatMap(l => l.components.filter(c => !c.disabled).map(c => c.custom_id)) };
 }
 const cmd = async (name, options = {}, who = {}) => { const m = await send(name ? { type: 2, data: { name, options: Object.entries(options).map(([k, v]) => ({ name: k, value: v })) } } : { type: 1 }, who); return m.how ? (assert.equal(m.how, 5), m.text) : m; };
-const press = (id, values, who) => send({ type: 3, data: { custom_id: id, ...(values ? { values } : {}) } }, who);
+const press = (id, values, who) => send({ ...(who?.message ? { message: who.message } : {}), type: 3, data: { custom_id: id, ...(values ? { values } : {}) } }, who);
 const has = (m, start) => { const id = m.ids.find(i => i && i.startsWith(start)); assert(id, start + ' missing in ' + m.ids); return id; };
 try {
   await until(() => fetch(W).then(r => r.ok, () => false), 'the worker', 40000);
@@ -102,6 +102,21 @@ try {
   p = await press(has(p, 'p:start:'), ['trees']); assert.match(p.content, /^did start trees/);
   p = await press(has(p, 'p:stop:')); assert.deepEqual(p.components[0].components[0].options.slice(6).map(o => [o.label, o.value]), [['Day', 'preset:Day'], ['Night 🌙', 'preset:Night 🌙']]);
   p = await press(has(p, 'p:start:'), ['preset:Night 🌙']); assert.match(p.content, /^did start preset:Night 🌙/);
+  p = await press(has(p, 'p:baker:')); assert.match(p.embeds[0].description, /🍞 \*\*Honey Toast\*\* pays 106 · from \*\*100\*\*: tells you, asks before selling\n▫️ \*\*Cake\*\*  · no price set/);
+  p = await press(has(p, 'p:bitem:'), ['Honey Toast']); assert.equal(p.components.length, 4); assert.equal(p.components[1].components[0].options.find(o => o.default).value, 'ask');
+  { const f = await press(has(p, 'm:price:')); assert.equal(f.data.title, 'Honey Toast'); assert.equal(f.data.components.length, 1);
+    const id = f.data.custom_id; const said = await send({ type: 5, data: { custom_id: id, components: [{ components: [{ custom_id: 'price', value: '1,250' }] }] } });
+    assert.match(said.text, /did baker Honey Toast 1250/); assert.equal(said.how, 6);
+    assert.match((await send({ type: 5, data: { custom_id: id, components: [{ components: [{ custom_id: 'price', value: 'lots' }] }] } })).text, /as a number/); }
+  p = await press(has(p, 'p:btell:')); assert.match(p.content, /did baker Honey Toast/); p = await press(has(p, 'p:bsell:'), ['auto']); assert.match(p.content, /did baker Honey Toast/);
+  assert.match(await cmd('baker'), /Honey Toast\*\* pays 106/);
+  { const wants = log.find(e => /^The baker pays/.test(e.body?.embeds?.[0]?.title?.replace(/^\S+ /, '') || '') || /The baker pays/.test(e.body?.embeds?.[0]?.title || '')).body, ids = wants.components.flatMap(r => r.components.map(c => c.custom_id));
+    const yes = ids.find(i => i.startsWith('p:sellyes:')); assert.match(yes, /:106:Honey Toast$/); assert(!wants.flags, 'it pings');
+    const other = await press(yes, undefined, { user: '8', message: wants }); assert(other.ids.includes(yes), "someone else can't answer or remove it");
+    const mine = await press(yes, undefined, { message: wants }); assert.match(mine.embeds[0].description, /did sell Honey Toast 106 True/); assert(!mine.ids.includes(yes));
+    assert.match((await press(ids.find(i => i.startsWith('p:sellno:')), undefined, { message: wants })).embeds[0].description, /did sell Honey Toast 106 False/); }
+  console.log('baker: prices, the price form, telling and selling; the sell question only listens to its owner');
+  p = await press(has(p, 'p:open:'));
   p = await press(has(p, 'p:settings:')); assert.equal(p.components.length, 4);
   assert(!p.components[0].components[0].options.some(o => o.value === 'here') || p.components[0].components[0].options.find(o => o.value === 'here').default);
   p = await press(has(p, 'p:every:'), ['15']); assert.match(p.content, /^did every 15/); p = await press(has(p, 'p:pings:'), []); assert.match(p.content, /^did set/);

@@ -14,6 +14,10 @@ function clean(s) {
   if (Number.isInteger(s.every)) out.every = s.every;
   if (Array.isArray(s.presets)) out.presets = s.presets.filter(p => typeof p === 'string' && p).map(p => p.slice(0, 30)).slice(0, 20);
   if (Array.isArray(s.spots)) out.spots = s.spots.filter(p => typeof p === 'string' && p).map(p => p.slice(0, 30)).slice(0, 6);
+  const whole = n => Number.isInteger(n) && n >= 0 ? n : null;
+  if (Array.isArray(s.baker)) out.baker = s.baker.filter(b => Array.isArray(b) && typeof b[0] === 'string' && b[0]).slice(0, 25)
+    .map(([name, last, price, today, tell, sell]) => ({ name: name.replace(/:/g, ' ').slice(0, 40), last: whole(last), price: whole(price), today: today === true, tell: tell === true, sell: ['ask', 'auto'].includes(sell) ? sell : '' }));
+  if (whole(s.baker_until)) out.until = s.baker_until;
   if (typeof s.preset === 'string') out.preset = s.preset.slice(0, 30);
   return out;
 }
