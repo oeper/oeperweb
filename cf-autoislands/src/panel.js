@@ -16,7 +16,7 @@ export const BOARD = { embeds: [{ title: `${E.logo} Your controls`, color: 0x23b
 export const form = () => ({ type: 9, data: { custom_id: 'm:code:', title: 'Link AutoIslands', components: [row({ type: 4, custom_id: 'code', style: 1, label: 'The code AutoIslands shows', placeholder: 'ABCD-EFGH', min_length: 8, max_length: 12, required: true })] } });
 
 /** What can ping: the same kinds as pings.py in the macro. */
-export const PINGS = { problem: '⚠️ Something goes wrong', baker: '🍞 The baker pays my price', round: `${E.chest} A round of chests is done`, back: `${E.portal} Running again after a disconnect`,
+export const PINGS = { problem: '⚠️ Something goes wrong', baker: '🍞 The baker pays my price', round: `${E.chest} A round of chests is done`, back: `${E.portal} Running again after a disconnect`, died: '💀 My character dies',
   iron: `${E.crystal} Crystallized iron`, pink: '🌸 Pink sticky gear', blue: '🔵 Blue sticky gear', green: '🟢 Green sticky gear' };
 /** Under a report: straight to stopping it, or to the panel. */
 export const underReport = (pc, running) => [row(...(running ? [button(`r:stop:${pc}`, '🛑 Stop', 'red')] : []), button(`r:open:${pc}`, running ? `${E.logo} Controls` : `${E.pickaxe} Start again or change something`))];
@@ -68,7 +68,7 @@ export function panel({ pcs, pc, got, note = '', view = 'main', item = '', inSer
   } else if (view === 'settings') {
     all.push(select(`p:place:${id}`, 'Where reports go', [['✉️ Reports in my DMs', 'dm', '', place === 'dm'], ...(inServer || place === 'here' ? [[inServer ? '📢 Reports in this channel' : '📢 Reports in a server channel', 'here', inServer ? 'You need to manage channels here' : '', place === 'here']] : []), ['🔕 No reports', 'off', '', place === 'off']]));
     all.push(select(`p:every:${id}`, 'How often', [5, 10, 15, 30, 60].map(n => [`A report every ${n} minutes`, String(n), '', s.every === n]), { disabled: !on }));
-    if (s.pings) all.push(select(`p:pings:${id}`, 'Nothing pings me', Object.entries(PINGS).map(([k, text]) => [text, k, s.pings[k] > 1 ? `Every ${s.pings[k]}` : 'Pings me when it happens', s.pings[k] > 0]), { min_values: 0, max_values: 8, disabled: !on }));
+    if (s.pings) all.push(select(`p:pings:${id}`, 'Nothing pings me', Object.entries(PINGS).map(([k, text]) => [text, k, s.pings[k] > 1 ? `Every ${s.pings[k]}` : 'Pings me when it happens', s.pings[k] > 0]), { min_values: 0, max_values: Object.keys(PINGS).length, disabled: !on }));
     else all.push(select(`p:pings:${id}`, 'No pings', [[`${E.crystal} Ping me for crystallized iron`, 'crystal', '', s.crystal], ['⚠️ Ping me when something goes wrong', 'problem', '', s.problem]], { min_values: 0, max_values: 2, disabled: !on || s.crystal === undefined }));
     all.push(row(button(`p:open:${id}`, 'Back', 'blue'), button(`p:unlink:${id}`, 'Unlink this PC', 'red')));
   } else {
