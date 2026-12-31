@@ -1,0 +1,13 @@
+{
+  "name": "oeper-cloud-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --var TEST_AUTH:1 --port 8790 --ip 127.0.0.1 --local-upstream 127.0.0.1:8790",
+    "test": "node test/e2e.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

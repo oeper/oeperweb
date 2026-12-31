@@ -1,0 +1,22 @@
+# oeper cloud: the control plane behind oeper.dev/cloud (see README.md). Separate from the epic AI worker on purpose.
+name = "oeper-cloud"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+# A custom domain (created on deploy) because workers.dev is blocked on some networks.
+routes = [{ pattern = "cloud-api.oeper.dev", custom_domain = true }]
+workers_dev = true
+
+# Control = one SQLite object: hosts, instances, access, usage, keys, and the agents' connections.
+# Relay = one object per open desktop/phone session, piping the browser to the host.
+[[durable_objects.bindings]]
+name = "CONTROL"
+class_name = "Control"
+
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "Relay"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Control", "Relay"]

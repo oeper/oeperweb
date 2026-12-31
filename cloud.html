@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>oeper cloud</title>
+<meta name="description" content="Cloud desktops and phones on oeper.dev.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="https://oeper.dev/icon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="https://oeper.dev/icon.ico?v=3" type="image/x-icon">
+<script src="./shared/theme-boot.js?v=23" data-cfasync="false"></script>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,300;8..144,400;8..144,500;8..144,600&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&family=Freehand&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./shared/fonts.css?v=1">
+<link rel="stylesheet" href="./shared/cloud.css?v=1">
+</head>
+<body>
+  <div class="account-bar" id="accountBar" hidden></div>
+
+  <div class="console">
+    <nav class="rail" id="rail" aria-label="oeper cloud">
+      <div class="brand"><span class="material-symbols-rounded">cloud</span><span>oeper cloud</span></div>
+      <div class="rail-items" id="railItems"></div>
+      <div class="rail-foot">
+        <a href="/files" class="rail-item"><span class="material-symbols-rounded">folder</span><span>Storage</span><span class="material-symbols-rounded ext">north_east</span></a>
+        <a href="/dbhosting" class="rail-item"><span class="material-symbols-rounded">smart_toy</span><span>Bot hosting</span><span class="material-symbols-rounded ext">north_east</span></a>
+        <a href="/status" class="rail-item"><span class="material-symbols-rounded">monitor_heart</span><span>Status</span><span class="material-symbols-rounded ext">north_east</span></a>
+      </div>
+    </nav>
+    <main class="stage">
+      <header class="head">
+        <div>
+          <h1 id="title">Overview</h1>
+          <p id="subtitle"></p>
+        </div>
+        <div class="head-actions" id="actions"></div>
+      </header>
+      <div class="banner" id="banner" hidden></div>
+      <section id="view" aria-live="polite"></section>
+    </main>
+  </div>
+
+  <div class="scrim" id="scrim"></div>
+  <div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle"></div>
+  <div class="toast" id="toast" role="status"></div>
+  <div class="viewer" id="viewer" hidden></div>
+
+  <script type="module" src="./shared/cloud.js?v=1"></script>
+</body>
+</html>
