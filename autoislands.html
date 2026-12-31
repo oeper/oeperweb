@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AutoIslands — oeper.dev</title>
-<meta name="description" content="Watch AutoIslands play an Islands Reborn farm on Roblox by itself: it finds the ores, mines them, walks to the chests and empties them.">
+<meta name="description" content="Play with a tiny AutoIslands: it mines, chops, empties chests, fights slimes and sells to the baker. Then download the real one for Islands Reborn on Roblox.">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/autoislands-media/logo.png?v=1" type="image/png">
 <meta property="og:title" content="AutoIslands">
@@ -35,7 +35,7 @@
   .efab { display: none !important; }   /* no epic AI button on this page */
 
   .sky { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: linear-gradient(#62b8f5, #a9dbfb 55%, #dff3ff); }
-  .sky i { position: absolute; right: 9vw; top: 104px; width: 74px; height: 74px; background: #fff3b8; box-shadow: 0 0 0 16px rgba(255, 243, 184, .38), 0 0 0 36px rgba(255, 243, 184, .2); }
+  .sky i { position: absolute; right: max(3vw, 50vw - 640px); top: 104px; width: 74px; height: 74px; background: #fff3b8; box-shadow: 0 0 0 16px rgba(255, 243, 184, .38), 0 0 0 36px rgba(255, 243, 184, .2); }
   .sky svg { position: absolute; left: 0; top: var(--y); width: var(--w); opacity: var(--o, 1); animation: drift var(--t) linear var(--from) infinite; }
   @keyframes drift { from { transform: translateX(-340px); } to { transform: translateX(calc(100vw + 40px)); } }
 
@@ -46,8 +46,10 @@
   p { font-size: 16px; line-height: 1.6; color: var(--md-sys-color-on-surface-variant); max-width: 62ch; text-wrap: pretty; }
   .lead { font-size: clamp(18px, 2vw, 21px); line-height: 1.5; margin: 18px 0 26px; max-width: 30ch; color: var(--md-sys-color-on-surface); }
 
-  .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 20px; align-items: center; }
-  .get { font: inherit; border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 10px; min-height: 58px; padding: 0 26px; border-radius: 12px; background: var(--md-sys-color-primary); color: #fff; font-size: 18px; font-weight: 700; text-decoration: none; box-shadow: 0 6px 0 var(--edge); transition: transform .12s, box-shadow .12s; }
+  .hero { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px 40px; }
+  .hero .lead { margin: 14px 0 0; max-width: none; }
+  .hero .fine { min-height: 48px; margin-top: 14px; }
+  .get { font: inherit; border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 10px; min-height: 58px; padding: 0 26px; border-radius: 12px; background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); font-size: 18px; font-weight: 700; text-decoration: none; box-shadow: 0 6px 0 var(--edge); transition: transform .12s, box-shadow .12s; }
   .get:hover { transform: translateY(-2px); box-shadow: 0 8px 0 var(--edge); }
   .get[disabled] { background: #7b95a5; box-shadow: 0 6px 0 #5c7586; cursor: not-allowed; transform: none; }
   .get:active:not([disabled]) { transform: translateY(5px); box-shadow: 0 1px 0 var(--edge); }
@@ -67,10 +69,88 @@
   #gate .foot { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
   .fine { font-size: 15px; margin-top: 18px; min-height: 48px; }
   .fine b { color: var(--md-sys-color-on-surface); font-variant-numeric: tabular-nums; }
-  #farm { display: block; width: 100%; aspect-ratio: 1.12; cursor: pointer; touch-action: manipulation; border-radius: 16px; -webkit-tap-highlight-color: transparent; }
-  .race { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; font-size: 16px; font-variant-numeric: tabular-nums; margin-top: -10px; }
-  .race b { font-weight: 700; }
-  .cheer { margin: 4px auto 0; text-align: center; font-size: 15px; min-height: 1.6em; }
+  .play { --wide: min(1280px, 100vw - 64px); width: var(--wide); margin: -26px calc((100% - var(--wide)) / 2) 0; }
+  .world { position: relative; }
+  #farm { display: block; width: 100%; aspect-ratio: 52 / 24.5; cursor: pointer; touch-action: manipulation; border-radius: 16px; -webkit-tap-highlight-color: transparent; }
+  .status { position: absolute; left: 0; top: 40px; display: flex; align-items: center; gap: 9px; max-width: 100%; padding: 8px 14px; border-radius: 10px; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); font-size: 15px; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; pointer-events: none; }
+  .status i { flex: none; width: 10px; height: 10px; background: #2fa84a; }
+  .play:has(#f1[aria-pressed="false"]) .status i { background: #ec5a43; }
+  .toast { position: absolute; left: 50%; bottom: 6px; width: max-content; max-width: 94%; padding: 9px 16px; border-radius: 10px; background: #fab41c; color: #2b1c00; font-size: 15px; font-weight: 700; line-height: 1.3; opacity: 0; transform: translate(-50%, 14px); transition: opacity .25s, transform .25s; pointer-events: none; }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
+  .ping { position: absolute; right: 0; top: 40px; width: 290px; padding: 12px 14px 12px 58px; border-radius: 12px; background: var(--md-sys-color-surface) url(/autoislands-media/logo.png?v=1) 12px 12px / 34px no-repeat; opacity: 0; visibility: hidden; transform: translateY(12px); transition: opacity .25s, transform .25s, visibility .25s; }
+  .ping.on { opacity: 1; visibility: visible; transform: none; }
+  .ping p { font-size: 14.5px; line-height: 1.4; color: var(--md-sys-color-on-surface); }
+  .lost { position: absolute; inset: 0; margin: auto; width: min(300px, 90%); height: max-content; padding: 20px; border-radius: 10px; background: #2b2d33; color: #fff; text-align: center; display: grid; gap: 8px; font-size: 14.5px; }
+  .lost[hidden] { display: none; }
+  .lost i { font-style: normal; font-weight: 700; padding: 10px; border-radius: 8px; background: #fff; color: #17181c; margin-top: 6px; }
+  .lost i.down { background: #9fdc8f; }
+  .deck { max-width: 1032px; margin: 0 auto; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 26px; }
+  #f1 { min-width: 148px; justify-content: center; }
+  #f1 kbd { color: #0a2a44; background: #fff; box-shadow: 0 2px 0 #b9d6e6; }
+  #f1[aria-pressed="true"] { background: #b8382a; color: #fff; --edge: #7a2015; }
+  .bag { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 20px 0; font-size: 15px; color: var(--md-sys-color-on-surface-variant); }
+  .bag i { display: inline-block; width: 13px; height: 13px; margin-right: 7px; vertical-align: -1px; }
+  .bag b { color: var(--md-sys-color-on-surface); font-variant-numeric: tabular-nums; }
+  .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+  .panel { padding: 18px; border-radius: 14px; background: var(--md-sys-color-surface); display: flex; flex-direction: column; gap: 14px; }
+  .panel h2 { font-size: 1.15rem; letter-spacing: 0; }
+  .panel p { font-size: 14.5px; line-height: 1.5; }
+  .panel .row { gap: 8px; }
+  .panel .btn { padding: 0 13px; background: var(--md-sys-color-surface-variant); box-shadow: 0 3px 0 var(--md-sys-color-outline-variant); font-size: 14.5px; }
+  .panel .btn[aria-pressed="true"] { background: var(--md-sys-color-primary); box-shadow: 0 3px 0 var(--edge); }
+  .todo { list-style: none; display: grid; gap: 4px; }
+  .todo li { display: flex; align-items: center; border-radius: 8px; }
+  .todo li.now { background: var(--md-sys-color-secondary-container); }
+  .todo button { font: inherit; font-size: 15px; min-width: 34px; min-height: 40px; border: 0; background: none; color: var(--md-sys-color-on-surface-variant); cursor: pointer; border-radius: 8px; display: grid; place-items: center; }
+  .todo button:hover { background: var(--md-sys-color-hover-surface); }
+  .todo button[disabled] { opacity: .3; cursor: default; }
+  .todo .name { flex: 1; min-width: 0; place-items: center start; text-align: left; padding: 0 10px; font-weight: 600; color: var(--md-sys-color-on-surface); }
+  .todo .off .name { font-weight: 400; text-decoration: line-through; color: var(--md-sys-color-on-surface-variant); }
+  .todo .material-symbols-rounded { font-size: 20px; }
+  .least { font-size: 14.5px; line-height: 1.5; color: var(--md-sys-color-on-surface-variant); }
+  .least input { display: block; width: 100%; height: 32px; accent-color: var(--md-sys-color-primary); }
+  .mess { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 10px; margin-bottom: 20px; }
+  .mess .btn { padding: 0 14px; min-height: 50px; line-height: 1.15; }
+  .mess #f1 { margin-right: 8px; }
+  #dms { list-style: none; flex: 1 1 0; height: 0; min-height: 260px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; }
+  #dms li { padding: 9px 12px; border-radius: 10px; background: var(--md-sys-color-surface-variant); }
+  #dms p { color: var(--md-sys-color-on-surface); font-size: 14.5px; }
+  #dms div, .ping div { display: flex; gap: 8px; margin-top: 8px; }
+  #dms button, .ping button { font: inherit; font-size: 14.5px; font-weight: 600; min-height: 40px; padding: 0 18px; border: 0; border-radius: 8px; cursor: pointer; background: var(--md-sys-color-hover-surface); color: var(--md-sys-color-on-surface); }
+  #dms button.main, .ping button.main { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+  .stickers { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(228px, 1fr)); gap: 26px 28px; margin-top: 28px; }
+  .stickers li { display: grid; grid-template: auto 1fr / 46px minmax(0, 1fr); gap: 2px 14px; font-size: 14.5px; line-height: 1.5; color: var(--md-sys-color-on-surface-variant); }
+  .stickers .material-symbols-rounded { grid-row: span 2; display: grid; place-items: center; width: 46px; height: 46px; font-size: 25px; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface-variant); box-shadow: 0 6px 0 var(--md-sys-color-outline-variant); }
+  .stickers b { font-size: 16.5px; line-height: 1.3; color: var(--md-sys-color-on-surface); }
+  .stickers .got .material-symbols-rounded { background: #2f8a2b; color: #fff; box-shadow: 0 6px 0 #6b4a2c; animation: stamp .5s ease-out; }
+  @keyframes stamp { 0% { transform: scale(1.7) rotate(-14deg); } 60% { transform: scale(.9) rotate(3deg); } 100% { transform: none; } }
+  .pet { width: 76px; height: 64px; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .pet svg { width: 100%; height: 100%; transform-origin: 50% 100%; }
+  #petSays { margin: 4px 0 24px; }
+
+  /* the night button takes the whole page with it */
+  .sky::after { content: ''; position: absolute; inset: 0; z-index: -1; opacity: 0; transition: opacity 1s; background: radial-gradient(circle at 12% 18%, #fff 1.5px, transparent 2px) 0 0 / 210px 190px, radial-gradient(circle at 70% 60%, #cfe0ff 1px, transparent 1.6px) 0 0 / 130px 150px, linear-gradient(#0b1536, #1d2f68 70%, #34488a); }
+  .sky i, .sky svg { transition: background 1s, box-shadow 1s, filter 1s; }
+  :root.night .sky::after { opacity: 1; }
+  :root.night .sky i { background: #f2f4ff; box-shadow: 0 0 0 16px rgba(220, 228, 255, .16), 0 0 0 36px rgba(220, 228, 255, .08); }
+  :root.night .sky svg { opacity: 1; }
+  .sky path { transition: fill 1s; }
+  :root.night .sky path { fill: #3f5190; }
+  :root.night .sky path:first-child { fill: #2e3e76; }
+  :root.night { color-scheme: dark !important;
+    --md-sys-color-background: #1d2f68 !important; --md-sys-color-background-rgb: 29, 47, 104 !important;
+    --md-sys-color-surface: #16234f !important; --md-sys-color-surface-variant: #233569 !important; --md-sys-color-hover-surface: #2f4480 !important;
+    --md-sys-color-surface-container-high: #16234f !important; --md-sys-state-hover: rgba(220, 230, 255, .12) !important;
+    --md-sys-color-on-surface: #f0f5ff !important; --md-sys-color-on-surface-variant: #c3d1f2 !important;
+    --md-sys-color-primary: #8fe08a !important; --md-sys-color-on-primary: #08290f !important;
+    --md-sys-color-secondary-container: #2c5a35 !important; --md-sys-color-on-secondary-container: #dbf6d8 !important;
+    --md-sys-color-outline: #6a80bd !important; --md-sys-color-outline-rgb: 106, 128, 189 !important; --md-sys-color-outline-variant: #0c1637 !important;
+    --oe-menu-bg: #16234f !important; --oe-field: #233569 !important; --edge: #3d8a45; }
+  @media (prefers-reduced-motion: reduce) { .stickers .got .material-symbols-rounded { animation: none; } .toast, .sky::after { transition: none; } }
+  .race { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .race b { font-weight: 700; font-size: 1.3em; color: var(--md-sys-color-on-surface); }
+  .cheer { font-size: 15px; min-height: 1.6em; flex: 1 1 260px; }
   section { margin-top: 84px; }
   section > p { margin-top: 10px; }
 
@@ -83,9 +163,9 @@
   .side { display: flex; flex-direction: column; gap: 20px; }
   .side h2 + p { margin-top: -10px; }
 
-  .btn { font: inherit; font-size: 15px; font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 18px; border: 0; border-radius: 10px; cursor: pointer; background: #fff; color: var(--md-sys-color-on-surface); box-shadow: 0 4px 0 #8dbfdf; transition: transform .12s, box-shadow .12s; }
-  .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #8dbfdf; }
-  .btn[aria-pressed="true"] { background: var(--md-sys-color-primary); color: #fff; box-shadow: 0 4px 0 var(--edge); }
+  .btn { font: inherit; font-size: 15px; font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 18px; border: 0; border-radius: 10px; cursor: pointer; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); box-shadow: 0 4px 0 var(--md-sys-color-outline-variant); transition: transform .12s, box-shadow .12s; }
+  .btn:active { transform: translateY(3px); }
+  .btn[aria-pressed="true"] { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); box-shadow: 0 4px 0 var(--edge); }
   .btn .material-symbols-rounded { font-size: 20px; }
   .row { display: flex; flex-wrap: wrap; gap: 10px; }
   .now { font-size: 15px; font-variant-numeric: tabular-nums; }
@@ -111,14 +191,11 @@
   #island { display: block; width: 100%; aspect-ratio: 13 / 9; touch-action: manipulation; cursor: pointer; }
   .key { display: inline-block; width: 13px; height: 13px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
 
-  dl { margin-top: 24px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 40px; }
-  dt { font-size: 17.5px; font-weight: 700; }
-  dd { margin-top: 4px; font-size: 15px; line-height: 1.55; color: var(--md-sys-color-on-surface-variant); max-width: 48ch; }
   .go { list-style: none; counter-reset: g; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 32px; margin: 26px 0 32px; }
   .go li { counter-increment: g; font-size: 16px; line-height: 1.55; color: var(--md-sys-color-on-surface-variant); }
   .go li::before { content: counter(g); display: grid; place-items: center; width: 40px; height: 40px; margin-bottom: 12px; font-weight: 700; font-size: 19px; color: #fff; background: #2f8a2b; box-shadow: 0 8px 0 #6b4a2c; }
   .go li::first-line { color: var(--md-sys-color-on-surface); }
-  kbd { font: inherit; font-weight: 700; font-size: .92em; padding: 1px 7px; border-radius: 5px; background: #fff; color: var(--md-sys-color-on-surface); box-shadow: 0 2px 0 #8dbfdf; }
+  kbd { font: inherit; font-weight: 700; font-size: .92em; padding: 1px 7px; border-radius: 5px; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); box-shadow: 0 2px 0 var(--md-sys-color-outline-variant); }
   .end { margin-top: 84px; }
   .end p { font-size: 14.5px; }
   .end .by { font-size: 16px; margin-bottom: 8px; }
@@ -128,11 +205,20 @@
   @media (max-width: 820px) {
     .page { padding: 32px 16px 100px; }
     section { margin-top: 64px; }
-    .hero, .watch, .lay, .go { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+    .watch, .lay, .go, .cols { grid-template-columns: minmax(0, 1fr); gap: 20px; }
     .lay #island { order: -1; }
+    .play { --wide: calc(100vw - 16px); margin-top: 12px; }
+    .status { top: 0; left: 8px; }
+    .ping { top: auto; bottom: 0; right: 8px; }
+    .toast { bottom: auto; top: 46px; }
+    .mess { display: grid; grid-template-columns: 1fr 1fr; }
+    .mess #f1 { grid-column: 1 / -1; margin: 0 0 4px; }
+    .mess .btn { justify-content: flex-start; }
+    .deck { padding: 0 8px; }
+    .stickers { gap: 20px; }
     .sky i { width: 52px; height: 52px; top: 92px; right: 7vw; }
-    dl { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   }
+  @media (max-width: 640px) { #farm { aspect-ratio: 1.02; } }
 </style>
 <script type="module" src="/shared/motion-global.js?v=1"></script>
 </head>
@@ -143,15 +229,72 @@
     <div>
       <h1><img class="logo" src="/autoislands-media/logo.png?v=1" width="256" height="256" alt="">AutoIslands</h1>
       <p class="lead">Your Islands Reborn farm keeps going while you get a snack.</p>
+    </div>
+    <div class="take">
       <button type="button" class="get" data-get><span class="material-symbols-rounded" aria-hidden="true">download</span>Download for Windows</button>
       <p class="fine">Free, version 1.0.10, 51 MB.<br><span id="downloads" role="status"></span></p>
     </div>
-    <div>
-      <canvas id="farm" tabindex="0" role="button" aria-label="A floating island with rocks. The macro mines them one by one. Press Enter to hit a rock yourself."></canvas>
-      <p class="race"><span><b id="itsScore">0</b> AutoIslands</span><span><b id="yourScore">0</b> you</span></p>
-      <p class="cheer" id="cheer" role="status">Tap a rock three times. Can you keep up?</p>
-    </div>
   </header>
+
+  <section class="play" aria-label="The game">
+    <div class="world">
+      <canvas id="farm" tabindex="0" role="button" aria-label="Three floating islands: a farm, a hub with a baker, and slime island. A small macro does the steps in the list. Press Enter to hit a rock yourself."></canvas>
+      <p class="status"><i></i><span id="status">Starting</span></p>
+      <p class="toast" id="toast" role="status"></p>
+      <div class="ping" id="ping"></div>
+      <div class="lost" id="lost" hidden><b>Disconnected</b><span>You lost the connection to the game.</span><i id="again">Reconnect</i></div>
+    </div>
+    <div class="deck">
+      <div class="mess">
+        <button type="button" class="get" id="f1" aria-pressed="false"><kbd>F1</kbd><span>Start</span></button>
+        <button type="button" class="btn" id="fake" aria-pressed="false"><span class="material-symbols-rounded" aria-hidden="true">pets</span><span>Fake ore</span></button><button type="button" class="btn" id="shove"><span class="material-symbols-rounded" aria-hidden="true">front_hand</span><span>Shove it</span></button><button type="button" class="btn" id="cut"><span class="material-symbols-rounded" aria-hidden="true">power_off</span><span>Cut the internet</span></button><button type="button" class="btn" id="zap"><span class="material-symbols-rounded" aria-hidden="true">bolt</span><span>Lightning</span></button><button type="button" class="btn" id="night" aria-pressed="false"><span class="material-symbols-rounded" aria-hidden="true">dark_mode</span><span>Night</span></button><button type="button" class="btn" id="sees" aria-pressed="true"><span class="material-symbols-rounded" aria-hidden="true">visibility</span><span>What it sees</span></button>
+      </div>
+      <div class="bar">
+        <p class="race"><span><b id="itsScore">0</b> AutoIslands</span><span><b id="yourScore">0</b> you</span></p>
+        <p class="cheer" id="cheer">Tap a rock, tree or slime three times to keep up. Or try to trip it up with the buttons.</p>
+      </div>
+      <ul class="bag"><li><i style="background:#d19570"></i><b id="b-iron">0</b> iron</li><li><i style="background:#5fdcd5"></i><b id="b-crystal">0</b> crystallized</li><li><i style="background:#b27a3b"></i><b id="b-wood">0</b> wood</li><li><i style="background:#d9a75a"></i><b id="b-potato">0</b> potatoes</li><li><i style="background:#6cc94a"></i><b id="b-green">0</b> green gears</li><li><i style="background:#54a4ec"></i><b id="b-blue">0</b> blue gears</li><li><i style="background:#f078b8"></i><b id="b-pink">0</b> pink gears</li><li><i style="background:#fab41c"></i><b id="b-coins">0</b> coins</li></ul>
+      <div class="cols">
+        <div class="panel">
+          <h2>Its steps</h2>
+          <ol class="todo" id="todo"></ol>
+          <div class="row"><select class="btn" id="add" aria-label="Add a step"><option value="">Add a step</option><option value="ores">Mine ores</option><option value="trees">Chop trees</option><option value="chests">Empty the chests</option><option value="baker">Check the baker</option><option value="safe">Slimes, safe</option><option value="greedy">Slimes, greedy</option></select><button type="button" class="btn" id="tape" aria-pressed="false"><span class="material-symbols-rounded" aria-hidden="true">radio_button_checked</span><span>Record a walk</span></button></div>
+          <label class="least">Ask me when the baker pays at least <b id="leastSays">40 coins</b><input type="range" id="least" min="20" max="90" step="5" value="40"></label>
+        </div>
+        <div class="panel phone">
+          <h2>Your Discord</h2>
+          <ol id="dms" tabindex="0" aria-label="Messages from the bot"><li><p>Hi! I'm the AutoIslands bot. I'll keep you posted.</p></li></ol>
+          <div class="row"><button type="button" class="btn" id="sayStatus">/status</button><button type="button" class="btn" id="sayStart">/start</button><button type="button" class="btn" id="sayStop">/stop</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>What it can do</h2>
+    <p id="gotCount" role="status">Every one of these happens in the game above. Collect them all.</p>
+    <ul class="stickers">
+      <li data-sticker="ores"><span class="material-symbols-rounded" aria-hidden="true">construction</span><b>Mines ores</b><span>Holds the button and jumps from rock to rock. Each tool has its own slot and colours.</span></li>
+      <li data-sticker="trees"><span class="material-symbols-rounded" aria-hidden="true">forest</span><b>Chops trees</b><span>Lets go the moment a tree falls, so the sapling keeps growing.</span></li>
+      <li data-sticker="crystal"><span class="material-symbols-rounded" aria-hidden="true">diamond</span><b>Counts crystallized iron</b><span>And pings you for every one, or every 10 or 50.</span></li>
+      <li data-sticker="skip"><span class="material-symbols-rounded" aria-hidden="true">block</span><b>Skips what won't break</b><span>If a rock isn't a rock, it moves on and remembers.</span></li>
+      <li data-sticker="chests"><span class="material-symbols-rounded" aria-hidden="true">inventory_2</span><b>Empties your chests</b><span>In the order you numbered them. After a few empty ones it stops looking.</span></li>
+      <li data-sticker="path"><span class="material-symbols-rounded" aria-hidden="true">route</span><b>Follows clay</b><span>Lay red clay on your island and it walks there, block by block.</span></li>
+      <li data-sticker="walk"><span class="material-symbols-rounded" aria-hidden="true">radio_button_checked</span><b>Learns your walks</b><span>Walk somewhere once while it records. Then it can go there itself.</span></li>
+      <li data-sticker="safe"><span class="material-symbols-rounded" aria-hidden="true">park</span><b>Fights from the branch</b><span>On slime island it finds the big tree and jumps up, out of reach.</span></li>
+      <li data-sticker="eat"><span class="material-symbols-rounded" aria-hidden="true">restaurant</span><b>Eats when it's hurt</b><span>Put food in a slot. It holds it until you're healthy again.</span></li>
+      <li data-sticker="gears"><span class="material-symbols-rounded" aria-hidden="true">settings</span><b>Finds sticky gears</b><span>Green, blue and pink, counted per hour.</span></li>
+      <li data-sticker="baker"><span class="material-symbols-rounded" aria-hidden="true">bakery_dining</span><b>Reads the baker's prices</b><span>And tells you when an item pays what you want.</span></li>
+      <li data-sticker="sell"><span class="material-symbols-rounded" aria-hidden="true">sell</span><b>Asks before it sells</b><span>You answer on Discord. Or let it sell by itself.</span></li>
+      <li data-sticker="sequence"><span class="material-symbols-rounded" aria-hidden="true">format_list_numbered</span><b>Does it all in order</b><span>Your steps, your times, round after round.</span></li>
+      <li data-sticker="discord"><span class="material-symbols-rounded" aria-hidden="true">forum</span><b>Lives in your Discord</b><span>Reports in your DMs, and buttons to start and stop it from your phone.</span></li>
+      <li data-sticker="reconnect"><span class="material-symbols-rounded" aria-hidden="true">wifi</span><b>Reconnects</b><span>It presses Reconnect when Roblox drops out, if you turn that on.</span></li>
+      <li data-sticker="back"><span class="material-symbols-rounded" aria-hidden="true">assistant_direction</span><b>Finds its way back</b><span>Pushed off its spot or pulled back by lag, it walks there again.</span></li>
+      <li data-sticker="died"><span class="material-symbols-rounded" aria-hidden="true">replay</span><b>Comes back after dying</b><span>It notices, and goes back to what it was doing.</span></li>
+      <li data-sticker="night"><span class="material-symbols-rounded" aria-hidden="true">dark_mode</span><b>Works at night</b><span>Sunset and darkness change every colour. It adjusts.</span></li>
+      <li data-sticker="stop"><span class="material-symbols-rounded" aria-hidden="true">pan_tool</span><b>Stops when you say so</b><span>F1, any time. It also stops when Roblox isn't in front.</span></li>
+    </ul>
+  </section>
 
   <section>
   <div class="watch">
@@ -160,8 +303,8 @@
       <canvas id="seen" width="688" height="528"></canvas>
     </div>
     <div class="side">
-      <h2>It sees the ores and mines them</h2>
-      <p>A real recording. The green lines are what the macro picks out in each picture. When a rock breaks, the cursor jumps straight to the next one without letting go of the mouse button. If a target turns out not to be an ore, it moves on after a few seconds.</p>
+      <h2>Now the real thing</h2>
+      <p>A recording from the game. The green lines are what the macro picks out in each picture. When a rock breaks, the cursor jumps straight to the next one without letting go of the mouse button. If a target turns out not to be an ore, it moves on after a few seconds.</p>
       <p class="now" id="count" aria-hidden="true"></p>
       <div class="row">
         <button class="btn" id="look" aria-pressed="true"><span class="material-symbols-rounded" aria-hidden="true">visibility</span>What it sees</button>
@@ -202,16 +345,6 @@
   </section>
 
   <section>
-    <h2>What else it does</h2>
-    <dl>
-      <div><dt>Trees too</dt><dd>Switch between ores and trees in its window. Each keeps its own colours, tool slot and sizes.</dd></div>
-      <div><dt>In your Discord</dt><dd>Link it to the bot for reports in your DMs. Send /start, /stop or /status from your phone.</dd></div>
-      <div><dt>Gets out of your way</dt><dd>Move the mouse while it farms and it lets go. It stops when Roblox isn't the window in front.</dd></div>
-      <div><dt>Learns your island</dt><dd>Walk a route once while it records, and it can walk it again. It works out your camera sensitivity itself.</dd></div>
-    </dl>
-  </section>
-
-  <section>
     <h2>Try it on your island</h2>
     <ol class="go">
       <li>Open AutoIslands and stand where you can reach your ores or trees.</li>
@@ -223,6 +356,7 @@
   </section>
 
   <div class="end">
+    <button type="button" class="pet" id="pet" aria-label="Pet the slime"><svg viewBox="0 0 60 48" shape-rendering="crispEdges" aria-hidden="true"><path fill="#52a836" d="M4 12h52v36H4z"/><path fill="#8fe36a" d="M4 6h52v10H4z"/><path fill="#6cc94a" d="M4 16h40v32H4z"/><path fill="#10202e" d="M14 24h5v9h-5zM30 24h5v9h-5zM20 36h9v3h-9z"/></svg></button><p id="petSays" role="status">A slime followed you here. It only wants a pat.</p>
     <p class="by">Made by <b>@oeper2</b> on Roblox, <b>@oeper</b> on Discord, <a href="/">oeper.dev</a></p>
     <p>AutoIslands isn't made by or connected to Roblox or Islands Reborn.</p>
   </div>
@@ -368,110 +502,6 @@
   $('undo').onclick = () => { blocks.pop(); next = Math.min(next, blocks.length); if (drop) again(); draw(); };
   $('clear').onclick = () => { blocks = []; again(); draw(); };
 
-  // ---- the island at the top: the macro mines, and you can race it
-  const farm = $('farm'), f = farm.getContext('2d'), SPOTS = [[1, 2], [4, 0], [7, 1], [8, 4], [7, 7], [4, 8], [1, 6]];
-  const rock = at => ({ x: SPOTS[at][0], y: SPOTS[at][1], hp: 1, back: 0, grow: 1, rare: Math.random() < .1 });
-  const stones = SPOTS.map((_, i) => rock(i)), bits = [], words = [];
-  let ground = null, U = 20, ox = 0, oy = 0, clock = 0, aim = null, hand = { x: 0, y: 0 }, its = 0, yours = 0, farmSeen = false;
-  const at = (x, y, z) => [ox + (x - y) * U, oy + (x + y) * U / 2 - z * U * 1.1];
-  function face(c, colour, pts) { c.fillStyle = colour; c.beginPath(); pts.forEach(p => c.lineTo(p[0], p[1])); c.closePath(); c.fill(); c.strokeStyle = colour; c.lineWidth = 1; c.stroke(); }
-  function cube(c, x, y, z, w, h, [top, left, right], d = w) {      // x, y = the middle; z = the bottom
-    const a = w / 2, b = d / 2, p = (i, j, k) => at(x + i * a, y + j * b, z + k * h);
-    face(c, left, [p(-1, 1, 0), p(1, 1, 0), p(1, 1, 1), p(-1, 1, 1)]);
-    face(c, right, [p(1, -1, 0), p(1, 1, 0), p(1, 1, 1), p(1, -1, 1)]);
-    face(c, top, [p(-1, -1, 1), p(1, -1, 1), p(1, 1, 1), p(-1, 1, 1)]);
-  }
-  const odd = (x, y) => Math.abs(Math.sin(x * 127.1 + y * 311.7) * 43758.5) % 1;
-  const GRASS = [['#63c04a', '#4b9a38', '#3d842e'], ['#5ab642', '#4b9a38', '#3d842e']], DIRT = ['#8a6238', '#7d5832', '#694927'], STONE = ['#8d99a5', '#7a8692', '#66727e'];
-  const TRUNK = ['#8a5a33', '#7a4e2b', '#653f22'], LEAF = ['#3f9b3a', '#338331', '#2a6f29'], WOOD = ['#c98f4c', '#b27a3b', '#97652e'], IRON = ['#e0a783', '#d19570', '#b97f5c'], RARE = ['#8df5ee', '#5fdcd5', '#3fbcb8'];
-  function farmSize() {
-    const w = farm.clientWidth, d = Math.min(devicePixelRatio || 1, 2);
-    farm.width = w * d; farm.height = farm.clientHeight * d;
-    U = farm.width / 19; ox = farm.width / 2; oy = farm.height * .2;
-    ground = document.createElement('canvas'); ground.width = farm.width; ground.height = farm.height;
-    const c = ground.getContext('2d');
-    [[-5, 1.6, STONE], [-4, 2.6, STONE], [-3, 3.5, DIRT], [-2, 4.3, DIRT], [-1, 9, null]].forEach(([z, reach, kind]) => {
-      for (let n = 0; n < 17; n++) for (let x = 0; x < 9; x++) {
-        const y = n - x; if (y < 0 || y > 8) continue;
-        if (kind ? Math.hypot(x - 4, y - 4) > reach + odd(x, y + z) * .9 : (x % 8 === 0 && y % 8 === 0)) continue;
-        if (kind) cube(c, x, y, z, 1, 1, kind);
-        else { cube(c, x, y, z, 1, .72, DIRT); cube(c, x, y, z + .72, 1, .28, GRASS[odd(x, y) < .75 ? 0 : 1]); }
-      }
-    });
-    if (!hand.x) { const p = at(4, 4, 2); hand = { x: p[0], y: p[1] }; }
-    farmDraw();
-  }
-  function pack(s) {                                                 // ores shrink when they are half gone, like in the game
-    const w = (s.hp > .5 ? .84 : .62) * s.grow; if (w <= 0) return;
-    cube(f, s.x, s.y, 0, w, w, STONE);
-    const k = w * .24, dots = s.rare ? RARE : IRON, h = w / 2 + .004;
-    [[-.22, h, .62], [.2, h, .3], [h, -.18, .66], [h, .22, .26]].forEach(([i, j, z]) => {
-      const a = Math.abs(i) === h ? 0 : k / 2, b = Math.abs(j) === h ? 0 : k / 2, u = Math.abs(i) === h ? i : i * w, v = Math.abs(j) === h ? j : j * w;
-      face(f, dots[a ? 1 : 2], [at(s.x + u - a, s.y + v - b, z * w), at(s.x + u + a, s.y + v + b, z * w), at(s.x + u + a, s.y + v + b, z * w + k), at(s.x + u - a, s.y + v - b, z * w + k)]);
-    });
-    face(f, dots[0], [at(s.x - .2 * w, s.y - .1 * w, w), at(s.x + .1 * w, s.y - .1 * w, w), at(s.x + .1 * w, s.y + .2 * w, w), at(s.x - .2 * w, s.y + .2 * w, w)]);
-  }
-  function tree(x, y) { cube(f, x, y, 0, .34, 1.1, TRUNK); cube(f, x, y, 1, 1.25, .8, LEAF); cube(f, x, y, 1.8, .75, .55, LEAF); }
-  function person() {
-    const x = 4, y = 4, jab = aim && !still ? Math.max(0, Math.sin(clock * 14)) * .12 : 0;
-    cube(f, x, y, 0, .5, .5, ['#2b3f66', '#22345a', '#1a2947'], .3); cube(f, x, y, .5, .56, .6, ['#ffd24a', '#efbd2c', '#d3a11b'], .34); cube(f, x, y, 1.1, .42, .42, ['#ffe0bd', '#f3cda3', '#dfb68b']);
-    if (aim) { const d = Math.hypot(aim.x - x, aim.y - y) || 1, r = .5 + jab, a = at(x + (aim.x - x) / d * .3, y + (aim.y - y) / d * .3, .8), b = at(x + (aim.x - x) / d * r * 1.7, y + (aim.y - y) / d * r * 1.7, 1.05);
-      f.strokeStyle = '#5b3a1e'; f.lineWidth = U * .1; f.lineCap = 'round'; f.beginPath(); f.moveTo(...a); f.lineTo(...b); f.stroke();
-      f.fillStyle = '#dfe7ee'; f.fillRect(b[0] - U * .2, b[1] - U * .1, U * .4, U * .2); }
-  }
-  function farmDraw() {
-    if (!ground) return;
-    f.setTransform(1, 0, 0, 1, 0, 0); f.clearRect(0, 0, farm.width, farm.height);
-    f.translate(0, still ? 0 : Math.sin(clock * .9) * U * .18);
-    f.drawImage(ground, 0, 0);
-    [...stones.map(s => [s.x + s.y, () => pack(s)]), [8, person], [3.9, () => tree(2, 2)], [9.6, () => tree(6.6, 3)], [8.9, () => { cube(f, 2.4, 6.5, 0, .8, .5, WOOD, .6); cube(f, 2.4, 6.5, .5, .84, .2, WOOD, .64); }]]
-      .sort((a, b) => a[0] - b[0]).forEach(e => e[1]());
-    if (aim && aim.grow === 1) {                                     // what the macro has its eye on
-      const w = .52, p = (i, j, z) => at(aim.x + i * w, aim.y + j * w, z);
-      f.strokeStyle = css('--seen'); f.lineWidth = Math.max(2, U * .11); f.lineJoin = 'round'; f.beginPath();
-      [p(-1, 1, 0), p(1, 1, 0), p(1, -1, 0), p(1, -1, .95), p(-1, -1, .95), p(-1, 1, .95)].forEach(q => f.lineTo(...q)); f.closePath(); f.stroke();
-    }
-    for (const s of stones) if (s.hp < 1 && s.hp > 0) { const p = at(s.x, s.y, 1.3); f.fillStyle = '#10202e'; f.fillRect(p[0] - U * .6, p[1], U * 1.2, U * .2); f.fillStyle = '#44e727'; f.fillRect(p[0] - U * .6, p[1], U * 1.2 * s.hp, U * .2); }
-    for (const b of bits) { f.globalAlpha = Math.min(1, b.t * 2); f.fillStyle = b.c; f.fillRect(b.x, b.y, b.s, b.s); }
-    f.textAlign = 'center'; f.font = `700 ${U * .62}px ${getComputedStyle(document.body).fontFamily}`;
-    for (const w of words) { f.globalAlpha = Math.min(1, w.t * 1.5); f.fillStyle = '#0a2a44'; f.fillText(w.text, w.x, w.y); }
-    f.globalAlpha = 1;
-    if (aim) { const u = U * .9; f.save(); f.translate(hand.x, hand.y); f.beginPath(); [[0, 0], [0, 1], [.24, .78], [.4, 1.14], [.56, 1.07], [.41, .72], [.72, .7]].forEach(q => f.lineTo(q[0] * u, q[1] * u)); f.closePath(); f.fillStyle = '#fff'; f.fill(); f.strokeStyle = '#0a2a44'; f.lineWidth = Math.max(1.5, U * .07); f.stroke(); f.restore(); }
-  }
-  function hit(s, much, you) {
-    if (s.hp <= 0 || s.grow < 1) return;
-    s.hp -= much; const p = at(s.x, s.y, .5), c = s.rare ? RARE : IRON;
-    const n = s.hp <= .01 ? 14 : you ? 4 : 0;
-    for (let i = 0; i < n && !still; i++) bits.push({ x: p[0], y: p[1], vx: (Math.random() - .5) * U * 9, vy: -Math.random() * U * 9, s: U * (.12 + Math.random() * .16), t: .9, c: i % 2 ? c[i % 3] : STONE[i % 3] });
-    if (s.hp > .01) return;
-    s.hp = 0; s.back = 2.6; if (aim === s) aim = null;
-    if (you) yours++; else its++;
-    $('itsScore').textContent = its; $('yourScore').textContent = yours;
-    if (!still) words.push({ x: p[0], y: p[1] - U, text: s.rare ? 'crystallized iron!' : '+1', t: 1.4 });
-    if (you) $('cheer').textContent = s.rare ? 'Crystallized iron! That one can ping you on Discord.' : yours === 1 ? 'Nice one. Now the next.' : yours > its ? "You're ahead. It never gets tired, though." : yours === its ? 'Even!' : `${its - yours} behind. It doesn't stop for snacks.`;
-  }
-  function farmMove(dt) {
-    clock += dt;
-    stones.forEach((s, i) => { if (s.hp <= 0) { if ((s.back -= dt) <= 0) stones[i] = Object.assign(rock(i), { grow: .01 }); } else if (s.grow < 1) s.grow = Math.min(1, s.grow + dt * 3); });
-    if (!still) {
-      if (!aim || !stones.includes(aim)) { aim = stones.filter(s => s.hp > 0 && s.grow === 1).sort((a, b) => { const d = s => { const p = at(s.x, s.y, .5); return Math.hypot(p[0] - hand.x, p[1] - hand.y); }; return d(a) - d(b); })[0] || null; }
-      if (aim) { const p = at(aim.x, aim.y, .45), k = 1 - Math.exp(-dt * 11); hand.x += (p[0] - hand.x) * k; hand.y += (p[1] - hand.y) * k; if (Math.hypot(p[0] - hand.x, p[1] - hand.y) < U * .4) hit(aim, dt / 1.25, false); }
-    }
-    for (const b of bits) { b.t -= dt; b.vy += U * 26 * dt; b.x += b.vx * dt; b.y += b.vy * dt; }
-    for (const w of words) { w.t -= dt; w.y -= U * dt; }
-    for (const l of [bits, words]) for (let i = l.length; i--;) if (l[i].t <= 0) l.splice(i, 1);
-  }
-  function tap(s) { if (!s) return; hit(s, .34, true); if (still) { stones.forEach((o, i) => { if (o.hp <= 0 && o !== s) stones[i] = rock(i); }); farmDraw(); } }
-  farm.addEventListener('pointerdown', e => {
-    const r = farm.getBoundingClientRect(), k = farm.width / r.width, x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k;
-    const far = s => { const p = at(s.x, s.y, .4); return Math.hypot(p[0] - x, p[1] - y); };
-    const s = stones.filter(s => s.hp > 0 && s.grow === 1).sort((a, b) => far(a) - far(b))[0];
-    if (s && far(s) < U * 1.35) tap(s);
-  });
-  farm.addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); tap(stones.filter(s => s.hp > 0 && s.grow === 1 && s !== aim).sort((a, b) => a.hp - b.hp)[0]); });
-  new IntersectionObserver(([e]) => farmSeen = e.isIntersecting).observe(farm);
-  new ResizeObserver(farmSize).observe(farm);
-
   // ---- how often it was downloaded: 3 before this counter, then once per network a day (the store's counter in the worker)
   const COUNT = 'https://oeper-ai.oeper.workers.dev/api/epicenter/', APP = 'dev.oeper.autoislands', BEFORE = 3;
   const total = n => { const all = BEFORE + (n || 0); $('downloads').innerHTML = `Downloaded <b>${all.toLocaleString('en')}</b> times so far.`; };
@@ -545,6 +575,10 @@
   }
   checkLink().then(() => checkJoin(true));
 
+  const PATS = ['Boing.', 'It likes you.', 'It gave you a green gear. Not a real one, sorry.', 'Boing!', "It's telling the others about you."];
+  let pats = 0;
+  $('pet').onclick = e => { $('petSays').textContent = PATS[pats++ % PATS.length]; const s = e.currentTarget.firstElementChild; if (!still) s.animate([{ transform: 'none' }, { transform: 'scale(1.25, .6)' }, { transform: 'translateY(-26px) scale(.85, 1.2)' }, { transform: 'scale(1.12, .85)' }, { transform: 'none' }], { duration: 620, easing: 'ease-out' }); };
+
   let onScreen = false, last = 0;
   new IntersectionObserver(([e]) => onScreen = e.isIntersecting).observe(island);
   new ResizeObserver(resize).observe(island);
@@ -553,11 +587,11 @@
     if (!mine.paused || !mine.dataset.done) { outline(); if (rocks) mine.dataset.done = 1; }
     step();
     if (onScreen) { move(dt); draw(); }
-    if (farmSeen && !still) { farmMove(dt); farmDraw(); }
     requestAnimationFrame(tick);
   });
 })();
 </script>
+<script src="/autoislands-media/game.js?v=1" defer></script>
 <script type="module" data-cfasync="false">
 import { mountTopNav } from '/shared/topnav.js?v=61';
 import { mountFooter } from '/shared/footer.js?v=8';
