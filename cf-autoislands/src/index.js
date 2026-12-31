@@ -5,7 +5,7 @@ import { Online } from './online.js';
 import { api, discord } from './api.js';
 import { E } from './icons.js';
 import { FEEDBACK_IDS, feedback, feedbackForm } from './feedback.js';
-import { FREE_NOW, MICRO_IDS, freeList, micro } from './micro.js';
+import { FILE, FREE_NOW, MICRO_IDS, freeList, micro } from './micro.js';
 import { deliver } from './card.js';
 import { ROLES_MADE, give, makeRoles, take } from './roles.js';
 import { EMOJIS_MADE, LOOK, addEmojis, ownEmojis, bare, build, dress, PERMISSIONS } from './server.js';
@@ -336,6 +336,10 @@ export default {
     if (at === 'GET /ready') return json(await ready(env, url.origin));
     const free = url.pathname.match(/^\/micro\/free\/(\d{1,15})$/);        // Micro asks this before it opens
     if (free && request.method === 'GET') return new Response(String(FREE_NOW || !!(await freeList(hub(env)))[free[1]]), { headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } });
+    if (at === 'GET /micro/download' && FREE_NOW) {                        // the download on the page, only while it's free
+      const file = await env.FILES.get(FILE); if (!file) return new Response('Not ready yet', { status: 404 });
+      return new Response(file.body, { headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': String(file.size), 'Content-Disposition': `attachment; filename="${FILE}"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+    }
     return new Response('AutoIslands bot. See https://oeper.dev/autoislands', { status: url.pathname === '/' ? 200 : 404 });
   },
 };

@@ -149,7 +149,7 @@ try {
   console.log('ideas, tickets and feedback reach the server');
   const { FREE_NOW } = await import('../src/micro.js');
   // Micro: only for who has it, and only the owner hands it out
-  if (!FREE_NOW) assert.match(await cmd('micro', {}, { user: '44' }), /don't have Micro/); assert.match(await cmd('micro', { to: '44' }, { user: '44' }), /Only the maker/); assert.match((await press('r:buymicro:', undefined, { user: '44' })).text ?? '', FREE_NOW ? /free for now/ : /private chat/); assert.equal(await (await fetch(W + '/micro/free/0')).text(), String(FREE_NOW));
+  if (!FREE_NOW) assert.match(await cmd('micro', {}, { user: '44' }), /don't have Micro/); assert.match(await cmd('micro', { to: '44' }, { user: '44' }), /Only the maker/); assert.match((await press('r:buymicro:', undefined, { user: '44' })).text ?? '', FREE_NOW ? /free for now/ : /private chat/); assert.equal(await (await fetch(W + '/micro/free/0')).text(), String(FREE_NOW)); const dl = await fetch(W + '/micro/download'); assert.equal(dl.status, FREE_NOW ? 200 : 404); if (FREE_NOW) { assert.equal(await dl.text(), 'MZ-test'); assert.match(dl.headers.get('content-disposition'), /AutoIslands Micro\.exe/); }
   assert.match(await cmd('micro', { to: '44' }, { user: '1' }), /has Micro now/); const sent = log.length; assert.match(await cmd('micro', {}, { user: '44' }), /AutoIslands Micro[^]*Turn on/); assert(log.slice(sent).some(e => e.m === 'PATCH' && e.file), 'the file came along');
   console.log('Micro: asked for, handed over by the owner, downloaded');
   // roles, online, and people who join

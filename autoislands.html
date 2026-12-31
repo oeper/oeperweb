@@ -313,8 +313,8 @@
           <li><span class="material-symbols-rounded" aria-hidden="true">computer</span><span>Needs Windows 10 or 11 Pro, Education or Enterprise, and a password on your Windows account. Not Windows Home</span></li>
           <li><span class="material-symbols-rounded" aria-hidden="true">person_add</span><span>Want to play Roblox yourself meanwhile? You need a second account</span></li>
         </ul>
-        <p class="fine">Open #micro on the server and press Download Micro. The bot sends you the file. You use it together with the free AutoIslands. It's new, so some things may still change.</p>
-        <a class="get" id="buyMicro" target="_blank" rel="noopener"><span class="material-symbols-rounded" aria-hidden="true">forum</span>Get it on Discord</a>
+        <p class="fine">You use it together with the free AutoIslands, so get both. It's new, so some things may still change.</p>
+        <button type="button" class="get" data-get="micro"><span class="material-symbols-rounded" aria-hidden="true">download</span>Download Micro</button>
       </article>
     </div>
   </section>
@@ -411,13 +411,14 @@
 </main>
 
 <dialog id="gate" aria-labelledby="gateTitle">
-  <h2 id="gateTitle">Before you download</h2>
+  <h2 id="gateTitle">Download AutoIslands</h2>
+  <p>The download opens after 15 seconds. These steps are optional, but they help.</p>
   <ol>
     <li id="s-link"><span class="num">1</span><b>Link your Discord</b><p></p><div class="row"><button type="button" class="btn">Link Discord</button></div></li>
-    <li id="s-follow"><span class="num">2</span><b>Follow @sanhackerman on Instagram (optional)</b><p></p><div class="row"><a class="btn" href="https://instagram.com/sanhackerman" target="_blank" rel="noopener">Open Instagram</a><button type="button" class="btn" disabled>I follow</button></div></li>
+    <li id="s-follow"><span class="num">2</span><b>Follow @sanhackerman on Instagram</b><p></p><div class="row"><a class="btn" href="https://instagram.com/sanhackerman" target="_blank" rel="noopener">Open Instagram</a><button type="button" class="btn" disabled>I follow</button></div></li>
     <li id="s-join"><span class="num">3</span><b>Join the Discord server</b><p></p><div class="row"><a class="btn" target="_blank" rel="noopener">Join the server</a><button type="button" class="btn">Check</button></div></li>
   </ol>
-  <div class="foot"><button type="button" class="get" id="take" disabled><span class="material-symbols-rounded" aria-hidden="true">lock</span>Download</button><button type="button" class="btn" id="later">Close</button></div>
+  <div class="foot"><button type="button" class="get" id="take" disabled><span class="material-symbols-rounded" aria-hidden="true">hourglass_top</span><span id="takeText">Ready in 15 s</span></button><button type="button" class="btn" id="later">Close</button></div>
 </dialog>
 
 <script>
@@ -557,8 +558,8 @@
   count(); setInterval(count, 60000);
   const counted = () => fetch(COUNT + 'download', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: APP }), keepalive: true }).then(r => r.json()).then(j => { if (j.downloads) total(j.downloads); }).catch(() => {});
 
-  // ---- before the download: link Discord and join; following is optional. Everything happens between this browser and Discord, nothing is sent to oeper.dev.
-  // client = the application on discord.com/developers (not secret; redirect https://oeper.dev/autoislands). While one of the three is empty the download stays shut.
+  // ---- before the download: a 15 second wait, and three optional steps meanwhile. Everything happens between this browser and Discord, nothing is sent to oeper.dev.
+  // client = the application on discord.com/developers (not secret; redirect https://oeper.dev/autoislands). While one of the three is empty the Discord steps are hidden.
   const DISCORD = { client: '882957622683271199', server: '1587715064788689019', invite: 'https://discord.gg/FRNdZz9Vn8' }, API = 'https://discord.com/api/v10', READY = Object.values(DISCORD).every(Boolean);
   const keep = { get: k => { try { return sessionStorage.getItem('ai-' + k); } catch { return null; } }, set: (k, v) => { try { v === null ? sessionStorage.removeItem('ai-' + k) : sessionStorage.setItem('ai-' + k, v); } catch {} } };
   const gate = $('gate'), done = { link: false, follow: keep.get('follow') === '1', join: false }, SOON = 'Not open yet. Come back soon.';
@@ -567,11 +568,25 @@
   let who = '';
   function gateDraw() {
     for (const id in done) { $('s-' + id).classList.toggle('done', done[id]); part(id, '.num').textContent = done[id] ? '\u2713' : { link: 1, follow: 2, join: 3 }[id]; part(id, '.row').hidden = done[id]; part(id, '.row').style.display = done[id] ? 'none' : ''; }
-    const all = READY && done.link && done.join;
-    $('take').disabled = !all; $('take').firstElementChild.textContent = all ? 'download' : 'lock';
     if (done.link) note('link', `Linked as ${who}.`);
     if (done.follow) note('follow', 'Thanks!');
     if (done.join) note('join', "You're in.");
+  }
+  // The wait starts when the box opens and goes on while you are at Discord. After a download the next one waits again.
+  const WAIT = 15, FILES = { app: ['AutoIslands', '/download/autoislands.exe'], micro: ['AutoIslands Micro', 'https://autoislands.oeper.workers.dev/micro/download'] };
+  let want = FILES[keep.get('want')] ? keep.get('want') : 'app', ticking = 0;
+  function countDown() {
+    const left = Math.min(WAIT, Math.ceil(WAIT - (Date.now() - Number(keep.get('since') || since)) / 1000)), open = left <= 0;
+    $('take').disabled = !open; $('take').firstElementChild.textContent = open ? 'download' : 'hourglass_top'; $('takeText').textContent = open ? 'Download' : `Ready in ${left} s`;
+    if (open || !gate.open) { clearInterval(ticking); ticking = 0; }
+  }
+  let since = 0;
+  function openGate(what) {
+    if (what) { want = what; keep.set('want', what); }
+    $('gateTitle').textContent = 'Download ' + FILES[want][0];
+    if (!since) { since = Number(keep.get('since')) || Date.now(); keep.set('since', String(since)); }
+    if (!gate.open) gate.showModal();
+    countDown(); if (!ticking && $('take').disabled) ticking = setInterval(countDown, 250);
   }
   const ask = path => fetch(API + path, { headers: { Authorization: 'Bearer ' + keep.get('token') } });
   async function checkLink() {
@@ -594,9 +609,8 @@
     gateDraw();
   }
   note('link', READY ? 'Only your name, and whether you are in the server. It stays in this tab.' : SOON);
-  note('follow', 'Not needed for the download, but it helps.');
+  note('follow', 'Thanks if you do.');
   note('join', READY ? 'Come back here afterwards.' : SOON);
-  $('buyMicro').href = DISCORD.invite;
   if (READY) part('join', 'a').href = DISCORD.invite; else gate.querySelectorAll('#s-link .row, #s-join .row').forEach(r => { r.style.visibility = 'hidden'; r.style.height = 0; });
   part('link', 'button').onclick = () => {
     const state = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -609,16 +623,15 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && gate.open && done.link && !done.join) checkJoin(true); });
   $('later').onclick = () => gate.close();
   gate.addEventListener('click', e => { if (e.target === gate) gate.close(); });
-  $('take').onclick = () => { counted(); location.href = '/download/autoislands.exe'; };
-  document.querySelectorAll('[data-get]').forEach(b => b.onclick = () => { gate.showModal(); if (done.link) checkJoin(true); });
-  if (!READY) document.querySelector('.hero .get').insertAdjacentHTML('afterend', '<p class="fine" style="min-height:0"><b>Opens soon.</b> See what you need in the meantime.</p>');
+  $('take').onclick = () => { if (want === 'app') counted(); since = 0; keep.set('since', null); location.href = FILES[want][1]; setTimeout(() => gate.close(), 600); };
+  document.querySelectorAll('[data-get]').forEach(b => b.onclick = () => { openGate(b.dataset.get || 'app'); if (done.link) checkJoin(true); });
   gateDraw();
   const back = new URLSearchParams(location.hash.slice(1));          // Discord sends you back here with the answer behind the #
   if (back.has('state')) {
     history.replaceState(null, '', location.pathname);
     if (back.get('state') === keep.get('state') && READY) {
       if (back.get('access_token')) keep.set('token', back.get('access_token')); else note('link', 'Discord was not linked.');
-      gate.showModal();
+      openGate();
     }
     keep.set('state', null);
   }
