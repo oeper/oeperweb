@@ -19,6 +19,11 @@ class_name = "Hub"
 name = "LIVE"
 class_name = "Online"
 
+# holds "AutoIslands Micro.exe" (see README, Micro)
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "autoislands-micro"
+
 [triggers]
 crons = ["*/15 * * * *"]
 

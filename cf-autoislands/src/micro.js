@@ -1,0 +1,72 @@
+// AutoIslands Micro, the edition people buy: a button opens a private chat with the owner, the owner's button there hands it over.
+// Whoever has it gets the newest file from the bot, any time. The file is in a private bucket, never in this public repository.
+import { E, icon } from './icons.js';
+import { bare } from './server.js';
+import { give, take } from './roles.js';
+
+const row = (...components) => ({ type: 1, components }), button = (custom_id, label, style = 2) => ({ type: 2, custom_id, ...icon(label), style });
+const quiet = { parse: [] }, DAY = 24 * 3600e3;
+export const FILE = 'AutoIslands Micro.exe', NEEDS = '**Windows 10 or 11 Pro, Education or Enterprise** (not Home) and a password on your Windows account';
+const START = '**How to start**\n1. Open the file and press **Turn on**. Windows asks for permission once.\n2. Press **Start** and sign in with your Windows password. Micro never sees it.\n3. Open Roblox and AutoIslands in that window. Minimize it if you like, but don\'t close it.';
+
+export const MICRO = { embeds: [{ title: '🖥️ AutoIslands Micro', color: 0x4da3ff,
+  description: `AutoIslands farms in a second desktop, in a window. It has a mouse of its own, so you keep yours.\n\n**You need**\n${NEEDS}. To play Roblox yourself meanwhile, you also need a second Roblox account.\n\n**How to get it**\nPress **Buy Micro**. That opens a private chat with the maker, who tells you the price. Please check your Windows edition first: Settings, System, About.\n\nAutoIslands itself is free and works without Micro.` }],
+  components: [row(button('r:buymicro:', '🛒 Buy Micro', 3), button('r:getmicro:', '📥 Download mine'))] };
+
+export const MICRO_IDS = ['buymicro', 'getmicro', 'givemicro'];
+const owns = async (H, user) => !!await H.get('micro:' + user);
+
+/** Gives Micro to someone, or takes it back. Only called for the owner. */
+async function hand({ D, H, home, roles }, user, yes = true) {
+  await H.put('micro:' + user, yes ? new Date().toISOString().slice(0, 10) : '');
+  if (roles.micro) await (yes ? give : take)(D, home, user, roles.micro).catch(e => console.error('micro role', e.message, e.code || ''));
+}
+
+/** ctx: as in feedback.js, and files (the bucket). what: a button's name, or 'command' for /micro. */
+export async function micro(ctx, what, extra, to, back) {
+  const { D, H, it, home, boss, invite, files } = ctx, user = (it.member && it.member.user) || it.user, id = user.id;
+  if (!home) return { content: "The AutoIslands server isn't ready yet." };
+  ctx.roles = JSON.parse(await H.get('roles') || '{}');
+
+  if (what === 'command' && to) {
+    if (id !== boss) return { content: 'Only the maker can hand out Micro.' };
+    await hand(ctx, to, !back);
+    return { content: back ? `${E.yes} <@${to}> no longer has Micro. A copy they already have keeps working.` : `${E.yes} <@${to}> has Micro now. They press **Download mine** in the Micro channel, or send /micro.` };
+  }
+
+  if (what === 'getmicro' || what === 'command') {
+    if (id !== boss && !await owns(H, id)) return { content: "You don't have Micro yet.", components: [row(button('r:buymicro:', '🛒 Buy Micro', 3))] };
+    if (!await H.allow('getmicro:' + id, 10, DAY)) return { content: 'You downloaded it 10 times today. Try again tomorrow.' };
+    const file = files && await files.get(FILE);
+    if (!file) return { content: "The file isn't ready yet. Try again later." };
+    return { content: `🖥️ **AutoIslands Micro**, the newest version. It's for you only, so please don't share it.\n\n${START}\n\nWindows may say it doesn't know this app, because it isn't signed.`, file: { name: FILE, data: await file.arrayBuffer() } };
+  }
+
+  if (what === 'buymicro') {
+    if (await owns(H, id)) return { content: 'You already have Micro.', components: [row(button('r:getmicro:', '📥 Download mine', 1))] };
+    const open = await H.get('order:' + id);
+    if (open) { const t = await D('GET', `/channels/${open}`).catch(e => { if (e.status === 404) return null; throw e; }); if (t && !(t.thread_metadata && t.thread_metadata.archived)) return { content: `Your chat about Micro is already open: <#${open}>` }; }
+    if (!await H.allow('order:' + id, 3, DAY)) return { content: 'You asked 3 times today. Try again tomorrow.' };
+    const inside = await D('GET', `/guilds/${home}/members/${id}`).then(() => true, e => { if (e.status === 404) return false; throw e; });
+    if (!inside) return { content: `Join the AutoIslands server first: ${invite}` };
+    const at = (await D('GET', `/guilds/${home}/channels`)).find(c => c.type === 0 && bare(c.name) === 'help'), name = String(user.global_name || user.username).slice(0, 60);
+    if (!at) throw new Error('no channel help');
+    const t = await D('POST', `/channels/${at.id}/threads`, { name: `🖥️ Micro, ${name}`, type: 12, invitable: false, auto_archive_duration: 10080 });
+    await H.put('order:' + id, t.id); await H.put('ticket of:' + t.id, id);          // the ticket's Close button works here too
+    const users = [...new Set([id, boss].filter(Boolean))];
+    await D('POST', `/channels/${t.id}/messages`, { content: users.map(u => `<@${u}>`).join(' '), allowed_mentions: { parse: [], users },
+      embeds: [{ title: '🖥️ AutoIslands Micro', color: 0x4da3ff, description: `<@${id}> wants to buy Micro. Agree on the price and how to pay here.\n\n**Before you pay**, check that you have ${NEEDS}.\n\nNever send passwords or card numbers here.`, footer: { text: 'Give Micro only works for the maker' } }],
+      components: [row(button(`r:givemicro:${id}`, '🎁 Give Micro', 3), button('r:close:', `${E.yes} Close the chat`))] });
+    return { content: `${E.yes} Your private chat: <#${t.id}>. The maker answers there.` };
+  }
+
+  if (what === 'givemicro') {
+    if (id !== boss) return { content: 'Only the maker can press this.' };
+    if (!/^\d+$/.test(extra || '') || await H.get('ticket of:' + it.channel_id) !== extra) return { content: "This isn't a chat about Micro." };
+    if (await owns(H, extra)) return { content: 'They already have it.' };
+    await hand(ctx, extra);
+    await D('POST', `/channels/${it.channel_id}/messages`, { content: `🎉 <@${extra}> Micro is yours! Press the button to get it. New versions come the same way.`, allowed_mentions: { parse: [], users: [extra] }, components: [row(button('r:getmicro:', '📥 Download mine', 3))] });
+    return { content: `${E.yes} Handed over.` };
+  }
+  return { content: 'That button is too old.' };
+}

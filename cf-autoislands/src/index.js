@@ -5,6 +5,7 @@ import { Online } from './online.js';
 import { api, discord } from './api.js';
 import { E } from './icons.js';
 import { FEEDBACK_IDS, feedback, feedbackForm } from './feedback.js';
+import { MICRO_IDS, micro } from './micro.js';
 import { deliver } from './card.js';
 import { ROLES_MADE, give, makeRoles, take } from './roles.js';
 import { EMOJIS_MADE, LOOK, addEmojis, ownEmojis, bare, build, dress, PERMISSIONS } from './server.js';
@@ -29,6 +30,7 @@ export const COMMANDS = [
   { name: 'updates', description: 'Where the reports go', ...WHERE, options: [{ type: 3, name: 'where', description: 'Your DMs, this channel, or nowhere', required: true, choices: pick(['My DMs', 'dm'], ['This channel', 'here'], ['Nowhere', 'off']) }, { type: 4, name: 'every', description: 'Minutes between them', min_value: 5, max_value: 60 }, account] },
   { name: 'unlink', description: 'Forget your PC', ...WHERE, options: [account] },
   { name: 'feedback', description: 'Suggest an idea, get help or say what you think', contexts: [0, 1], integration_types: [0] },
+  { name: 'micro', description: 'Download your AutoIslands Micro', contexts: [0, 1], integration_types: [0], options: [{ type: 6, name: 'to', description: 'Give it to this person (only for the maker)' }, { type: 5, name: 'back', description: 'Take it back instead (only for the maker)' }] },
   { name: 'setup', description: "Build this server's channels (only for the bot's owner)", contexts: [0], integration_types: [0], default_member_permissions: '8' },
 ];
 
@@ -108,18 +110,20 @@ async function place(env, it, pc, where) {
     + (to !== 'off' && said.some(p => /^This version/.test(p.text || '')) ? ' Also tick **Send updates** in AutoIslands, or update it.' : '');
 }
 
-/** Ideas, tickets and feedback. */
-async function talk(env, it, what, extra) {
+async function about(env, it) {
   const H = hub(env);
   let boss = await H.get('boss'); if (!boss) { boss = await owner(env); if (boss) await H.put('boss', boss); }
-  return feedback({ D: discord(env), H, it, boss, home: await H.get('server'), invite: await H.get('invite') }, what, extra);
+  return { D: discord(env), H, it, boss, home: await H.get('server'), invite: await H.get('invite'), files: env.FILES };
 }
+/** Ideas, tickets and feedback. */
+const talk = async (env, it, what, extra) => feedback(await about(env, it), what, extra);
 
 /** A slash command. */
 export async function run(env, it) {
   const user = person(it), name = it.data.name, H = hub(env);
   const opt = Object.fromEntries((it.data.options || []).map(o => [o.name, o.value]));
   if (name === 'feedback') return talk(env, it, 'menu');
+  if (name === 'micro') return micro(await about(env, it), 'command', '', opt.to, opt.back);
   if (name === 'link') return link(env, it, opt.code);
   if (name === 'setup') {
     if (user.id !== await owner(env)) return { content: "Only the bot's owner can do that." };
@@ -167,6 +171,7 @@ async function priced(env, it) {
 export async function press(env, it) {
   const [, what, pc] = it.data.custom_id.split(':'), user = person(it).id, H = hub(env), chosen = it.data.values || [];
   if (FEEDBACK_IDS.includes(what)) return talk(env, it, what, pc);
+  if (MICRO_IDS.includes(what)) return micro(await about(env, it), what, pc);
   if (what === 'sellyes' || what === 'sellno') return sell(env, it);
   if (what === 'pc') return show(env, it, chosen[0]);
   const mine = await H.pcs(user);
@@ -192,7 +197,10 @@ export async function press(env, it) {
 async function answer(env, it, work) {
   let m;
   try { m = await work(); } catch (e) { console.error(it.data.name || it.data.custom_id, e.message, e.code || ''); m = { content: e.code === 50013 ? "I'm missing a permission for that. Add me again with the link from the owner's setup steps." : `${E.no} That didn't work. Try again in a moment.`, components: [row(openButton())] }; }
-  const r = await fetch(`${api(env)}/webhooks/${env.APP_ID}/${it.token}/messages/@original`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ embeds: [], components: [], ...m, content: (m.content || '').slice(0, 1900), allowed_mentions: { parse: [] } }) });
+  const { file, ...rest } = m, said = JSON.stringify({ embeds: [], components: [], ...rest, content: (m.content || '').slice(0, 1900), allowed_mentions: { parse: [] } });
+  let body = said;
+  if (file) { body = new FormData(); body.append('payload_json', said); body.append('files[0]', new Blob([file.data], { type: 'application/octet-stream' }), file.name); }
+  const r = await fetch(`${api(env)}/webhooks/${env.APP_ID}/${it.token}/messages/@original`, { method: 'PATCH', headers: file ? {} : { 'Content-Type': 'application/json' }, body });
   if (!r.ok) console.error('answer refused', r.status, (await r.text()).slice(0, 300));
 }
 

@@ -9,7 +9,7 @@ const wrong = [], log = [], channels = [], refuse = new Set(); let n = 100;
 const fake = http.createServer((q, s) => {
   const parts = []; q.on('data', d => parts.push(d)); q.on('end', () => {
     const raw = Buffer.concat(parts), t = q.headers['content-type'] || ''; let body = null, file = false;
-    if (t.startsWith('multipart')) { const x = raw.toString('latin1'); body = JSON.parse(x.match(/\r\n\r\n(\{.*?\})\r\n--/s)[1]); file = x.includes('items.png'); } else if (raw.length) body = JSON.parse(raw);
+    if (t.startsWith('multipart')) { const x = raw.toString('latin1'); body = JSON.parse(x.match(/\r\n\r\n(\{.*?\})\r\n--/s)[1]); file = x.includes('items.png') || /filename="AutoIslands Micro\.exe"[^]*MZ-test/.test(x); } else if (raw.length) body = JSON.parse(raw);
     const e = { m: q.method, p: q.url, body, file, auth: q.headers.authorization }; log.push(e); if (q.method !== 'GET' && /messages/.test(q.url)) try { legal(body); } catch (x) { wrong.push(x.message + ' in ' + JSON.stringify(body).slice(0, 400)); }
     const send = (d, c = 200) => { s.writeHead(c, { 'Content-Type': 'application/json' }); s.end(JSON.stringify(d)); };
     if (refuse.has(q.url)) return send({ code: 50007 }, 403);
@@ -43,6 +43,8 @@ const gate = new WebSocketServer({ port: 8793 }); gate.on('connection', ws => {
 });
 const joins = (id, guild = '9', bot = false) => line.send(JSON.stringify({ op: 0, s: 5, t: 'GUILD_MEMBER_ADD', d: { guild_id: guild, user: { id, bot } } }));
 const store = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-bot-'));
+fs.mkdirSync(store, { recursive: true }); fs.writeFileSync(path.join(store, 'micro.bin'), 'MZ-test');
+spawnSync('npx', ['wrangler', 'r2', 'object', 'put', '"autoislands-micro/AutoIslands Micro.exe"', '--file', `"${path.join(store, 'micro.bin')}"`, '--local', '--persist-to', `"${store}"`], { shell: true });
 const dev = spawn('npx', ['wrangler', 'dev', '--port', '8792', '--persist-to', store, '--var', 'PUBLIC_KEY:' + pub, '--var', 'DISCORD_API:http://127.0.0.1:8791', '--var', 'DISCORD_GATEWAY:ws://127.0.0.1:8793', '--var', 'DISCORD_BOT_TOKEN:fake'], { shell: true });
 let out = ''; dev.stdout.on('data', d => out += d); dev.stderr.on('data', d => out += d);
 let py; const stop = () => { for (const p of [dev, py]) if (p) spawnSync('taskkill', ['/pid', p.pid, '/T', '/F']); fake.close(); gate.close(); for (const c of gate.clients) c.terminate(); fs.rmSync(store, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); };
@@ -119,14 +121,14 @@ try {
   p = await press(has(p, 'p:open:'));
   p = await press(has(p, 'p:settings:')); assert.equal(p.components.length, 4);
   assert(!p.components[0].components[0].options.some(o => o.value === 'here') || p.components[0].components[0].options.find(o => o.value === 'here').default);
-  p = await press(has(p, 'p:every:'), ['15']); assert.match(p.content, /^did every 15/); { const o = p.components.flatMap(l => l.components).find(c => c.custom_id?.startsWith('p:pings:')).options; assert.deepEqual([o.length, o.filter(x => x.default).map(x => x.value + x.description)], [8, ['ironEvery 10']]); }
+  p = await press(has(p, 'p:every:'), ['15']); assert.match(p.content, /^did every 15/); { const o = p.components.flatMap(l => l.components).find(c => c.custom_id?.startsWith('p:pings:')).options; assert.deepEqual([o.length, o.filter(x => x.default).map(x => x.value + x.description)], [Object.keys((await import('../src/panel.js')).PINGS).length, ['ironEvery 10']]); }
   p = await press(has(p, 'p:pings:'), []); assert.match(p.content, /^did set/);
   p = await press(has(p, 'p:place:'), ['dm']); assert.match(p.content, /your DMs/); await until(() => last()[2] === 'dm', 'reports back in DMs');
   p = await press(has(p, 'p:unlink:')); assert.match(p.text, /Forget this PC/); p = await press(has(p, 'p:settings:'));
   const theirs = await press(p.ids[0].replace('p:place', 'r:stop'), undefined, { user: '8' }); assert.match(theirs.text, /No PC is linked/); assert.equal(theirs.ids[0], 'm:link:');
   assert.match(await cmd('controls'), /^did status/);
   console.log('panel: start, stop, settings, pings, places and going back, all by clicking; not for others');
-  assert.match(await cmd('setup', {}, { guild: '9', perms: '8' }), /Only the bot's owner/); assert.match(await cmd('setup', {}, { guild: '9', user: '1' }), /Made 11 channels[^]*discord\.gg\/abc/);
+  assert.match(await cmd('setup', {}, { guild: '9', perms: '8' }), /Only the bot's owner/); assert.match(await cmd('setup', {}, { guild: '9', user: '1' }), /Made 12 channels[^]*discord\.gg\/abc/);
   assert.equal(channels.filter(c => c.type === 4).length, 3); assert.match(await cmd('setup', {}, { guild: '9', user: '1' }), /already there/); assert.equal((await (await fetch(W + '/ready')).json()).server, '9');
   // how the server looked before (/ready dressed it just now, so undo that), with a channel of the owner's own
   assert(channels.some(c => c.name === '👋┃welcome') && log.some(e => e.p === '/users/@me' && e.m === 'PATCH' && e.body.avatar.startsWith('data:image/png')));
@@ -145,17 +147,21 @@ try {
   assert.equal((await cmd('feedback', {}, { user: '44' })).includes('Suggest an idea'), true); const stars = await press('r:rate:'); assert.equal((await press(stars.ids[4])).data.custom_id, 'm:feedback:5'); assert.match((await fill('m:feedback:5', { text: 'nice' })).text, /Thank you/);
   const help = await fill('m:ticket:', { title: 'Broken', text: 'x', version: '1.0.2' }, { user: '44' }); assert.match(help.text, /Your ticket/); assert(log.some(e => /threads$/.test(e.p) && e.body.type === 12));
   console.log('ideas, tickets and feedback reach the server');
+  // Micro: only for who has it, and only the owner hands it out
+  assert.match(await cmd('micro', {}, { user: '44' }), /don't have Micro/); assert.match(await cmd('micro', { to: '44' }, { user: '44' }), /Only the maker/); assert.match((await press('r:buymicro:', undefined, { user: '44' })).text ?? '', /private chat/);
+  assert.match(await cmd('micro', { to: '44' }, { user: '1' }), /has Micro now/); const sent = log.length; assert.match(await cmd('micro', {}, { user: '44' }), /AutoIslands Micro[^]*Turn on/); assert(log.slice(sent).some(e => e.m === 'PATCH' && e.file), 'the file came along');
+  console.log('Micro: asked for, handed over by the owner, downloaded');
   // roles, online, and people who join
   const now = await (await fetch(W + '/ready')).json();
-  assert.deepEqual(roles.map(x => x.name), ['👑 Owner', '🛡️ Moderator', '🧪 Tester', '🌴 Member', '🔗 Linked', '🤖 Bot'], JSON.stringify(now)); assert(roles.every(x => x.permissions === '0')); assert.equal(flags, 1 << 19 | 1 << 15);
+  assert.deepEqual(roles.map(x => x.name), ['👑 Owner', '🛡️ Moderator', '🧪 Tester', '🌴 Member', '🖥️ Micro', '🔗 Linked', '🤖 Bot'], JSON.stringify(now)); assert(roles.every(x => x.permissions === '0')); assert.equal(flags, 1 << 19 | 1 << 15);
   await until(async () => (await (await fetch(W + '/ready')).json()).bot === 'online', 'the bot to be online');
   const hi = came.filter(c => c[0] === 2).pop()[1]; assert.equal(hi.presence.status, 'online'); assert.equal(hi.intents, 3); assert.equal(hi.token, 'fake');
   await until(() => given.has('🌴 Member 1') && given.has('🌴 Member 21'), 'the people who were there already'); assert(given.has('👑 Owner 1') && given.has('🔗 Linked 7') && !given.has('🌴 Member 22'), [...given].join());
   await until(() => given.has('🤖 Bot 22'), 'the bot role'); assert.equal(emojis.length, 18); assert.equal(new Set(emojis.map(e => e.name)).size, 18); assert(emojis.every(e => /^\w{2,32}$/.test(e.name)));
   joins('31'); await until(() => given.has('🌴 Member 31'), 'the new person'); joins('32', '8'); joins('33', '9', true);
   line.close(4000); const before = came.length; await until(() => came.slice(before).some(c => c[0] === 6 && c[1].session_id === 'S' && c[1].seq === 5), 'it to come back', 20000); joins('34'); await until(() => given.has('🌴 Member 34'), 'someone after it came back'); await until(() => given.has('🤖 Bot 33'), 'a bot that joins');
-  await until(() => beats > 2, 'heartbeats'); assert(!given.has('🌴 Member 32') && !given.has('🌴 Member 33')); assert.equal(roles.length, 6); assert.deepEqual((await (await fetch(W + '/ready')).json()).botRoles, ['🤖 Bot']); assert.equal((await (await fetch(W + '/ready')).json()).hearsJoins, true);
-  console.log('six roles, 17 emojis, online, Member for everyone who joins and Bot for bots, comes back after a dropped connection');
+  await until(() => beats > 2, 'heartbeats'); assert(!given.has('🌴 Member 32') && !given.has('🌴 Member 33')); assert.equal(roles.length, 7); assert.deepEqual((await (await fetch(W + '/ready')).json()).botRoles, ['🤖 Bot']); assert.equal((await (await fetch(W + '/ready')).json()).hearsJoins, true);
+  console.log('seven roles, 17 emojis, online, Member for everyone who joins and Bot for bots, comes back after a dropped connection');
   await cmd('rejoin'); await until(() => py.exitCode !== null, 'the macro to close'); assert.equal(err, '');
   await wait(300); assert.match(await cmd('status'), /isn't running on that PC/); assert.match(await cmd('unlink'), /Unlinked/); assert(!given.has('🔗 Linked 7')); assert.match(await cmd('status'), /No PC/);
   let codes = 0; for (let i = 0; i < 12; i++) if (/Too many/.test(await cmd('link', { code: 'AAAAAAAA' }))) codes++; assert(codes >= 2);

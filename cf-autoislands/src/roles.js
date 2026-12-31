@@ -7,11 +7,12 @@ export const ROLES = [
   { key: 'moderator', name: '🛡️ Moderator', color: 0x4da3ff, hoist: true },
   { key: 'tester', name: '🧪 Tester', color: 0xb57bff, hoist: true },
   { key: 'member', name: '🌴 Member', color: 0x2ecc71, hoist: true },     // everyone who joins
+  { key: 'micro', name: '🖥️ Micro', color: 0x4da3ff, hoist: false },         // bought AutoIslands Micro
   { key: 'linked', name: '🔗 Linked', color: 0, hoist: false },           // has linked AutoIslands
   { key: 'bot', name: '🤖 Bot', color: 0x35d0ba, hoist: true },            // every bot, this one too
 ];
 /** Bumped when the list above changes: /ready then makes what is missing. */
-export const ROLES_MADE = '2';
+export const ROLES_MADE = '3';
 
 /** Makes the roles that aren't there yet and gives the owner theirs. Returns the ids by key. */
 export async function makeRoles(discord, guild) {

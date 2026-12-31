@@ -4,6 +4,7 @@ import EMOJIS from './emojis.js';
 import { BOARD } from './panel.js';
 import { E, icon } from './icons.js';
 import { FEEDBACK } from './feedback.js';
+import { MICRO } from './micro.js';
 
 const P = n => 1n << BigInt(n);
 const VIEW = P(10), SEND = P(11), THREADS = P(35) | P(36), REACT = P(6), IN_THREADS = P(38);
@@ -24,7 +25,8 @@ export const PLAN = [
   ['━━ 🏝️ START HERE ━━', [
     ['👋┃welcome', 'What this is and where to go', true, at => embed(`${E.logo} Welcome to AutoIslands!`, `Your **Islands Reborn** farm on Roblox, on its own. AutoIslands finds the ${E.ore} ores and ${E.tree} trees by looking at the screen, walks to your ${E.chest} chests and empties them.\n\n${E.island} **1. Get it**\nhttps://oeper.dev/autoislands\n\n${E.portal} **2. Link it**\nPress **Link Discord** in the macro, then **Enter the code** in <#${at.commands}>.\n\n${E.pickaxe} **3. Sit back**\nStart, stop and check it with buttons, even from your phone.\n\n💬 Say hi in <#${at.chat}>  ·  📮 Stuck, or an idea? <#${at.feedback}>`, 0x23b14d, { thumbnail: { url: LOGO }, footer: { text: 'Made by @oeper2 on Roblox, @oeper on Discord' } })],
     ['📜┃rules', 'Short and simple', 'locked', () => embed('📜 Rules', `${E.heart} **Be nice** to each other.\n\n${E.no} **No spam**, ads or scams.\n\n🔒 **Keep secrets secret:** never post your private server link, a webhook link or a password.\n\n${E.yes} **Only download** AutoIslands from oeper.dev.\n\n⚠️ **Macros can be against a game's rules.** Using one is your own choice.`, 0xfab41c)],
-    ['📥┃download', 'Get AutoIslands here, nowhere else', 'locked', () => embed(`${E.logo} Download AutoIslands`, 'For **Islands Reborn** on Roblox. Free, for Windows, always the newest version.\n\nhttps://oeper.dev/autoislands\n\n🔒 This is the **only** real download. Never run an AutoIslands file someone sends you.', 0x23b14d, { thumbnail: { url: LOGO } }, [{ type: 1, components: [{ type: 2, style: 5, ...icon(`${E.pickaxe} Download`), url: 'https://oeper.dev/autoislands' }] }])],
+    ['📥┃download', 'Get AutoIslands here, nowhere else', 'locked', () => embed(`${E.logo} Download AutoIslands`, 'For **Islands Reborn** on Roblox. Free, for Windows, always the newest version.\n\nhttps://oeper.dev/autoislands\n\n🔒 This is the **only** real download. Never run an AutoIslands file someone sends you. AutoIslands Micro comes from this bot, nowhere else.', 0x23b14d, { thumbnail: { url: LOGO } }, [{ type: 1, components: [{ type: 2, style: 5, ...icon(`${E.pickaxe} Download`), url: 'https://oeper.dev/autoislands' }] }])],
+    ['🖥️┃micro', 'Farm in a second desktop and keep your own mouse', 'locked', () => MICRO],
     ['📢┃announcements', 'New versions and news', true]]],
   ['━━ 💬 COMMUNITY ━━', [
     ['💬┃chat', 'Anything goes, within the rules'],
@@ -76,7 +78,7 @@ export async function ownEmojis(discord, app) {
 }
 
 /** Bumped when the look below changes: /ready then dresses the owner's server once more. */
-export const LOOK = '4';
+export const LOOK = '5';
 /** Gives channels and messages the bot made earlier today's look, and the pictures. Channels it doesn't know are
  *  left alone, and so are messages someone else wrote. Returns what didn't work. */
 export async function dress(discord, guild, me) {
