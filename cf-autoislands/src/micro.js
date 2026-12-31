@@ -25,11 +25,44 @@ async function hand({ D, H, home, roles }, user, yes = true) {
   if (roles.micro) await (yes ? give : take)(D, home, user, roles.micro).catch(e => console.error('micro role', e.message, e.code || ''));
 }
 
+/** { Roblox user number: name } of who may use Micro without the game pass. */
+export const freeList = async H => JSON.parse(await H.get('microfree') || '{}');
+
+/** Finds a Roblox account by its name, number or profile link. null: no such account. */
+async function player(said) {
+  said = String(said).trim().replace(/^@/, '');
+  const id = (said.match(/users\/(\d{1,15})/) || said.match(/^(\d{1,15})$/) || [])[1], ask = (path, how) => fetch('https://users.roblox.com/v1/' + path, { ...how, signal: AbortSignal.timeout(8000) });
+  if (id) { const r = await ask('users/' + id); if (r.status === 404) return null; if (!r.ok) return { id, name: id }; return { id, name: (await r.json()).name }; }
+  const r = await ask('usernames/users', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usernames: [said], excludeBannedUsers: false }) });
+  if (!r.ok) throw new Error('Roblox says ' + r.status);
+  const one = (await r.json()).data[0]; return one ? { id: String(one.id), name: one.name } : null;
+}
+
+/** /micro roblox: and list: */
+async function letIn(H, said, back) {
+  const free = await freeList(H), names = () => Object.entries(free).map(([id, name]) => `[${name}](https://www.roblox.com/users/${id}/profile)`).join(', ') || 'nobody yet';
+  if (!said) return { content: `**In without the game pass:** ${names()}` };
+  const known = Object.keys(free).find(id => id === said.trim() || free[id].toLowerCase() === said.trim().replace(/^@/, '').toLowerCase());
+  let who = back && known ? { id: known, name: free[known] } : null;
+  if (!who) try { who = await player(said); } catch (e) { console.error('roblox name', e.message); return { content: "Roblox didn't answer. Use the link to their Roblox profile instead of the name." }; }
+  if (!who) return { content: `I can't find a Roblox account called **${said.slice(0, 40)}**. Use the username, not the display name.` };
+  if (back) { if (!free[who.id]) return { content: `**${who.name}** isn't on the list.` }; delete free[who.id]; } else { if (!free[who.id] && Object.keys(free).length >= 40) return { content: 'The list is full (40). Take someone off first.' }; free[who.id] = who.name; }
+  await H.put('microfree', JSON.stringify(free));
+  return { content: `${E.yes} **${who.name}** ${back ? 'needs the game pass again' : 'can use Micro without the game pass'}. They press **Check again** in Micro, or open it again.${back ? '' : '\nThey also need the file: `/micro to:` with their Discord name.'}\n\n**In without the game pass:** ${names()}` };
+}
+
 /** ctx: as in feedback.js, and files (the bucket). what: a button's name, or 'command' for /micro. */
-export async function micro(ctx, what, extra, to, back) {
+export async function micro(ctx, what, extra, to, back, opt = {}) {
   const { D, H, it, home, boss, invite, files } = ctx, user = (it.member && it.member.user) || it.user, id = user.id;
   if (!home) return { content: "The AutoIslands server isn't ready yet." };
   ctx.roles = JSON.parse(await H.get('roles') || '{}');
+
+  if (what === 'command' && (opt.roblox || opt.list)) {
+    if (id !== boss) return { content: 'Only the maker can do that.' };
+    const r = await letIn(H, opt.roblox, back);
+    if (to && opt.roblox && r.content.startsWith(E.yes)) { await hand(ctx, to, !back); r.content = r.content.replace(/\nThey also need[^\n]*/, `\n<@${to}> can download the file with /micro.`); }
+    return r;
+  }
 
   if (what === 'command' && to) {
     if (id !== boss) return { content: 'Only the maker can hand out Micro.' };

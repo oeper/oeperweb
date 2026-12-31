@@ -5,7 +5,7 @@ import { Online } from './online.js';
 import { api, discord } from './api.js';
 import { E } from './icons.js';
 import { FEEDBACK_IDS, feedback, feedbackForm } from './feedback.js';
-import { MICRO_IDS, micro } from './micro.js';
+import { MICRO_IDS, freeList, micro } from './micro.js';
 import { deliver } from './card.js';
 import { ROLES_MADE, give, makeRoles, take } from './roles.js';
 import { EMOJIS_MADE, LOOK, addEmojis, ownEmojis, bare, build, dress, PERMISSIONS } from './server.js';
@@ -30,7 +30,7 @@ export const COMMANDS = [
   { name: 'updates', description: 'Where the reports go', ...WHERE, options: [{ type: 3, name: 'where', description: 'Your DMs, this channel, or nowhere', required: true, choices: pick(['My DMs', 'dm'], ['This channel', 'here'], ['Nowhere', 'off']) }, { type: 4, name: 'every', description: 'Minutes between them', min_value: 5, max_value: 60 }, account] },
   { name: 'unlink', description: 'Forget your PC', ...WHERE, options: [account] },
   { name: 'feedback', description: 'Suggest an idea, get help or say what you think', contexts: [0, 1], integration_types: [0] },
-  { name: 'micro', description: 'Download your AutoIslands Micro', contexts: [0, 1], integration_types: [0], options: [{ type: 6, name: 'to', description: 'Give it to this person (only for the maker)' }, { type: 5, name: 'back', description: 'Take it back instead (only for the maker)' }] },
+  { name: 'micro', description: 'Download your AutoIslands Micro', contexts: [0, 1], integration_types: [0], options: [{ type: 6, name: 'to', description: 'Give it to this person (only for the maker)' }, { type: 3, name: 'roblox', max_length: 200, description: 'Let this Roblox account in without the game pass (only for the maker)' }, { type: 5, name: 'back', description: 'Take it back instead (only for the maker)' }, { type: 5, name: 'list', description: 'Show who gets in without the game pass (only for the maker)' }] },
   { name: 'setup', description: "Build this server's channels (only for the bot's owner)", contexts: [0], integration_types: [0], default_member_permissions: '8' },
 ];
 
@@ -123,7 +123,7 @@ export async function run(env, it) {
   const user = person(it), name = it.data.name, H = hub(env);
   const opt = Object.fromEntries((it.data.options || []).map(o => [o.name, o.value]));
   if (name === 'feedback') return talk(env, it, 'menu');
-  if (name === 'micro') return micro(await about(env, it), 'command', '', opt.to, opt.back);
+  if (name === 'micro') return micro(await about(env, it), 'command', '', opt.to, opt.back, opt);
   if (name === 'link') return link(env, it, opt.code);
   if (name === 'setup') {
     if (user.id !== await owner(env)) return { content: "Only the bot's owner can do that." };
@@ -334,6 +334,8 @@ export default {
     if (at === 'POST /report') return report(env, key, request);
     if (at === 'POST /unlink') return json({ ok: await hub(env).unlinkPc(key) });
     if (at === 'GET /ready') return json(await ready(env, url.origin));
+    const free = url.pathname.match(/^\/micro\/free\/(\d{1,15})$/);        // Micro asks this before it opens
+    if (free && request.method === 'GET') return new Response(String(!!(await freeList(hub(env)))[free[1]]), { headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } });
     return new Response('AutoIslands bot. See https://oeper.dev/autoislands', { status: url.pathname === '/' ? 200 : 404 });
   },
 };
