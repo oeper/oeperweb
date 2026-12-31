@@ -54,7 +54,8 @@ The console's import code installs everything (about 1.2 GB). Things that differ
 ## Phones
 
 Use a spare phone with nothing personal on it: its whole screen is streamed, notifications included. Turn on
-USB or wireless debugging and accept the host's key once. The console's viewer sends taps, swipes, typing,
+USB or wireless debugging and accept the host's key once. With Android 11+ "Wireless debugging" the host must be
+paired first (`adb pair ip:port`, once, on the host; on Searver use its Terminal). The console's viewer sends taps, swipes, typing,
 back/home/recents, volume, power and clipboard. No audio.
 
 ## Not tested yet
