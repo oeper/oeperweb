@@ -15,10 +15,10 @@ const passButton = { type: 2, style: 5, label: `Game pass, ${PRICE}`, url: PASS,
 /** true: everyone may download and use Micro, no game pass. false: back to the game pass (then also bump LOOK in server.js and change the page). */
 export const FREE_NOW = true;
 
-const PAID_BOARD = { embeds: [{ title: '🖥️ AutoIslands Micro', color: 0x4da3ff, thumbnail: { url: 'https://oeper.dev/autoislands-media/micro-logo.png' },
+const PAID_BOARD = { embeds: [{ title: '🖥️ AutoIslands Micro', color: 0x4da3ff, thumbnail: { url: 'https://oeper.dev/autoislands-media/micro-logo.png?v=2' },
   description: `AutoIslands farms in a second desktop, in a window. It has a mouse of its own, so you keep yours.\n\n**You need**\n${NEEDS}. To play Roblox yourself meanwhile, you also need a second Roblox account.\n\n**How to get it**\nIt costs **${PRICE}**, once, as a Roblox game pass.\n1. Check your Windows edition: Settings, System, About.\n2. Buy the game pass on Roblox.\n3. Press **Buy Micro**. That opens a private chat with the maker, who gives you the file.\n\nMicro only starts if a Roblox account that played on your PC has the game pass.\n\nAutoIslands itself is free and works without Micro.` }],
   components: [row(passButton, button('r:buymicro:', '🛒 Buy Micro', 3), button('r:getmicro:', '📥 Download mine'))] };
-const FREE_BOARD = { embeds: [{ title: '🖥️ AutoIslands Micro', color: 0x4da3ff, thumbnail: { url: 'https://oeper.dev/autoislands-media/micro-logo.png' },
+const FREE_BOARD = { embeds: [{ title: '🖥️ AutoIslands Micro', color: 0x4da3ff, thumbnail: { url: 'https://oeper.dev/autoislands-media/micro-logo.png?v=2' },
   description: `AutoIslands farms in a second desktop, in a window. It has a mouse of its own, so you keep yours.\n\n**You need**\n${NEEDS}. To play Roblox yourself meanwhile, you also need a second Roblox account.\n\n**How to get it**\nIt's free for now. Press **Download Micro** and the bot sends you the file, or get it at https://oeper.dev/autoislands. Please check your Windows edition first: Settings, System, About.` }],
   components: [row(button('r:getmicro:', '📥 Download Micro', 3))] };
 export const MICRO = FREE_NOW ? FREE_BOARD : PAID_BOARD;
@@ -99,7 +99,7 @@ export async function micro(ctx, what, extra, to, back, opt = {}, free = FREE_NO
     await H.put('order:' + id, t.id); await H.put('ticket of:' + t.id, id);          // the ticket's Close button works here too
     const users = [...new Set([id, boss].filter(Boolean))];
     await D('POST', `/channels/${t.id}/messages`, { content: users.map(u => `<@${u}>`).join(' '), allowed_mentions: { parse: [], users },
-      embeds: [{ title: '🖥️ AutoIslands Micro', color: 0x4da3ff, thumbnail: { url: 'https://oeper.dev/autoislands-media/micro-logo.png' }, description: `<@${id}> wants Micro. It costs **${PRICE}**, once, as a Roblox game pass.\n\n**Before you buy**, check that you have ${NEEDS}.\n\nBought it? Say so here, with the name of your Roblox account. Then the maker gives you the file.\n\nNever send passwords or card numbers here.`, footer: { text: 'Give Micro only works for the maker' } }],
+      embeds: [{ title: '🖥️ AutoIslands Micro', color: 0x4da3ff, thumbnail: { url: 'https://oeper.dev/autoislands-media/micro-logo.png?v=2' }, description: `<@${id}> wants Micro. It costs **${PRICE}**, once, as a Roblox game pass.\n\n**Before you buy**, check that you have ${NEEDS}.\n\nBought it? Say so here, with the name of your Roblox account. Then the maker gives you the file.\n\nNever send passwords or card numbers here.`, footer: { text: 'Give Micro only works for the maker' } }],
       components: [row(passButton, button(`r:givemicro:${id}`, '🎁 Give Micro', 3), button('r:close:', `${E.yes} Close the chat`))] });
     return { content: `${E.yes} Your private chat: <#${t.id}>. The maker answers there.` };
   }

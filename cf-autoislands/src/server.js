@@ -78,7 +78,7 @@ export async function ownEmojis(discord, app) {
 }
 
 /** Bumped when the look below changes: /ready then dresses the owner's server once more. */
-export const LOOK = '9';
+export const LOOK = '10';
 /** Gives channels and messages the bot made earlier today's look, and the pictures. Channels it doesn't know are
  *  left alone, and so are messages someone else wrote. Returns what didn't work. */
 export async function dress(discord, guild, me) {
