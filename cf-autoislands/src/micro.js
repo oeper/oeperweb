@@ -12,9 +12,16 @@ const START = '**How to start**\n1. Open the file. It checks if you have the gam
 export const PASS = 'https://www.roblox.com/game-pass/2135952665/AutoIslands-Micro', PRICE = '229 Robux';
 const passButton = { type: 2, style: 5, label: `Game pass, ${PRICE}`, url: PASS, emoji: { name: '🎮' } };
 
-export const MICRO = { embeds: [{ title: '🖥️ AutoIslands Micro', color: 0x4da3ff,
+/** true: everyone may download and use Micro, no game pass. false: back to the game pass (then also bump LOOK in server.js and change the page). */
+export const FREE_NOW = true;
+
+const PAID_BOARD = { embeds: [{ title: '🖥️ AutoIslands Micro', color: 0x4da3ff,
   description: `AutoIslands farms in a second desktop, in a window. It has a mouse of its own, so you keep yours.\n\n**You need**\n${NEEDS}. To play Roblox yourself meanwhile, you also need a second Roblox account.\n\n**How to get it**\nIt costs **${PRICE}**, once, as a Roblox game pass.\n1. Check your Windows edition: Settings, System, About.\n2. Buy the game pass on Roblox.\n3. Press **Buy Micro**. That opens a private chat with the maker, who gives you the file.\n\nMicro only starts if a Roblox account that played on your PC has the game pass.\n\nAutoIslands itself is free and works without Micro.` }],
   components: [row(passButton, button('r:buymicro:', '🛒 Buy Micro', 3), button('r:getmicro:', '📥 Download mine'))] };
+const FREE_BOARD = { embeds: [{ title: '🖥️ AutoIslands Micro', color: 0x4da3ff,
+  description: `AutoIslands farms in a second desktop, in a window. It has a mouse of its own, so you keep yours.\n\n**You need**\n${NEEDS}. To play Roblox yourself meanwhile, you also need a second Roblox account.\n\n**How to get it**\nIt's free for now. Press **Download Micro** and the bot sends you the file. Please check your Windows edition first: Settings, System, About.` }],
+  components: [row(button('r:getmicro:', '📥 Download Micro', 3))] };
+export const MICRO = FREE_NOW ? FREE_BOARD : PAID_BOARD;
 
 export const MICRO_IDS = ['buymicro', 'getmicro', 'givemicro'];
 const owns = async (H, user) => !!await H.get('micro:' + user);
@@ -52,7 +59,7 @@ async function letIn(H, said, back) {
 }
 
 /** ctx: as in feedback.js, and files (the bucket). what: a button's name, or 'command' for /micro. */
-export async function micro(ctx, what, extra, to, back, opt = {}) {
+export async function micro(ctx, what, extra, to, back, opt = {}, free = FREE_NOW) {
   const { D, H, it, home, boss, invite, files } = ctx, user = (it.member && it.member.user) || it.user, id = user.id;
   if (!home) return { content: "The AutoIslands server isn't ready yet." };
   ctx.roles = JSON.parse(await H.get('roles') || '{}');
@@ -71,14 +78,15 @@ export async function micro(ctx, what, extra, to, back, opt = {}) {
   }
 
   if (what === 'getmicro' || what === 'command') {
-    if (id !== boss && !await owns(H, id)) return { content: "You don't have Micro yet.", components: [row(button('r:buymicro:', '🛒 Buy Micro', 3))] };
+    if (!free && id !== boss && !await owns(H, id)) return { content: "You don't have Micro yet.", components: [row(button('r:buymicro:', '🛒 Buy Micro', 3))] };
     if (!await H.allow('getmicro:' + id, 10, DAY)) return { content: 'You downloaded it 10 times today. Try again tomorrow.' };
     const file = files && await files.get(FILE);
     if (!file) return { content: "The file isn't ready yet. Try again later." };
-    return { content: `🖥️ **AutoIslands Micro**, the newest version. It's for you only, so please don't share it.\n\n${START}\n\nWindows may say it doesn't know this app, because it isn't signed.`, file: { name: FILE, data: await file.arrayBuffer() } };
+    return { content: `🖥️ **AutoIslands Micro**, the newest version. ${free ? 'Get it only from this bot.' : "It's for you only, so please don't share it."}\n\n${free ? START.replace(/ It checks if you have the game pass[^\n]*/, '') : START}\n\nWindows may say it doesn't know this app, because it isn't signed.`, file: { name: FILE, data: await file.arrayBuffer() } };
   }
 
   if (what === 'buymicro') {
+    if (free) return { content: 'Micro is free for now.', components: [row(button('r:getmicro:', '📥 Download Micro', 3))] };
     if (await owns(H, id)) return { content: 'You already have Micro.', components: [row(button('r:getmicro:', '📥 Download mine', 1))] };
     const open = await H.get('order:' + id);
     if (open) { const t = await D('GET', `/channels/${open}`).catch(e => { if (e.status === 404) return null; throw e; }); if (t && !(t.thread_metadata && t.thread_metadata.archived)) return { content: `Your chat about Micro is already open: <#${open}>` }; }
