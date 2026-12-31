@@ -5,7 +5,7 @@ export function discord(env) {
   return async (method, path, body, picture) => {
     const headers = { Authorization: 'Bot ' + env.DISCORD_BOT_TOKEN, 'User-Agent': 'DiscordBot (https://oeper.dev/autoislands, 1.0)' };
     let data;
-    if (picture) { data = new FormData(); data.append('payload_json', JSON.stringify(body)); data.append('files[0]', new Blob([picture], { type: 'image/png' }), 'items.png'); }
+    if (picture) { data = new FormData(); data.append('payload_json', JSON.stringify(body)); data.append('files[0]', new Blob([picture], { type: picture[0] === 0xff ? 'image/jpeg' : 'image/png' }), picture[0] === 0xff ? 'screen.jpg' : 'items.png'); }
     else if (body) { data = JSON.stringify(body); headers['Content-Type'] = 'application/json'; }
     for (let go = 0; ; go++) {
       const r = await fetch(api(env) + path, { method, headers, body: data });

@@ -19,6 +19,7 @@ function clean(s) {
   const whole = n => Number.isInteger(n) && n >= 0 ? n : null;
   if (Array.isArray(s.baker)) out.baker = s.baker.filter(b => Array.isArray(b) && typeof b[0] === 'string' && b[0]).slice(0, 25)
     .map(([name, last, price, today, tell, sell]) => ({ name: name.replace(/:/g, ' ').slice(0, 40), last: whole(last), price: whole(price), today: today === true, tell: tell === true, sell: ['ask', 'auto'].includes(sell) ? sell : '' }));
+  if (whole(s.screens)) out.screens = Math.min(s.screens, 6);
   if (whole(s.baker_until)) out.until = s.baker_until;
   if (typeof s.preset === 'string') out.preset = s.preset.slice(0, 30);
   return out;
@@ -107,6 +108,15 @@ export class Hub extends DurableObject {
     if (!pc.user) return { error: 'not linked', status: 409 };
     if (!this.allow('report:' + pc.id, 240, HOUR)) return { error: 'too many', status: 429 };
     return { pc: pc.id, user: pc.user, place: pc.place, dm: this.get('dm:' + pc.user) };
+  }
+
+  // ---- the live screen (live.js)
+  liveOf(pc) { return JSON.parse(this.get('live:' + pc) || 'null'); }
+  setLive(pc, live) { if (live) this.put('live:' + pc, JSON.stringify(live)); else this.sql.exec('DELETE FROM kv WHERE k = ?', 'live:' + pc); }
+  /** What is live for the PC with this key, if its owner still is who asked for it. */
+  async liveFor(key) {
+    const pc = await this.known(key), live = pc && this.liveOf(pc.id);
+    return live && live.user === pc.user && this.allow('screen:' + pc.id, 1200, HOUR) ? live : null;
   }
 
   // ---- the open connections

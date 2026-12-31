@@ -30,3 +30,9 @@ A Cloudflare Worker (`autoislands`, https://autoislands.oeper.workers.dev) betwe
 
 ## Buttons
 `src/panel.js` draws the control panel, `press()` in `src/index.js` does what a button or dropdown asks. Ids are `<how>:<what>:<pc>` (p = change this panel, r = new panel, m = form). The hub only lets people reach their own PCs. `/ready` posts the board in #commands once (`board` in the hub).
+
+## Live screen
+
+`/screen` (or **Watch the screen** in the panel) = `src/live.js`: one DM whose picture the macro replaces every 5 seconds (`POST /screen`, JPEG, empty = nothing to see), for 30 minutes at most.
+Always a DM, whatever place the reports go to. Only a PC's own account can start it, the answer `{on:false}` or deleting the message stops it, and no picture is stored.
+The macro (1.0.15+) shows only the Roblox window unless "Let me see my whole screen too" is ticked on that PC. Watching in a call is not possible: Discord doesn't let bots send video, and user-account workarounds break its rules.

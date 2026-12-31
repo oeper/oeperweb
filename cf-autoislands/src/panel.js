@@ -2,10 +2,10 @@
 // Every id is "<how>:<what>:<pc>". how: p = change the panel it sits on, r = answer with a new panel, m = open a small form.
 import { E, icon } from './icons.js';
 
-const row = (...components) => ({ type: 1, components });
+export const row = (...components) => ({ type: 1, components });
 const LOOK = { blue: 1, grey: 2, green: 3, red: 4 };
-const button = (id, label, look = 'grey', disabled = false) => ({ type: 2, custom_id: id, ...icon(label), style: LOOK[look], disabled });
-const select = (id, placeholder, options, more = {}) => row({ type: 3, custom_id: id, placeholder, options: options.slice(0, 25).map(([label, value, description, chosen]) => ({ ...icon(label), value, ...(description ? { description } : {}), ...(chosen ? { default: true } : {}) })), ...more });
+export const button = (id, label, look = 'grey', disabled = false) => ({ type: 2, custom_id: id, ...icon(label), style: LOOK[look], disabled });
+export const select = (id, placeholder, options, more = {}) => row({ type: 3, custom_id: id, placeholder, options: options.slice(0, 25).map(([label, value, description, chosen]) => ({ ...icon(label), value, ...(description ? { description } : {}), ...(chosen ? { default: true } : {}) })), ...more });
 
 export const NONE = 'No PC is linked to you yet. In AutoIslands press **F2**, then **Discord settings** and **Link Discord**, and enter the code it shows here.';
 export const linkButton = () => button('m:link:', '🔗 Enter the code', 'green');
@@ -74,6 +74,7 @@ export function panel({ pcs, pc, got, note = '', view = 'main', item = '', inSer
   } else {
     all.push(select(`p:start:${id}`, s.running ? "It's running, stop it first" : 'Start...', [[`${E.ore} Ores`, 'ores', 'Mine every ore around you'], [`${E.tree} Trees`, 'trees', 'Chop every grown tree around you'], ...(s.spots ? s.spots.map(p => [`${E.slime} ${p}`, 'spot:' + p, 'One of your mob spots']) : [[`${E.slime} Slimes, safe spot`, 'safe', 'Needs AutoIslands 1.0.3 and a recorded spot'], [`${E.slime} Slimes, greedy spot`, 'greedy', 'More slimes, more hits. Put food in its slot']]), [`${E.slime} Slimes around you`, 'slimes', 'Fights where you stand'], [`${E.chest} Empty the chests`, 'collect', 'Round after round'], ...((s.presets || []).length ? s.presets.map(p => [`${E.island} ${p}`, 'preset:' + p, p === s.preset ? 'Chosen in AutoIslands now' : 'One of your presets']) : [[`${E.island} My sequence`, 'sequence', 'Your steps, over and over']])], { disabled: !on || !!s.running }));
     all.push(row(button(`p:stop:${id}`, '🛑 Stop', 'red', !on || s.running === false), button(`p:open:${id}`, '🔄 Refresh', 'blue'), button(`p:rejoin:${id}`, `${E.portal} Rejoin server`, 'grey', !on), button(`p:settings:${id}`, '⚙️ Settings'), ...(s.baker ? [button(`p:baker:${id}`, '🍞 Baker')] : [])));
+    all.push(row(button(`r:look:${id}`, '🔴 Watch the screen', 'grey', !on)));
     if (pcs.length > 1) all.push(select('p:pc:', 'Which PC', pcs.map((p, n) => [p.name || `PC ${n + 1}`, p.id, '', p.id === id])));
   }
   return { content: note, embeds: [embed], components: all };

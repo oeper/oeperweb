@@ -9,7 +9,7 @@ const wrong = [], log = [], channels = [], refuse = new Set(); let n = 100;
 const fake = http.createServer((q, s) => {
   const parts = []; q.on('data', d => parts.push(d)); q.on('end', () => {
     const raw = Buffer.concat(parts), t = q.headers['content-type'] || ''; let body = null, file = false;
-    if (t.startsWith('multipart')) { const x = raw.toString('latin1'); body = JSON.parse(x.match(/\r\n\r\n(\{.*?\})\r\n--/s)[1]); file = x.includes('items.png') || /filename="AutoIslands Micro\.exe"[^]*MZ-test/.test(x); } else if (raw.length) body = JSON.parse(raw);
+    if (t.startsWith('multipart')) { const x = raw.toString('latin1'); body = JSON.parse(x.match(/\r\n\r\n(\{.*?\})\r\n--/s)[1]); file = x.includes('items.png') || /filename="screen\.jpg"\r\nContent-Type: image\/jpeg\r\n\r\n\xff\xd8/.test(x) || /filename="AutoIslands Micro\.exe"[^]*MZ-test/.test(x); } else if (raw.length) body = JSON.parse(raw);
     const e = { m: q.method, p: q.url, body, file, auth: q.headers.authorization }; log.push(e); if (q.method !== 'GET' && /messages/.test(q.url)) try { legal(body); } catch (x) { wrong.push(x.message + ' in ' + JSON.stringify(body).slice(0, 400)); }
     const send = (d, c = 200) => { s.writeHead(c, { 'Content-Type': 'application/json' }); s.end(JSON.stringify(d)); };
     if (refuse.has(q.url)) return send({ code: 50007 }, 403);
@@ -71,7 +71,7 @@ async function send(it, { user = '7', guild = null, perms = '0', bad = false } =
   return { ...m, how: first.type, text: [m.content, ...(m.embeds || []).map(e => e.description)].filter(Boolean).join('\n'), ids: (m.components || []).flatMap(l => l.components.filter(c => !c.disabled).map(c => c.custom_id)) };
 }
 const cmd = async (name, options = {}, who = {}) => { const m = await send(name ? { type: 2, data: { name, options: Object.entries(options).map(([k, v]) => ({ name: k, value: v })) } } : { type: 1 }, who); return m.how ? (assert.equal(m.how, 5), m.text) : m; };
-const press = (id, values, who) => send({ ...(who?.message ? { message: who.message } : {}), type: 3, data: { custom_id: id, ...(values ? { values } : {}) } }, who);
+const press = (id, values, who) => send({ ...(who?.message ? { message: who.message, ...(who.at ? { channel_id: who.at } : {}) } : {}), type: 3, data: { custom_id: id, ...(values ? { values } : {}) } }, who);
 const has = (m, start) => { const id = m.ids.find(i => i && i.startsWith(start)); assert(id, start + ' missing in ' + m.ids); return id; };
 try {
   await until(() => fetch(W).then(r => r.ok, () => false), 'the worker', 40000);
@@ -128,6 +128,18 @@ try {
   const theirs = await press(p.ids[0].replace('p:place', 'r:stop'), undefined, { user: '8' }); assert.match(theirs.text, /No PC is linked/); assert.equal(theirs.ids[0], 'm:link:');
   assert.match(await cmd('controls'), /^did status/);
   console.log('panel: start, stop, settings, pings, places and going back, all by clicking; not for others');
+  // the live screen: one DM that keeps changing
+  const at0 = log.length, dm = m => log.slice(at0).filter(e => e.m === m && e.p.startsWith('/channels/dm7/messages')), frames = () => dm('PATCH').filter(e => e.file && e.body.embeds[0].image?.url === 'attachment://screen.jpg');
+  assert.match(await cmd('screen', {}, { guild: '9' }), /Live in your DMs: https:\/\/discord\.com\/channels\/@me\/dm7\/\d+/); await until(() => frames().length >= 3, 'three pictures');
+  const first = dm('POST')[0].body, id = frames()[0].p.split('/').pop(); assert(frames().every(e => e.p.endsWith('/' + id) && e.body.attachments[0].filename === 'screen.jpg')); assert.match(first.embeds[0].title, /Roblox/);
+  const seen = frames().pop().body, sel = seen.components.flatMap(l => l.components).find(c => c.type === 3); assert.deepEqual(sel.options.map(o => o.value), ['game', '1', '2']);
+  const click = (cid, v) => press(cid, v, { message: { id }, at: 'dm7' }); assert.match((await click(sel.custom_id, ['1'])).embeds[0].title, /Screen 1/); await until(() => dm('PATCH').some(e => /Nothing to see/.test(e.body.embeds[0].description)), 'the other screen');
+  const no = await click(sel.custom_id, ['2']); assert.equal(no.content, 'first tick it'); assert.match(no.embeds[0].title, /Screen 1/, 'it stays with what it showed');
+  assert.match((await press(sel.custom_id, ['1'], { user: '8', message: { id } })).text, /No PC is linked/);
+  const off = await click(sel.custom_id.replace('look', 'lookoff')); assert.match(off.text, /Not watching/); await wait(900); const count = dm('PATCH').length; await wait(1300); assert.equal(dm('PATCH').length, count, 'no pictures after stopping');
+  assert.match((await click(has(off, 'p:look:'))).embeds[0].title, /Roblox/); const more = frames().length; await until(() => frames().length > more, 'pictures again'); assert.match(await cmd('screen', { show: 'off' }), /Stopped watching/); assert.match(await cmd('screen', { show: 'off' }), /Nothing was live/);
+  assert.equal((await fetch(W + '/screen', { method: 'POST', body: new Uint8Array([255, 216, 1]), headers: { Authorization: 'Bearer ' + 'a'.repeat(16) + '.' + 'b'.repeat(64) } }).then(r => r.json())).on, false);
+  console.log('live screen: in the DMs only, changes, switches, stops, not for others');
   assert.match(await cmd('setup', {}, { guild: '9', perms: '8' }), /Only the bot's owner/); assert.match(await cmd('setup', {}, { guild: '9', user: '1' }), /Made 12 channels[^]*discord\.gg\/abc/);
   assert.equal(channels.filter(c => c.type === 4).length, 3); assert.match(await cmd('setup', {}, { guild: '9', user: '1' }), /already there/); assert.equal((await (await fetch(W + '/ready')).json()).server, '9');
   // how the server looked before (/ready dressed it just now, so undo that), with a channel of the owner's own

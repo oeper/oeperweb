@@ -7,6 +7,7 @@ import { E } from './icons.js';
 import { FEEDBACK_IDS, feedback, feedbackForm } from './feedback.js';
 import { FILE, FREE_NOW, MICRO_IDS, freeList, micro } from './micro.js';
 import { deliver } from './card.js';
+import * as live from './live.js';
 import { ROLES_MADE, give, makeRoles, take } from './roles.js';
 import { EMOJIS_MADE, LOOK, addEmojis, ownEmojis, bare, build, dress, PERMISSIONS } from './server.js';
 import { BOARD, NONE, form, linkButton, openButton, panel, priceForm, unlinked } from './panel.js';
@@ -26,6 +27,7 @@ export const COMMANDS = [
   { name: 'controls', description: 'Buttons to start, stop and set up AutoIslands', ...WHERE },
   { name: 'baker', description: 'What the baker pays, and from which price it tells you or sells', ...WHERE, options: [account] },
   { name: 'status', description: 'What AutoIslands is doing right now', ...WHERE, options: [account] },
+  { name: 'screen', description: 'Watch your PC live: a new picture every 5 seconds, in your DMs', ...WHERE, options: [{ type: 3, name: 'show', description: 'What to watch (only Roblox, unless your PC allows more)', choices: pick(['Roblox', 'game'], ['Screen 1', '1'], ['Screen 2', '2'], ['Screen 3', '3'], ['Stop watching', 'off']) }, account] },
   { name: 'rejoin', description: 'Join your private server again (its link has to be in the settings)', ...WHERE, options: [account] },
   { name: 'updates', description: 'Where the reports go', ...WHERE, options: [{ type: 3, name: 'where', description: 'Your DMs, this channel, or nowhere', required: true, choices: pick(['My DMs', 'dm'], ['This channel', 'here'], ['Nowhere', 'off']) }, { type: 4, name: 'every', description: 'Minutes between them', min_value: 5, max_value: 60 }, account] },
   { name: 'unlink', description: 'Forget your PC', ...WHERE, options: [account] },
@@ -139,12 +141,32 @@ export async function run(env, it) {
   }
   if (name === 'baker') { const m = await show(env, it, which[0].id, { view: 'baker' }); return m.embeds[0].title.startsWith('🍞') ? m : { ...m, content: 'Open AutoIslands 1.0.5 or newer on your PC for this.' }; }
   if (name === 'controls' || name === 'status' && which.length === 1) return show(env, it, which[0].id);
+  if (name === 'screen') return { content: await look(env, user.id, which[0].id, opt.show || 'game') };
   let said;
   if (name === 'updates') {
     said = await place(env, it, opt.account, opt.where);
     if (opt.every) { await H.ask(user.id, opt.account, { do: 'every', minutes: opt.every }); if (/^Reports/.test(said)) said += ` One every ${opt.every} minutes.`; }
   } else said = lines(await H.ask(user.id, opt.account, { do: name, what: opt.what }));
   return which.length === 1 ? show(env, it, which[0].id, { note: said }) : { content: said, components: [row(openButton())] };
+}
+
+/** Starts or stops the live screen. Returns what to say about it. */
+async function look(env, user, pc, show) {
+  const H = hub(env), D = discord(env);
+  if (show === 'off') return await live.stop(H, D, user, pc) ? 'Stopped watching.' : 'Nothing was live.';
+  const got = await live.start(H, D, async () => channel(env, user, 'dm', await H.get('dm:' + user)), user, pc, show);
+  return got.text || `🔴 Live in your DMs: ${got.link}\nIt stops by itself after ${live.MINUTES} minutes.`;
+}
+
+/** Buttons under the live screen itself: it stays that message. */
+async function lookAgain(env, it, what, pc, chosen) {
+  const user = person(it).id, H = hub(env), D = discord(env), now = await H.liveOf(pc);
+  const shown = now || { pc, name: ((await H.pcs(user)).find(p => p.id === pc) || {}).name, show: 'game' };
+  if (what === 'lookoff') { await live.stop(H, D, user, pc, false); return live.draw(shown, 'off'); }
+  const here = { channel: it.channel_id, message: it.message.id };
+  const got = await live.start(H, D, null, user, pc, what === 'look' && chosen || 'game', here);
+  if (got.live) return live.draw(got.live, 'start');
+  return { ...live.draw(shown, now ? 'start' : 'off'), content: got.text };
 }
 
 /** The answer to "Sell it?". The question goes away once the PC heard it; until then the buttons stay. */
@@ -178,6 +200,9 @@ export async function press(env, it) {
   if (!mine.length) return unlinked();
   if (pc && !mine.some(p => p.id === pc)) return show(env, it, null, { note: what === 'open' ? '' : "That button belongs to someone else's PC, so nothing happened. This is yours." });
   const ask = order => H.ask(user, pc, order).then(lines);
+  if (what === 'look' && it.data.custom_id[0] === 'r') return { content: await look(env, user, pc, 'game') };
+  if (what === 'look' || what === 'lookoff') return lookAgain(env, it, what, pc, chosen[0]);
+  if (what === 'lookpc') return mine.some(p => p.id === chosen[0]) ? lookAgain(env, it, what, chosen[0]) : unlinked();
   if (what === 'baker') return show(env, it, pc, { view: 'baker' });
   if (what === 'bitem') return show(env, it, pc, { view: 'baker', item: chosen[0] });
   const rest = it.data.custom_id.split(':').slice(3);
@@ -332,6 +357,13 @@ export default {
     if (at === 'GET /socket') return request.headers.get('Upgrade') === 'websocket' ? hub(env).fetch(request) : new Response('WebSocket only', { status: 426 });
     if (at === 'POST /pair') { const r = await hub(env).pair(key, request.headers.get('cf-connecting-ip') || 'x'); return json(r, r.error ? 429 : 200); }
     if (at === 'POST /report') return report(env, key, request);
+    if (at === 'POST /screen') {
+      if (Number(request.headers.get('content-length')) > 1.5e6) return json({ error: 'too big' }, 413);
+      const got = new Uint8Array(await request.arrayBuffer()), jpeg = got[0] === 0xff && got[1] === 0xd8;
+      if (got.length > 1.5e6) return json({ error: 'too big' }, 413);
+      if (got.length && !jpeg) return json({ error: 'not a picture' }, 400);
+      return json({ on: await live.frame(hub(env), discord(env), key, got.length ? got : undefined) });
+    }
     if (at === 'POST /unlink') return json({ ok: await hub(env).unlinkPc(key) });
     if (at === 'GET /ready') return json(await ready(env, url.origin));
     const free = url.pathname.match(/^\/micro\/free\/(\d{1,15})$/);        // Micro asks this before it opens
