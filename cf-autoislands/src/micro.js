@@ -7,11 +7,14 @@ import { give, take } from './roles.js';
 const row = (...components) => ({ type: 1, components }), button = (custom_id, label, style = 2) => ({ type: 2, custom_id, ...icon(label), style });
 const quiet = { parse: [] }, DAY = 24 * 3600e3;
 export const FILE = 'AutoIslands Micro.exe', NEEDS = '**Windows 10 or 11 Pro, Education or Enterprise** (not Home) and a password on your Windows account';
-const START = '**How to start**\n1. Open the file and press **Turn on**. Windows asks for permission once.\n2. Press **Start** and sign in with your Windows password. Micro never sees it.\n3. Open Roblox and AutoIslands in that window. Minimize it if you like, but don\'t close it.';
+const START = '**How to start**\n1. Open the file. It checks if you have the game pass: a Roblox account that played on this PC needs it, and that account\'s inventory must be visible to everyone the first time.\n2. Press **Turn on**. Windows asks for permission once.\n3. Press **Start** and sign in with your Windows password. Micro never sees it.\n4. Open Roblox and AutoIslands in that window. Minimize it if you like, but don\'t close it.';
+
+export const PASS = 'https://www.roblox.com/game-pass/2135952665/AutoIslands-Micro', PRICE = '229 Robux';
+const passButton = { type: 2, style: 5, label: `Game pass, ${PRICE}`, url: PASS, emoji: { name: '🎮' } };
 
 export const MICRO = { embeds: [{ title: '🖥️ AutoIslands Micro', color: 0x4da3ff,
-  description: `AutoIslands farms in a second desktop, in a window. It has a mouse of its own, so you keep yours.\n\n**You need**\n${NEEDS}. To play Roblox yourself meanwhile, you also need a second Roblox account.\n\n**How to get it**\nPress **Buy Micro**. That opens a private chat with the maker, who tells you the price. Please check your Windows edition first: Settings, System, About.\n\nAutoIslands itself is free and works without Micro.` }],
-  components: [row(button('r:buymicro:', '🛒 Buy Micro', 3), button('r:getmicro:', '📥 Download mine'))] };
+  description: `AutoIslands farms in a second desktop, in a window. It has a mouse of its own, so you keep yours.\n\n**You need**\n${NEEDS}. To play Roblox yourself meanwhile, you also need a second Roblox account.\n\n**How to get it**\nIt costs **${PRICE}**, once, as a Roblox game pass.\n1. Check your Windows edition: Settings, System, About.\n2. Buy the game pass on Roblox.\n3. Press **Buy Micro**. That opens a private chat with the maker, who gives you the file.\n\nMicro only starts if a Roblox account that played on your PC has the game pass.\n\nAutoIslands itself is free and works without Micro.` }],
+  components: [row(passButton, button('r:buymicro:', '🛒 Buy Micro', 3), button('r:getmicro:', '📥 Download mine'))] };
 
 export const MICRO_IDS = ['buymicro', 'getmicro', 'givemicro'];
 const owns = async (H, user) => !!await H.get('micro:' + user);
@@ -55,8 +58,8 @@ export async function micro(ctx, what, extra, to, back) {
     await H.put('order:' + id, t.id); await H.put('ticket of:' + t.id, id);          // the ticket's Close button works here too
     const users = [...new Set([id, boss].filter(Boolean))];
     await D('POST', `/channels/${t.id}/messages`, { content: users.map(u => `<@${u}>`).join(' '), allowed_mentions: { parse: [], users },
-      embeds: [{ title: '🖥️ AutoIslands Micro', color: 0x4da3ff, description: `<@${id}> wants to buy Micro. Agree on the price and how to pay here.\n\n**Before you pay**, check that you have ${NEEDS}.\n\nNever send passwords or card numbers here.`, footer: { text: 'Give Micro only works for the maker' } }],
-      components: [row(button(`r:givemicro:${id}`, '🎁 Give Micro', 3), button('r:close:', `${E.yes} Close the chat`))] });
+      embeds: [{ title: '🖥️ AutoIslands Micro', color: 0x4da3ff, description: `<@${id}> wants Micro. It costs **${PRICE}**, once, as a Roblox game pass.\n\n**Before you buy**, check that you have ${NEEDS}.\n\nBought it? Say so here, with the name of your Roblox account. Then the maker gives you the file.\n\nNever send passwords or card numbers here.`, footer: { text: 'Give Micro only works for the maker' } }],
+      components: [row(passButton, button(`r:givemicro:${id}`, '🎁 Give Micro', 3), button('r:close:', `${E.yes} Close the chat`))] });
     return { content: `${E.yes} Your private chat: <#${t.id}>. The maker answers there.` };
   }
 
