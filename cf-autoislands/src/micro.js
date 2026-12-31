@@ -7,7 +7,7 @@ import { give, take } from './roles.js';
 const row = (...components) => ({ type: 1, components }), button = (custom_id, label, style = 2) => ({ type: 2, custom_id, ...icon(label), style });
 const quiet = { parse: [] }, DAY = 24 * 3600e3;
 export const FILE = 'AutoIslands Micro.exe', NEEDS = '**Windows 10 or 11 Pro, Education or Enterprise** (not Home) and a password on your Windows account';
-const START = '**How to start**\n1. Open the file. It checks if you have the game pass: a Roblox account that played on this PC needs it, and that account\'s inventory must be visible to everyone the first time.\n2. Press **Turn on**. Windows asks for permission once.\n3. Press **Start** and sign in with your Windows password. Micro never sees it.\n4. Open Roblox and AutoIslands in that window. Minimize it if you like, but don\'t close it.';
+const START = '**How to start**\n1. Open the file. It checks if you have the game pass: a Roblox account that played on this PC needs it, and that account\'s inventory must be visible to everyone the first time.\n2. Press **Turn on**. Windows asks for permission once.\n3. Press **Start** and sign in with your Windows password. Micro never sees it.\n4. Roblox and AutoIslands open in there by themselves. If AutoIslands doesn\'t, open it there once. Minimize it if you like, but don\'t close it.';
 
 export const PASS = 'https://www.roblox.com/game-pass/2135952665/AutoIslands-Micro', PRICE = '229 Robux';
 const passButton = { type: 2, style: 5, label: `Game pass, ${PRICE}`, url: PASS, emoji: { name: '🎮' } };
