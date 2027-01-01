@@ -40,6 +40,7 @@ page = f'''<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<style>*{{-webkit-tap-highlight-color:transparent}}</style>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{html.escape(title)} — oeper.dev</title>
 <meta name="description" content="{html.escape(desc)}">

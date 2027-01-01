@@ -127,7 +127,7 @@ function sandboxDoc(src) {
   if (!/<html[\s>]/i.test(html)) html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>' + html + '</body></html>';
   // the policy has to be the first thing in <head> so nothing in the page runs before it
   // (the one thing the page may tell the chat: Escape was pressed inside it, so the overlay can close)
-  const meta = `<meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">`
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><style>*{-webkit-tap-highlight-color:transparent}</style>`
     + (fontCss ? `<style>${fontCss}</style>` : '')
     + `<script>addEventListener('keydown',function(e){if(e.key==='Escape')try{parent.postMessage({epicActivity:'close'},'*')}catch(_){}})</script>`
     // storage is blocked in the sandbox, so a page that saves a high score gets an in-memory stand-in instead of crashing

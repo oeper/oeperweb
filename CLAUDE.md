@@ -100,6 +100,7 @@ No build step for the site: plain HTML/CSS/JS, one `.html` per page.
 ## Conventions
 - Recent history is mostly "epic AI: …" commits touching `ai.html` + `shared/ai-*.js`.
 - No tests/linters configured. Check changes by loading the page (`.claude/launch.json` serves statically on :8080).
+- No blue tap highlight on Android: every page needs `*{-webkit-tap-highlight-color:transparent}` (a new page too), and so do frames inside a page (they do not inherit it).
 - Discord is used for the report webhook (`upload-server.js`) and for hosted user bots (`dbhosting.js`); there is no first-party bot.
 - Termux one-liners (install deps / run server) were given to the user in chat; the run one mirrors `shortcuts/start-oeper-server.sh` plus `termux-wake-lock`.
 

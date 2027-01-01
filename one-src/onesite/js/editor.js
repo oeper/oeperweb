@@ -12,6 +12,7 @@ const fd = () => frame.contentDocument;
 
 /* ---------- canvas ---------- */
 const EDIT_CSS = `
+*{-webkit-tap-highlight-color:transparent}
 [data-block]{position:relative;outline:2px solid transparent;outline-offset:-2px;transition:outline-color .15s}
 body.outlines [data-block]:hover{outline-color:rgba(66,133,244,.45)}
 [data-block].sel{outline-color:#4285f4!important}
