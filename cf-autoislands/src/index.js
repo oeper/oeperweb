@@ -9,15 +9,15 @@ import { FILE, FREE_NOW, MICRO_IDS, freeList, micro } from './micro.js';
 import { deliver } from './card.js';
 import * as live from './live.js';
 import { ROLES_MADE, give, makeRoles, take } from './roles.js';
-import { EMOJIS_MADE, LOOK, addEmojis, ownEmojis, bare, build, dress, PERMISSIONS } from './server.js';
-import { BOARD, NONE, form, linkButton, openButton, panel, priceForm, unlinked } from './panel.js';
+import { EMOJIS_MADE, LOOK, addEmojis, ownEmojis, GUEST, bare, build, dress, PERMISSIONS } from './server.js';
+import { ADD, BOARD, NONE, form, linkButton, openButton, panel, priceForm, unlinked } from './panel.js';
 export { Hub, Online };
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } });
 const row = (...components) => ({ type: 1, components });
 const hub = env => env.HUB.get(env.HUB.idFromName('main'));
 // ---- slash commands ---------------------------------------------------------------
-const WHERE = { contexts: [0, 1], integration_types: [0] };        // in servers and in DMs with the bot
+const WHERE = { contexts: [0, 1, 2], integration_types: [0, 1] };  // in servers, DMs with the bot and other DMs; added to a server or to your account
 const account = { type: 3, name: 'account', description: 'Only this one, if you linked more PCs (the account name in its settings)', max_length: 30 };
 const pick = (...names) => names.map(([name, value]) => ({ name, value }));
 export const COMMANDS = [
@@ -31,9 +31,9 @@ export const COMMANDS = [
   { name: 'rejoin', description: 'Join your private server again (its link has to be in the settings)', ...WHERE, options: [account] },
   { name: 'updates', description: 'Where the reports go', ...WHERE, options: [{ type: 3, name: 'where', description: 'Your DMs, this channel, or nowhere', required: true, choices: pick(['My DMs', 'dm'], ['This channel', 'here'], ['Nowhere', 'off']) }, { type: 4, name: 'every', description: 'Minutes between them', min_value: 5, max_value: 60 }, account] },
   { name: 'unlink', description: 'Forget your PC', ...WHERE, options: [account] },
-  { name: 'feedback', description: 'Suggest an idea, get help or say what you think', contexts: [0, 1], integration_types: [0] },
-  { name: 'micro', description: 'Download your AutoIslands Micro', contexts: [0, 1], integration_types: [0], options: [{ type: 6, name: 'to', description: 'Give it to this person (only for the maker)' }, { type: 3, name: 'roblox', max_length: 200, description: 'Let this Roblox account in without the game pass (only for the maker)' }, { type: 5, name: 'back', description: 'Take it back instead (only for the maker)' }, { type: 5, name: 'list', description: 'Show who gets in without the game pass (only for the maker)' }] },
-  { name: 'setup', description: "Build this server's channels (only for the bot's owner)", contexts: [0], integration_types: [0], default_member_permissions: '8' },
+  { name: 'feedback', description: 'Suggest an idea, get help or say what you think', ...WHERE },
+  { name: 'micro', description: 'Download your AutoIslands Micro', ...WHERE, options: [{ type: 6, name: 'to', description: 'Give it to this person (only for the maker)' }, { type: 3, name: 'roblox', max_length: 200, description: 'Let this Roblox account in without the game pass (only for the maker)' }, { type: 5, name: 'back', description: 'Take it back instead (only for the maker)' }, { type: 5, name: 'list', description: 'Show who gets in without the game pass (only for the maker)' }] },
+  { name: 'setup', description: 'Put the AutoIslands buttons in this channel, for everyone here', contexts: [0], integration_types: [0], default_member_permissions: '32' },
 ];
 
 const bytes = text => Uint8Array.from(text.match(/../g) || [], h => parseInt(h, 16));
@@ -95,15 +95,31 @@ async function link(env, it, code) {
   } catch { return { content: "Linked, but I can't send you DMs. Allow DMs from this server in its privacy settings, or let reports go to a channel in the settings.", components: controls }; }
 }
 
+const MANAGES = (1n << 3n) | (1n << 4n) | (1n << 5n), WRITES = (1n << 10n) | (1n << 11n) | (1n << 14n);
+/** Why this person can't let the bot write in this channel, or '' when they can. */
+function notHere(it) {
+  // added to their account only: then it can answer them in a server, but it isn't in there
+  if (it.authorizing_integration_owners && !it.authorizing_integration_owners[0]) return `I'm not in this server yet. Someone who manages it can [add me](${ADD}), then try again.`;
+  if (!(BigInt(it.member.permissions || 0) & MANAGES)) return 'Only someone who can manage channels here can do that. Your own server or your DMs always work.';
+  const mine = BigInt(it.app_permissions || 0);
+  return !(mine & 8n) && (mine & WRITES) !== WRITES ? "I can't write in this channel. Let me see it, send messages and embed links, then try again." : '';
+}
+
+/** /setup in anyone's server: the buttons, for everybody there. Each person only ever reaches their own PC. */
+async function board(env, it) {
+  const why = notHere(it); if (why) return { content: why };
+  if (!await hub(env).allow('board:' + it.guild_id, 5, 3600e3)) return { content: 'That was often. Try again in an hour.' };
+  await discord(env)('POST', `/channels/${it.channel_id}/messages`, BOARD);
+  return { content: `${E.yes} Done. Everyone here can use the buttons, and each person only controls their own PC.` };
+}
+
 /** Changes where reports go. Returns what to say about it. */
 async function place(env, it, pc, where) {
   const user = person(it).id, H = hub(env);
   let to = where;
   if (to === 'here' && !it.guild_id) to = 'dm';
   if (to === 'here') {
-    const can = BigInt(it.member.permissions || 0), mine = BigInt(it.app_permissions || 0), need = (1n << 10n) | (1n << 11n) | (1n << 14n);
-    if (!(can & ((1n << 3n) | (1n << 4n) | (1n << 5n)))) return 'Only someone who can manage channels here can do that. Your own server or your DMs always work.';
-    if (!(mine & 8n) && (mine & need) !== need) return "I can't write in this channel. Let me see it, send messages and embed links, then try again.";
+    const why = notHere(it); if (why) return why;
     to = it.channel_id;
   }
   if (!await H.setPlace(user, pc, to)) return NONE;
@@ -128,7 +144,8 @@ export async function run(env, it) {
   if (name === 'micro') return micro(await about(env, it), 'command', '', opt.to, opt.back, opt);
   if (name === 'link') return link(env, it, opt.code);
   if (name === 'setup') {
-    if (user.id !== await owner(env)) return { content: "Only the bot's owner can do that." };
+    const home = await H.get('server');
+    if (home && home !== it.guild_id || user.id !== await owner(env)) return board(env, it);
     const r = await setup(env, it.guild_id);
     return { content: (r.made.length ? `Made ${r.made.length} channels.` : 'Every channel was already there.') + `\nInvite that never runs out: ${r.invite}\nServer ID: ${it.guild_id}` };
   }
@@ -221,7 +238,7 @@ export async function press(env, it) {
 
 async function answer(env, it, work) {
   let m;
-  try { m = await work(); } catch (e) { console.error(it.data.name || it.data.custom_id, e.message, e.code || ''); m = { content: e.code === 50013 ? "I'm missing a permission for that. Add me again with the link from the owner's setup steps." : `${E.no} That didn't work. Try again in a moment.`, components: [row(openButton())] }; }
+  try { m = await work(); } catch (e) { console.error(it.data.name || it.data.custom_id, e.message, e.code || ''); m = { content: e.code === 50013 ? "I'm missing a permission for that. Let me see this channel, send messages and embed links in it." : `${E.no} That didn't work. Try again in a moment.`, components: [row(openButton())] }; }
   const { file, ...rest } = m, said = JSON.stringify({ embeds: [], components: [], ...rest, content: (m.content || '').slice(0, 1900), allowed_mentions: { parse: [] } });
   let body = said;
   if (file) { body = new FormData(); body.append('payload_json', said); body.append('files[0]', new Blob([file.data], { type: 'application/octet-stream' }), file.name); }
@@ -250,18 +267,28 @@ async function report(env, key, request) {
     if (picture[0] !== 0x89 || picture[1] !== 0x50) picture = null;
   } catch { picture = null; }
   const H = hub(env), at = 'card:' + to.pc;
-  try {
+  const send = async () => {
     const old = JSON.parse(await H.get(at) || 'null'), card = await deliver(discord(env), { ...to, channel: await channel(env, to.user, to.place, to.dm) }, got, picture, old);
     if (card) await H.put(at, JSON.stringify(card));
     return json({ ok: true });
-  }
-  catch (e) { return json({ error: e.code === 50007 ? "The bot can't send you DMs" : e.status === 403 || e.status === 404 ? "The bot can't write in that channel" : 'Discord is not answering' }, 502); }
+  };
+  try {
+    try { return await send(); } catch (e) {
+      if (to.place === 'dm' || e.status !== 403 && e.status !== 404) throw e;
+      // the channel is gone, or the bot was taken out of that server: on in the DMs
+      const was = to.place; to.place = 'dm';
+      const sent = await send();
+      await H.setPlace(to.user, to.pc, 'dm');
+      await say(env, to.user, 'dm', to.dm, { content: `I can't write in <#${was}> any more, so your reports come here now.`, flags: 4096 }).catch(() => { });
+      return sent;
+    }
+  } catch (e) { return json({ error: e.code === 50007 ? "The bot can't send you DMs" : e.status === 403 || e.status === 404 ? "The bot can't write in that channel" : 'Discord is not answering' }, 502); }
 }
 
 /** Tells Discord which commands there are and where to send them. Does nothing when that is already so. */
 async function ready(env, origin) {
   if (!env.DISCORD_BOT_TOKEN) return { ready: false, why: 'The bot token is not set yet' };
-  const H = hub(env), D = discord(env), want = JSON.stringify([COMMANDS, origin, PERMISSIONS]);
+  const H = hub(env), D = discord(env), want = JSON.stringify([COMMANDS, origin, GUEST]);
   if (await H.get('commands') !== want) {
     if (!await H.allow('ready', 6, 600e3)) return { ready: false, why: 'Tried too often, wait 10 minutes' };
     try {
@@ -269,7 +296,7 @@ async function ready(env, origin) {
       if (app.id !== env.APP_ID) return { ready: false, why: 'That token belongs to another app' };
       await D('PUT', `/applications/${env.APP_ID}/commands`, COMMANDS);
       await D('PATCH', '/applications/@me', { interactions_endpoint_url: origin + '/discord', description: 'Controls AutoIslands, the macro for Islands Reborn, on your PC and tells you how it is doing. oeper.dev/autoislands',
-        integration_types_config: { 0: { oauth2_install_params: { scopes: ['bot', 'applications.commands'], permissions: PERMISSIONS } } } });
+        integration_types_config: { 0: { oauth2_install_params: { scopes: ['bot', 'applications.commands'], permissions: GUEST } }, 1: { oauth2_install_params: { scopes: ['applications.commands'], permissions: '0' } } } });
     } catch (e) { return { ready: false, why: e.status === 401 ? 'Discord says the token is wrong' : e.message + (e.code ? ` (${e.code})` : '') }; }
     await H.put('commands', want);
   }
@@ -322,7 +349,7 @@ async function ready(env, origin) {
     seen.board = !!await H.get('board');
   }
   Object.assign(seen, await online(env).wake().catch(e => ({ bot: e.message })));
-  return { ready: true, ...seen, server: await H.get('server'), invite: await H.get('invite'), add: `https://discord.com/oauth2/authorize?client_id=${env.APP_ID}&scope=bot+applications.commands&permissions=${PERMISSIONS}` };
+  return { ready: true, ...seen, server: await H.get('server'), invite: await H.get('invite'), add: ADD, addAtHome: `https://discord.com/oauth2/authorize?client_id=${env.APP_ID}&scope=bot+applications.commands&permissions=${PERMISSIONS}` };
 }
 
 export default {

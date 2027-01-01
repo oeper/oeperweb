@@ -12,7 +12,7 @@ const fake = http.createServer((q, s) => {
     if (t.startsWith('multipart')) { const x = raw.toString('latin1'); body = JSON.parse(x.match(/\r\n\r\n(\{.*?\})\r\n--/s)[1]); file = x.includes('items.png') || /filename="screen\.jpg"\r\nContent-Type: image\/jpeg\r\n\r\n\xff\xd8/.test(x) || /filename="AutoIslands Micro\.exe"[^]*MZ-test/.test(x); } else if (raw.length) body = JSON.parse(raw);
     const e = { m: q.method, p: q.url, body, file, auth: q.headers.authorization }; log.push(e); if (q.method !== 'GET' && /messages/.test(q.url)) try { legal(body); } catch (x) { wrong.push(x.message + ' in ' + JSON.stringify(body).slice(0, 400)); }
     const send = (d, c = 200) => { s.writeHead(c, { 'Content-Type': 'application/json' }); s.end(JSON.stringify(d)); };
-    if (refuse.has(q.url)) return send({ code: 50007 }, 403);
+    if ([...refuse].some(r => q.url.startsWith(r))) return send({ code: 50007 }, 403);
     if (q.url === '/applications/@me') { if (q.method === 'PATCH' && body.flags) flags = body.flags; return send({ id: APP, owner: { id: '1' }, flags }); }
     const role = q.url.match(/^\/guilds\/9\/members\/(\w+)\/roles\/(\d+)$/); if (role) { const name = roles.find(x => x.id === role[2]).name + ' ' + role[1]; if (q.method === 'PUT') given.add(name); else given.delete(name); return send(null, 200); }
     if (q.url === '/guilds/9/members/' + APP) return send({ user: { id: APP, bot: true }, roles: roles.filter(r => given.has(r.name + ' ' + APP)).map(r => r.id) });
@@ -140,17 +140,29 @@ try {
   assert.match((await click(has(off, 'p:look:'))).embeds[0].title, /Roblox/); const more = frames().length; await until(() => frames().length > more, 'pictures again'); assert.match(await cmd('screen', { show: 'off' }), /Stopped watching/); assert.match(await cmd('screen', { show: 'off' }), /Nothing was live/);
   assert.equal((await fetch(W + '/screen', { method: 'POST', body: new Uint8Array([255, 216, 1]), headers: { Authorization: 'Bearer ' + 'a'.repeat(16) + '.' + 'b'.repeat(64) } }).then(r => r.json())).on, false);
   console.log('live screen: in the DMs only, changes, switches, stops, not for others');
-  assert.match(await cmd('setup', {}, { guild: '9', perms: '8' }), /Only the bot's owner/); assert.match(await cmd('setup', {}, { guild: '9', user: '1' }), /Made 12 channels[^]*discord\.gg\/abc/);
+  // someone else's server
+  const posted = () => log.filter(e => e.m === 'POST' && e.p === '/channels/555/messages' && e.body.embeds && /Your controls/.test(e.body.embeds[0].title)).length;
+  const setupAs = (who, more = {}) => send({ type: 2, data: { name: 'setup' }, ...more }, who).then(m => m.text);
+  assert.match(await setupAs({ guild: '8', user: '3', perms: '0' }), /Only someone who can manage/); assert.match(await setupAs({ guild: '8', user: '3', perms: '32' }, { app_permissions: '1024' }), /can't write in this channel/); assert.equal(posted(), 0);
+  assert.match(await setupAs({ guild: '8', user: '3', perms: '32' }, { authorizing_integration_owners: { 0: '8' } }), /Everyone here can use the buttons/); assert.equal(posted(), 1);
+  const away = await send({ type: 2, data: { name: 'updates', options: [{ name: 'where', value: 'here' }] }, authorizing_integration_owners: { 1: '7' } }, { guild: '77', perms: '8' }); assert.match(away.text, /not in this server yet[^]*oauth2\/authorize\?client_id=\d+\)/);
+  assert.match(await cmd('setup', {}, { guild: '9', user: '1' }), /Made 12 channels[^]*discord\.gg\/abc/);
   assert.equal(channels.filter(c => c.type === 4).length, 3); assert.match(await cmd('setup', {}, { guild: '9', user: '1' }), /already there/); assert.equal((await (await fetch(W + '/ready')).json()).server, '9');
   // how the server looked before (/ready dressed it just now, so undo that), with a channel of the owner's own
   assert(channels.some(c => c.name === '👋┃welcome') && log.some(e => e.p === '/users/@me' && e.m === 'PATCH' && e.body.avatar.startsWith('data:image/png')));
   assert(log.some(e => e.m === 'PATCH' && /\/channels\/\d+\/messages\/70$/.test(e.p) && !JSON.stringify(e.body).includes('undefined')) && !log.some(e => /messages\/71$/.test(e.p)), 'only its own messages');
   assert.match((await (await fetch(W + '/ready')).json()).lookFailed, /^server picture: 50013$/);
+  assert.match(await cmd('setup', {}, { guild: '8', user: '1', perms: '8' }), /Everyone here can use/, 'the owner in another server'); assert.equal((await (await fetch(W + '/ready')).json()).server, '9', 'home stays home');
   const { bare, dress } = await import('../src/server.js'), mock = [{ id: 'a', type: 4, name: 'Start here' }, { id: 'b', type: 0, name: 'show-your-island' }, { id: 'c', type: 0, name: 'my-own' }, { id: 'd', type: 0, name: '📜┃rules' }], did = [];
   await dress(async (m, p, b) => { if (m === 'PATCH') did.push([p, b.name]); return /channels$/.test(p) ? mock : []; }, '9', APP);
   assert.deepEqual(did.filter(d => d[1]), [['/channels/a', '━━ 🏝️ START HERE ━━'], ['/channels/b', '📸┃show-your-island']]); assert.equal(bare('📸┃show-your-island'), 'show-your-island');
   const lock = name => channels.find(c => c.name === name).permission_overwrites; assert.deepEqual(['📜┃rules', '📥┃download'].map(c => [6n, 11n, 35n, 36n, 38n].every(b => BigInt(lock(c)[0].deny) >> b & 1n)), [true, true]); assert.equal(BigInt(lock('👋┃welcome')[0].deny) >> 6n & 1n, 0n); assert(!channels.find(c => c.name === '💬┃chat').permission_overwrites);
   assert(log.filter(e => e.m === 'PUT' && /\/channels\/\d+\/permissions\/9$/.test(e.p) && BigInt(e.body.deny) >> 6n & 1n).length >= 2, 'channels that were there are locked too');
+  // the bot loses the channel where the reports go: on in the DMs, and it says so
+  const mine = await (await fetch(W + '/pair', { method: 'POST' })).json(), tell = () => fetch(W + '/report', { method: 'POST', body: JSON.stringify({ title: 'Still running', running: true }), headers: { Authorization: 'Bearer ' + mine.key } }).then(r => r.status);
+  assert.match(await cmd('link', { code: mine.code }, { user: '60' }), /Linked!/); assert.match(await cmd('updates', { where: 'here' }, { guild: '8', user: '60', perms: '16' }), /this channel/); assert.equal(await tell(), 200);
+  const dms = () => log.filter(e => e.m === 'POST' && e.p === '/channels/dm60/messages').map(e => e.body), had = dms().length; refuse.add('/channels/555/messages');
+  assert.equal(await tell(), 200); assert(dms().slice(had).some(b => /can't write in <#555>/.test(b.content || '')) && dms().slice(had).some(b => b.embeds)); const all = dms().length; assert.equal(await tell(), 200); assert.equal(dms().length, all, 'then the same card goes on'); refuse.clear();
   console.log('orders reach only your own PC, channel needs permission, server built once');
   // ideas and feedback, by button
   assert.equal(channels.find(c => c.name === '📬┃inbox').permission_overwrites[0].deny, String(1n << 10n));

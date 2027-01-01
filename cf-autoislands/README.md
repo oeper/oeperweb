@@ -8,6 +8,9 @@ A Cloudflare Worker (`autoislands`, https://autoislands.oeper.workers.dev) betwe
 - **Secret:** `DISCORD_BOT_TOKEN`, set only by the owner: `npx wrangler secret put DISCORD_BOT_TOKEN`. After setting it, open `/ready` once: it registers the commands and the interactions address with Discord, and shows the link to add the bot.
 - **Test:** `node test/bot.test.mjs ../../tree-macro` (fake Discord, real worker and real `bot.py`, all local). **Deploy:** `npx wrangler deploy`.
 
+## In other servers
+Anyone can add the bot (`ADD` in `src/panel.js`, the `add` link of `/ready`): to a server, where it only asks to see channels and write in them (`GUEST` in `src/server.js`), or to their own account, which makes its commands work in every server and DM. `/setup` by someone who manages a server posts the buttons in that channel; in the owner's server the owner's `/setup` still builds the channels (`addAtHome` has the permissions for that). Answers are only shown to the person who asked. When it can't write in a report channel any more (403/404), the reports move to the DMs. Discord wants a bot verified before it can be in more than 100 servers.
+
 ## Online and roles
 - `src/online.js` = the `Online` Durable Object: one open connection to Discord's gateway, all day, so the bot shows as online and hears who joins. It never hibernates: about 10,800 GB-s a day of the 13,000 the free account has for ALL its Durable Objects (epic AI's ledger too). If either ever runs into that limit, set `ONLINE = "off"` in `wrangler.toml` and deploy. `/ready` says `"bot": "online"`.
 - `src/roles.js` = the roles: Owner, Moderator, Tester, Member (green, given to everyone who joins; checked again every 6 hours), Linked (comes and goes with the link), Bot (every bot). None has permissions. Bump `ROLES_MADE` to have `/ready` make new ones. The bot turned on its own "server members" switch (`flags` bit 15).

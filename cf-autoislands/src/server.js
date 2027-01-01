@@ -8,7 +8,9 @@ import { MICRO } from './micro.js';
 
 const P = n => 1n << BigInt(n);
 const VIEW = P(10), SEND = P(11), THREADS = P(35) | P(36), REACT = P(6), IN_THREADS = P(38);
-// what the bot asks for when it is added: invites, manage channels + roles (for read-only channels), writing, emojis, votes and tickets
+// what it needs in anyone else's server: seeing a channel and writing in it (embeds, pictures, threads too)
+export const GUEST = String(VIEW | SEND | P(14) | P(15) | P(16) | IN_THREADS);
+// what it needs in the owner's server, where it also builds the channels: invites, manage channels + roles (for read-only channels), writing, emojis, votes and tickets
 export const PERMISSIONS = String(P(0) | P(4) | VIEW | SEND | P(14) | P(15) | P(16) | P(28) | P(30) | P(6) | P(34) | IN_THREADS | THREADS);
 
 const LOGO = 'https://oeper.dev/autoislands-media/logo.png';

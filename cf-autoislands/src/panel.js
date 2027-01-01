@@ -15,6 +15,9 @@ export const BOARD = { embeds: [{ title: `${E.logo} Your controls`, color: 0x23b
 
 export const form = () => ({ type: 9, data: { custom_id: 'm:code:', title: 'Link AutoIslands', components: [row({ type: 4, custom_id: 'code', style: 1, label: 'The code AutoIslands shows', placeholder: 'ABCD-EFGH', min_length: 8, max_length: 12, required: true })] } });
 
+/** Discord's own page for adding the bot: to a server, or to your account, which works in every server. */
+export const ADD = 'https://discord.com/oauth2/authorize?client_id=882957622683271199';
+
 /** What can ping: the same kinds as pings.py in the macro. */
 export const PINGS = { problem: '⚠️ Something goes wrong', baker: '🍞 The baker pays my price', round: `${E.chest} A round of chests is done`, back: `${E.portal} Running again after a disconnect`, died: '💀 My character dies',
   iron: `${E.crystal} Crystallized iron`, pink: '🌸 Pink sticky gear', blue: '🔵 Blue sticky gear', green: '🟢 Green sticky gear' };
@@ -70,7 +73,7 @@ export function panel({ pcs, pc, got, note = '', view = 'main', item = '', inSer
     all.push(select(`p:every:${id}`, 'How often', [5, 10, 15, 30, 60].map(n => [`A report every ${n} minutes`, String(n), '', s.every === n]), { disabled: !on }));
     if (s.pings) all.push(select(`p:pings:${id}`, 'Nothing pings me', Object.entries(PINGS).map(([k, text]) => [text, k, s.pings[k] > 1 ? `Every ${s.pings[k]}` : 'Pings me when it happens', s.pings[k] > 0]), { min_values: 0, max_values: Object.keys(PINGS).length, disabled: !on }));
     else all.push(select(`p:pings:${id}`, 'No pings', [[`${E.crystal} Ping me for crystallized iron`, 'crystal', '', s.crystal], ['⚠️ Ping me when something goes wrong', 'problem', '', s.problem]], { min_values: 0, max_values: 2, disabled: !on || s.crystal === undefined }));
-    all.push(row(button(`p:open:${id}`, 'Back', 'blue'), button(`p:unlink:${id}`, 'Unlink this PC', 'red')));
+    all.push(row(button(`p:open:${id}`, 'Back', 'blue'), button(`p:unlink:${id}`, 'Unlink this PC', 'red'), { type: 2, style: 5, ...icon('➕ Add to a server'), url: ADD }));
   } else {
     all.push(select(`p:start:${id}`, s.running ? "It's running, stop it first" : 'Start...', [[`${E.ore} Ores`, 'ores', 'Mine every ore around you'], [`${E.tree} Trees`, 'trees', 'Chop every grown tree around you'], ...(s.spots ? s.spots.map(p => [`${E.slime} ${p}`, 'spot:' + p, 'One of your mob spots']) : [[`${E.slime} Slimes, safe spot`, 'safe', 'Needs AutoIslands 1.0.3 and a recorded spot'], [`${E.slime} Slimes, greedy spot`, 'greedy', 'More slimes, more hits. Put food in its slot']]), [`${E.slime} Slimes around you`, 'slimes', 'Fights where you stand'], [`${E.chest} Empty the chests`, 'collect', 'Round after round'], ...((s.presets || []).length ? s.presets.map(p => [`${E.island} ${p}`, 'preset:' + p, p === s.preset ? 'Chosen in AutoIslands now' : 'One of your presets']) : [[`${E.island} My sequence`, 'sequence', 'Your steps, over and over']])], { disabled: !on || !!s.running }));
     all.push(row(button(`p:stop:${id}`, '🛑 Stop', 'red', !on || s.running === false), button(`p:open:${id}`, '🔄 Refresh', 'blue'), button(`p:rejoin:${id}`, `${E.portal} Rejoin server`, 'grey', !on), button(`p:settings:${id}`, '⚙️ Settings'), ...(s.baker ? [button(`p:baker:${id}`, '🍞 Baker')] : [])));
