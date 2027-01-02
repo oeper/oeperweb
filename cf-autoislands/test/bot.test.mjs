@@ -119,6 +119,14 @@ try {
     assert.match((await press(ids.find(i => i.startsWith('p:sellno:')), undefined, { message: wants })).embeds[0].description, /did sell Honey Toast 106 False/); }
   console.log('baker: prices, the price form, telling and selling; the sell question only listens to its owner');
   p = await press(has(p, 'p:open:'));
+  p = await press(has(p, 'p:perms:')); assert.match(p.embeds[0].description, /🟢 On.*\*\*May build:\*\* `Bob_77`$/s); assert(!/bad name/.test(p.embeds[0].description));
+  p = await press(has(p, 'p:permson:')); assert.match(p.content, /^did perms/); p = await press(has(p, 'p:permsall:')); assert.match(p.content, /^did perms/);
+  p = await press(has(p, 'p:permsgone:'), ['Bob_77']); assert.match(p.content, /^did perms Bob_77 gone/);
+  { const f = await press(has(p, 'm:perms:')); assert.equal(f.data.title, 'Who may build?'); const form = { type: 5, data: { custom_id: f.data.custom_id, components: [{ components: [{ custom_id: 'name', value: '@Zoe10' }] }] } };
+    const said = await send(form); assert.match(said.text, /did perms @Zoe10 /); assert.equal(said.how, 6); assert.match((await send(form, { user: '8' })).text, /No PC is linked/); }
+  assert.match(await cmd('perms', { add: 'Zoe10', remove: '@Bob_77' }), /did perms Zoe10 [^]*did perms Bob_77 gone[^]*May build/); assert.match(await cmd('perms'), /May build/);
+  console.log('auto perms: on and off, everyone, adding and removing names, only by its owner');
+  p = await press(has(p, 'p:open:'));
   p = await press(has(p, 'p:settings:')); assert.equal(p.components.length, 4);
   assert(!p.components[0].components[0].options.some(o => o.value === 'here') || p.components[0].components[0].options.find(o => o.value === 'here').default);
   p = await press(has(p, 'p:every:'), ['15']); assert.match(p.content, /^did every 15/); { const o = p.components.flatMap(l => l.components).find(c => c.custom_id?.startsWith('p:pings:')).options; assert.deepEqual([o.length, o.filter(x => x.default).map(x => x.value + x.description)], [Object.keys((await import('../src/panel.js')).PINGS).length, ['ironEvery 10']]); }

@@ -10,7 +10,7 @@ import { deliver } from './card.js';
 import * as live from './live.js';
 import { ROLES_MADE, give, makeRoles, take } from './roles.js';
 import { EMOJIS_MADE, LOOK, addEmojis, ownEmojis, GUEST, bare, build, dress, PERMISSIONS } from './server.js';
-import { ADD, BOARD, NONE, form, linkButton, openButton, panel, priceForm, unlinked } from './panel.js';
+import { ADD, BOARD, NONE, form, linkButton, openButton, panel, permsForm, priceForm, unlinked } from './panel.js';
 export { Hub, Online };
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } });
@@ -26,6 +26,7 @@ export const COMMANDS = [
   { name: 'stop', description: 'Stop AutoIslands on your PC', ...WHERE, options: [account] },
   { name: 'controls', description: 'Buttons to start, stop and set up AutoIslands', ...WHERE },
   { name: 'baker', description: 'What the baker pays, and from which price it tells you or sells', ...WHERE, options: [account] },
+  { name: 'perms', description: 'Who gets build perms on your island as soon as they join', ...WHERE, options: [{ type: 3, name: 'add', description: 'Roblox username of somebody you trust', min_length: 3, max_length: 21 }, { type: 3, name: 'remove', description: 'Roblox username to take off the list', min_length: 3, max_length: 21 }, account] },
   { name: 'status', description: 'What AutoIslands is doing right now', ...WHERE, options: [account] },
   { name: 'screen', description: 'Watch your PC live: a new picture every 5 seconds, in your DMs', ...WHERE, options: [{ type: 3, name: 'show', description: 'What to watch (only Roblox, unless your PC allows more)', choices: pick(['Roblox', 'game'], ['Screen 1', '1'], ['Screen 2', '2'], ['Screen 3', '3'], ['Stop watching', 'off']) }, account] },
   { name: 'rejoin', description: 'Join your private server again (its link has to be in the settings)', ...WHERE, options: [account] },
@@ -157,6 +158,13 @@ export async function run(env, it) {
     return { content: which.length > 1 ? `Unlinked ${which.length} PCs.` : 'Unlinked.' };
   }
   if (name === 'baker') { const m = await show(env, it, which[0].id, { view: 'baker' }); return m.embeds[0].title.startsWith('🍞') ? m : { ...m, content: 'Open AutoIslands 1.0.5 or newer on your PC for this.' }; }
+  if (name === 'perms') {
+    const notes = [];
+    if (opt.add) notes.push(lines(await H.ask(user.id, which[0].id, { do: 'perms', name: opt.add })));
+    if (opt.remove) notes.push(lines(await H.ask(user.id, which[0].id, { do: 'perms', name: opt.remove.replace(/^@/, '').trim(), remove: true })));
+    const m = await show(env, it, which[0].id, { view: 'perms', note: notes.join('\n') });
+    return m.embeds[0].title.startsWith('🔨') ? m : { ...m, content: 'Open AutoIslands 1.0.21 or newer on your PC for this.' };
+  }
   if (name === 'controls' || name === 'status' && which.length === 1) return show(env, it, which[0].id);
   if (name === 'screen') return { content: await look(env, user.id, which[0].id, opt.show || 'game') };
   let said;
@@ -206,6 +214,13 @@ async function priced(env, it) {
   return show(env, it, pc, { view: 'baker', item, note });
 }
 
+/** The name form was sent. */
+async function named(env, it) {
+  const pc = it.data.custom_id.split(':')[2], user = person(it).id, H = hub(env);
+  if (!(await H.pcs(user)).some(p => p.id === pc)) return unlinked();
+  return show(env, it, pc, { view: 'perms', note: lines(await H.ask(user, pc, { do: 'perms', name: String(it.data.components[0].components[0].value || '') })) });
+}
+
 /** A button or a dropdown. */
 export async function press(env, it) {
   const [, what, pc] = it.data.custom_id.split(':'), user = person(it).id, H = hub(env), chosen = it.data.values || [];
@@ -226,6 +241,9 @@ export async function press(env, it) {
   if (what === 'bsell') return show(env, it, pc, { view: 'baker', item: rest[0], note: await ask({ do: 'baker', item: rest[0], sell: chosen[0] === 'off' ? '' : chosen[0] }) });
   if (what === 'btell') return show(env, it, pc, { view: 'baker', item: rest[1], note: await ask({ do: 'baker', item: rest[1], notify: rest[0] === '1' }) });
   if (what === 'bgone') return show(env, it, pc, { view: 'baker', note: await ask({ do: 'baker', item: rest[0], remove: true }) });
+  if (what === 'perms') return show(env, it, pc, { view: 'perms' });
+  if (what === 'permson' || what === 'permsall') return show(env, it, pc, { view: 'perms', note: await ask({ do: 'perms', [what === 'permson' ? 'on' : 'all']: rest[0] === '1' }) });
+  if (what === 'permsgone') return show(env, it, pc, { view: 'perms', note: await ask({ do: 'perms', name: chosen[0], remove: true }) });
   if (what === 'settings' || what === 'unlink') return show(env, it, pc, { view: what });
   if (what === 'unlinkyes') { await H.unlink(user, pc); await badge(env, user); return { content: 'Unlinked.', components: [row(linkButton())] }; }
   if (what === 'start') return show(env, it, pc, { note: await ask({ do: 'start', what: chosen[0] }) });
@@ -364,10 +382,15 @@ export default {
       if (it.type === 1) return json({ type: 1 });
       const how = String((it.data && it.data.custom_id) || '').split(':');
       if (it.type === 3) {
+        if (how[0] === 'm' && how[1] === 'perms') return json(permsForm(how[2]));
         if (how[0] === 'm' && how[1] === 'price') return json(priceForm(how[2], how[3]));
         if (how[0] === 'm') return json(feedbackForm(how[1], how[2]) || form());
         ctx.waitUntil(answer(env, it, () => press(env, it)));
         return json(how[0] === 'p' ? { type: 6 } : { type: 5, data: { flags: 64 } });   // change that panel, or open a new one
+      }
+      if (it.type === 5 && how[1] === 'perms') {
+        ctx.waitUntil(answer(env, it, () => named(env, it)));
+        return json({ type: 6 });
       }
       if (it.type === 5 && how[1] === 'price') {
         ctx.waitUntil(answer(env, it, () => priced(env, it)));
