@@ -406,6 +406,7 @@ export default {
     }
     if (at === 'GET /socket') return request.headers.get('Upgrade') === 'websocket' ? hub(env).fetch(request) : new Response('WebSocket only', { status: 426 });
     if (at === 'POST /pair') { const r = await hub(env).pair(key, request.headers.get('cf-connecting-ip') || 'x'); return json(r, r.error ? 429 : 200); }
+    if (at === 'POST /join') { const r = await hub(env).join(key, (await request.json().catch(() => ({}))).name); return json(r, r.error ? r.status : 200); }
     if (at === 'POST /report') return report(env, key, request);
     if (at === 'POST /screen') {
       if (Number(request.headers.get('content-length')) > 1.5e6) return json({ error: 'too big' }, 413);

@@ -76,6 +76,17 @@ export class Hub extends DurableObject {
     return { key, code: code.slice(0, 4) + '-' + code.slice(4), minutes: 10, invite: this.get('invite') };
   }
 
+  /** Another Roblox account on a PC that is linked already: linked to the same person, with a key of its own. */
+  async join(key, name) {
+    const by = await this.known(key);
+    if (!by || !by.user) return { error: 'not linked', status: 409 };
+    if (!this.allow('join:' + by.user, 10, HOUR)) return { error: 'too many', status: 429 };
+    if (this.pcs(by.user).length >= MAX_PCS) return { error: 'full', status: 409 };
+    const id = random(8), secret = random(32);
+    this.sql.exec("INSERT INTO pc (id, secret, user, who, place, name, created) VALUES (?, ?, ?, ?, 'dm', ?, ?)", id, await hash(secret), by.user, by.who, String(name || '').slice(0, 30), Date.now());
+    return { key: `${id}.${secret}`, linked: by.who };
+  }
+
   link(user, who, text) {
     if (!this.allow('link:' + user, 10, HOUR)) return { error: 'Too many wrong codes. Try again in an hour.' };
     const code = String(text).toUpperCase().replace(/[^A-Z0-9]/g, '');

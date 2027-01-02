@@ -197,6 +197,14 @@ try {
   console.log('seven roles, 17 emojis, online, Member for everyone who joins and Bot for bots, comes back after a dropped connection');
   await cmd('rejoin'); await until(() => py.exitCode !== null, 'the macro to close'); assert.equal(err, '');
   await wait(300); assert.match(await cmd('status'), /isn't running on that PC/); assert.match(await cmd('unlink'), /Unlinked/); assert(!given.has('🔗 Linked 7')); assert.match(await cmd('status'), /No PC/);
+  { const call = async (path, key, body = {}) => { const r = await fetch(W + path, { method: 'POST', body: JSON.stringify(body), headers: key ? { Authorization: 'Bearer ' + key } : {} }); return [r.status, await r.json()]; };
+    const [, first] = await call('/pair'); assert.equal((await call('/join', first.key, { name: 'x' }))[0], 409); assert.equal((await call('/join', 'a'.repeat(16) + '.' + 'b'.repeat(64)))[0], 409);
+    assert.match(await cmd('link', { code: first.code }, { user: '70' }), /Linked/);
+    const [ok, second] = await call('/join', first.key, { name: 'SlimeAlt' }); assert.equal(ok, 200); assert.notEqual(second.key, first.key);
+    assert.match(await cmd('status', {}, { user: '70' }), /SlimeAlt/); assert.match(await cmd('status', { account: 'slimealt' }, { user: '70' }), /isn't running/); assert.match(await cmd('status', {}, { user: '71' }), /No PC/);
+    assert.equal((await call('/report', second.key, { title: 'Hello', name: 'SlimeAlt' }))[0], 200);
+    for (let i = 0; i < 3; i++) await call('/join', first.key, { name: 'n' + i }); assert.equal((await call('/join', first.key))[0], 409, 'five at most');
+    console.log('another account on a linked PC joins the same person, with its own key'); }
   let codes = 0; for (let i = 0; i < 12; i++) if (/Too many/.test(await cmd('link', { code: 'AAAAAAAA' }))) codes++; assert(codes >= 2);
   assert.deepEqual(wrong, []); console.log('says when the PC is off, unlinks, stops people guessing codes\nall fine');
 } catch (e) { console.error(e, '\n--- worker\n' + out.slice(-2500)); process.exitCode = 1; } finally { stop(); }
